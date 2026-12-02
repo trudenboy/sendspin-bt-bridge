@@ -180,7 +180,7 @@ def test_activate_device_restores_released_state_when_flagged():
 
     result = activate_device(device, index=0, context=ctx, default_player_name="Fallback")
 
-    result.client.set_bt_management_enabled.assert_called_once_with(False)
+    result.client.set_bt_management_enabled.assert_called_once_with(False, restore_only=True)
 
 
 def test_activate_device_clamps_tiny_keepalive_interval_up_to_30():
@@ -680,3 +680,19 @@ async def test_transport_callback_waits_for_hci_monitor_to_populate_tracker():
     assert result is True
     wh_client.send_transport_command.assert_awaited_once_with("pause")
     eneby_client.send_transport_command.assert_not_awaited()
+
+
+def test_activate_device_preserves_automatic_release_origin():
+    ctx, _ = _make_context()
+    device = {
+        "mac": "AA:BB:CC:DD:EE:FF",
+        "adapter": "hci0",
+        "player_name": "Shelf",
+        "released": True,
+        "released_by": "auto",
+    }
+
+    result = activate_device(device, index=0, context=ctx, default_player_name="Fallback")
+
+    result.client.set_bt_management_enabled.assert_called_once_with(False, restore_only=True)
+    assert result.client.status["bt_released_by"] == "auto"
