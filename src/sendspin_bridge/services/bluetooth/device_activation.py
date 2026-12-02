@@ -571,7 +571,7 @@ def activate_device(
                 client._update_status({"volume": saved_volume})
 
     if device.get("released", False):
-        client.set_bt_management_enabled(False)
+        client.set_bt_management_enabled(False, restore_only=True)
         # set_bt_management_enabled stamps bt_released_by="user"; restore
         # the persisted originator so an auto-released device stays
         # eligible for auto-reclaim across restarts (#349/#350).
