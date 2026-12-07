@@ -201,8 +201,43 @@ class SafeHTTPSConnection(http.client.HTTPSConnection):
         _verify_peer_safe(self.sock, self.host, strict=self._ssrf_strict)
 
 
+def is_safe_host(host: str, *, strict: bool | None = None) -> bool:
+    """Validate a bare hostname or IP address against the SSRF policy.
+
+    Rejects unsafe IP literals and hostnames resolving to unsafe IPs (link-local,
+    multicast, unspecified, or loopback/RFC1918 when strict mode is active).
+    Unresolvable hostnames are allowed to fall through to the caller's connect
+    path unless strict mode is enabled.
+    """
+    cleaned = (host or "").strip().strip("[]")
+    if not cleaned:
+        return False
+    strict_mode = _is_strict_mode() if strict is None else strict
+    is_ha_addon = _is_ha_addon_runtime()
+    if is_ha_addon and cleaned in _HA_ADDON_INTERNAL_HOSTS:
+        return True
+    try:
+        ip = ipaddress.ip_address(cleaned)
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(cleaned, None, proto=socket.IPPROTO_TCP)
+        except OSError:
+            return not strict_mode
+        if not infos:
+            return not strict_mode
+        for info in infos:
+            try:
+                resolved = ipaddress.ip_address(info[4][0])
+            except (ValueError, IndexError):
+                return False
+            if not _is_ip_safe(resolved, is_ha_addon=is_ha_addon, strict=strict_mode):
+                return False
+        return True
+    return _is_ip_safe(ip, is_ha_addon=is_ha_addon, strict=strict_mode)
+
+
 def _make_safe_handlers(strict: bool | None):
-    """Build HTTP/HTTPS handler classes bound to a strict-mode setting."""
+    """Build HTTP/HTTPS/Redirect handler classes bound to a strict-mode setting."""
 
     class _SafeHTTPHandler(_ur.HTTPHandler):
         def http_open(self, req):  # type: ignore[override]
@@ -212,22 +247,45 @@ def _make_safe_handlers(strict: bool | None):
         def https_open(self, req):  # type: ignore[override]
             return self.do_open(SafeHTTPSConnection, req, ssrf_strict=strict)
 
-    return _SafeHTTPHandler, _SafeHTTPSHandler
+    class _SafeHTTPRedirectHandler(_ur.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+            if not is_safe_external_url(newurl, strict=strict):
+                raise UnsafePeerError(f"refusing redirect to unsafe URL: {newurl!r}")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return _SafeHTTPHandler, _SafeHTTPSHandler, _SafeHTTPRedirectHandler
 
 
 def safe_build_opener(
     *extra_handlers: _ur.BaseHandler | type[_ur.BaseHandler],
     strict: bool | None = None,
 ) -> _ur.OpenerDirector:
-    """Return an ``OpenerDirector`` whose HTTP/HTTPS connections verify
-    the connected peer IP against the SSRF allowlist.
+    """Return an ``OpenerDirector`` restricted to HTTP/HTTPS that verifies
+    every redirect target and connected peer IP against the SSRF allowlist.
 
-    Extra handlers (e.g., a no-redirect handler) can be passed and will
-    be installed alongside the safe HTTP(S) handlers.  ``strict`` forces
-    the strict policy (block loopback + RFC1918) for the peer re-check.
+    Intentionally excludes ``FTPHandler``, ``FileHandler``, and ``DataHandler``
+    so HTTP redirects cannot pivot to non-HTTP schemes.
     """
-    http_handler, https_handler = _make_safe_handlers(strict)
-    return _ur.build_opener(http_handler, https_handler, *extra_handlers)
+    http_handler, https_handler, redirect_handler = _make_safe_handlers(strict)
+    opener = _ur.OpenerDirector()
+    has_custom_redirect = any(
+        isinstance(h, _ur.HTTPRedirectHandler) or (isinstance(h, type) and issubclass(h, _ur.HTTPRedirectHandler))
+        for h in extra_handlers
+    )
+    base_handlers: list[_ur.BaseHandler] = [
+        _ur.UnknownHandler(),
+        http_handler(),
+        https_handler(),
+        _ur.HTTPDefaultErrorHandler(),
+        _ur.HTTPErrorProcessor(),
+    ]
+    if not has_custom_redirect:
+        base_handlers.append(redirect_handler())
+    for handler in base_handlers:
+        opener.add_handler(handler)
+    for extra in extra_handlers:
+        opener.add_handler(extra() if isinstance(extra, type) else extra)
+    return opener
 
 
 def safe_urlopen(url_or_req, *, data=None, timeout: float | None = None, strict: bool | None = None):

@@ -416,10 +416,31 @@ def api_ma_artwork():
             body = resp.read(_ARTWORK_MAX_BYTES + 1)
             if len(body) > _ARTWORK_MAX_BYTES:
                 return Response("Artwork too large", status=413)
-            content_type = resp.headers.get("Content-Type", "application/octet-stream")
-            if not content_type.startswith("image/"):
+            _SAFE_ARTWORK_MIME_TYPES = frozenset(
+                {
+                    "image/jpeg",
+                    "image/png",
+                    "image/gif",
+                    "image/webp",
+                    "image/avif",
+                    "image/bmp",
+                    "image/x-icon",
+                    "image/vnd.microsoft.icon",
+                }
+            )
+            raw_ct = resp.headers.get("Content-Type", "application/octet-stream")
+            base_ct = raw_ct.split(";", 1)[0].strip().lower()
+            headers = {
+                "Cache-Control": "private, max-age=60",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "X-Content-Type-Options": "nosniff",
+            }
+            if base_ct in _SAFE_ARTWORK_MIME_TYPES:
+                content_type = base_ct
+            else:
                 content_type = "application/octet-stream"
-            return Response(body, content_type=content_type, headers={"Cache-Control": "private, max-age=60"})
+                headers["Content-Disposition"] = "attachment"
+            return Response(body, content_type=content_type, headers=headers)
     except _ue.HTTPError as exc:
         if _remember_artwork_failure(artwork_url, exc.code):
             logger.warning("MA artwork proxy HTTP %s for %s", exc.code, artwork_url)
