@@ -89,14 +89,8 @@ _ALLOWED_POST_CONFIG_KEYS = (
 }
 
 
-_DOWNLOAD_REDACTED_KEYS = (
-    "AUTH_PASSWORD_HASH",
-    "SECRET_KEY",
-    "MA_API_TOKEN",
-    "MA_ACCESS_TOKEN",
-    "MA_REFRESH_TOKEN",
-    "MA_TOKEN_INSTANCE_HOSTNAME",
-    "MA_TOKEN_LABEL",
+_DOWNLOAD_REDACTED_KEYS = tuple(
+    sorted((SENSITIVE_CONFIG_KEYS - {"HA_INTEGRATION"}) | {"MA_TOKEN_INSTANCE_HOSTNAME", "MA_TOKEN_LABEL"})
 )
 _HA_ADDON_BASE_SLUG = "sendspin_bt_bridge"
 
@@ -399,6 +393,7 @@ def get_config() -> dict:
     config.pop("MA_REFRESH_TOKEN", None)
     config.pop("MA_TOKEN_INSTANCE_HOSTNAME", None)
     config.pop("MA_TOKEN_LABEL", None)
+    config["MA_API_TOKEN"] = "***REDACTED***" if config.get("MA_API_TOKEN") else ""
     # HA_INTEGRATION carries an MQTT password — surface its presence
     # without leaking the value.  Mirrors the MA_API_TOKEN pattern.
     ha_integration = config.get("HA_INTEGRATION")
@@ -739,7 +734,8 @@ def export_config() -> tuple[str, str]:
     config.pop("PLAYER_STATE", None)
     config.pop("SENDSPIN_SOURCE_INPUT_STATE", None)
     raw = json.dumps(_sanitize_download_config(config), indent=2)
-    bridge_name = (config.get("BRIDGE_NAME", "").strip() or "Bridge").replace(" ", "_")
+    bridge_name = config.get("BRIDGE_NAME", "").strip() or "Bridge"
+    bridge_name = re.sub(r"[^A-Za-z0-9._-]+", "_", bridge_name).strip("._") or "Bridge"
     ts = datetime.now(tz=timezone.utc).strftime("%Y%m%d_%H%M%S")
     return raw, f"{bridge_name}_SBB_Config_{ts}.json"
 
@@ -1117,11 +1113,13 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
             # The pipeline compares and preserves against the v5-shaped view.
             existing = _internal_view(existing_file) if existing_file else {}
 
-            # Preserve keys that are never submitted via the form.  The
+            # Preserve runtime-tracked keys when omitted by the form. The
             # per-player state comes across in ``_kept_player_state``.
+            for key in ("HA_ADAPTER_AREA_MAP", "SYNC_PROFILES"):
+                if key in existing and key not in config:
+                    config[key] = existing[key]
+            # Server-owned secret keys must never be overwritten via config save
             for key in (
-                "HA_ADAPTER_AREA_MAP",
-                "SYNC_PROFILES",
                 "AUTH_PASSWORD_HASH",
                 "SECRET_KEY",
                 "MA_AUTH_PROVIDER",
@@ -1129,17 +1127,15 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
                 "MA_TOKEN_LABEL",
                 "MA_ACCESS_TOKEN",
                 "MA_REFRESH_TOKEN",
+                "AUTH_TOKENS",
             ):
-                if key in existing and key not in config:
+                config.pop(key, None)
+                if key in existing:
                     config[key] = existing[key]
-            # Bearer tokens are minted and revoked by their own endpoints; the
-            # GET response hides them, so the form never sends them back (#551).
-            config.pop("AUTH_TOKENS", None)
-            if "AUTH_TOKENS" in existing:
-                config["AUTH_TOKENS"] = existing["AUTH_TOKENS"]
-            # The form pre-fills MA_API_TOKEN with the stored value.
-            # Empty string = user explicitly cleared it → do NOT restore.
-            # (No implicit preserve needed — the field is always submitted.)
+            # MA_API_TOKEN is redacted to "***REDACTED***" on GET; preserve the
+            # stored token when the sentinel is sent back, allow empty string to clear.
+            if config.get("MA_API_TOKEN") == "***REDACTED***":
+                config["MA_API_TOKEN"] = existing.get("MA_API_TOKEN", "")
             # Preserve MA_USERNAME if not submitted
             if not config.get("MA_USERNAME") and existing.get("MA_USERNAME"):
                 config["MA_USERNAME"] = existing["MA_USERNAME"]
