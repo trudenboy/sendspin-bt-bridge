@@ -258,8 +258,6 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            BUGREPORTER_PRIVATE_KEY=${{ secrets.BUGREPORTER_PRIVATE_KEY }}
           sbom: true
           provenance: mode=max
           cache-from: type=gha,scope=build-${{ matrix.platform }}
@@ -647,7 +645,6 @@ jobs:
           platforms: linux/arm/v7
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            BUGREPORTER_PRIVATE_KEY=${{ secrets.BUGREPORTER_PRIVATE_KEY }}
             UV_STAGE=uv-armv7
           cache-from: type=gha,scope=build-linux/arm/v7
           cache-to: type=gha,mode=max,scope=build-linux/arm/v7,ignore-error=true

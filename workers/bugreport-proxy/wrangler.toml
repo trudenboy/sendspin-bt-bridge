@@ -1,0 +1,17 @@
+name = "sendspin-bugreport-proxy"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+GITHUB_APP_ID = "3219015"
+GITHUB_INSTALLATION_ID = "119948226"
+GITHUB_REPO = "trudenboy/sendspin-bt-bridge"
+
+# Secrets (set with `npx wrangler secret put <NAME>`, never commit):
+#   GITHUB_APP_PRIVATE_KEY  — PKCS#8 PEM private key (or base64-encoded PKCS#8 PEM) for the GitHub App
+#
+# Optional KV namespace for persistent cross-isolate rate limiting:
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "<your-kv-namespace-id>"
