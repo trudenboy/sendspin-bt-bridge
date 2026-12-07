@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.77.0-rc.8] - 2026-12-07
+
 ### Changed
 
 - The Sendspin library and Music Assistant client are updated for Music Assistant 2.11 (`aiosendspin` 12.1.1 and `music-assistant-client` 1.10.0), and Python 3.13+ is now required.
