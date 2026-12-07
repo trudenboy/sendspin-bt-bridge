@@ -175,3 +175,77 @@ def test_wheel_ships_the_sync_core():
         "src/sendspin_bridge",
         "src/sendspin_sync",
     ]
+
+
+def test_entrypoint_degrades_gracefully_without_optional_capabilities(tmp_path):
+    """Least-privilege containers without CAP_NET_ADMIN/CAP_NET_RAW must still start (#607)."""
+    import os
+    import re
+    import subprocess
+
+    entrypoint = (Path(__file__).resolve().parents[2] / "entrypoint.sh").read_text()
+    fn_match = re.search(
+        r"(_available_ambient_caps\(\)\s*\{.*?\n\}\n\n_exec_sendspin_client\(\)\s*\{.*?\n\})",
+        entrypoint,
+        re.DOTALL,
+    )
+    assert fn_match is not None
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    log_file = tmp_path / "setpriv.log"
+    fake_setpriv = fake_bin / "setpriv"
+    fake_setpriv.write_text(
+        "#!/bin/bash\n"
+        "caps=''\n"
+        'for arg in "$@"; do\n'
+        '  case "$arg" in\n'
+        '    --ambient-caps=*) caps="${arg#--ambient-caps=}" ;;\n'
+        "  esac\n"
+        "done\n"
+        'if [ -n "$caps" ]; then\n'
+        '  IFS="," read -ra req <<< "$caps"\n'
+        '  for c in "${req[@]}"; do\n'
+        '    case ",${ALLOWED_CAPS:-}," in\n'
+        '      *",$c,"*) ;;\n'
+        "      *) exit 1 ;;\n"
+        "    esac\n"
+        "  done\n"
+        "fi\n"
+        'if [ "${@: -1}" = "true" ]; then\n'
+        "  exit 0\n"
+        "fi\n"
+        f'printf "%s\\n" "$*" > "{log_file}"\n'
+        "exit 0\n"
+    )
+    fake_setpriv.chmod(0o755)
+
+    harness = tmp_path / "harness.sh"
+    harness.write_text(
+        "#!/bin/bash\nset -e\n"
+        + fn_match.group(1)
+        + "\nAPP_RUNTIME_SPEC=1000:1000\nAPP_RUNTIME_UID=1000\nAPP_RUNTIME_GID=1000\nAPP_RUNTIME_USER=sendspin\n"
+        + "_exec_sendspin_client\n"
+    )
+    harness.chmod(0o755)
+
+    for allowed, expected_caps in (
+        ("", None),
+        ("+net_admin", "+net_admin"),
+        ("+net_admin,+net_raw", "+net_admin,+net_raw"),
+    ):
+        log_file.unlink(missing_ok=True)
+        env = {
+            **os.environ,
+            "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
+            "ALLOWED_CAPS": allowed,
+        }
+        proc = subprocess.run(["/bin/bash", str(harness)], env=env, capture_output=True, text=True, check=False)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        recorded = log_file.read_text()
+        if expected_caps is None:
+            assert "--inh-caps" not in recorded
+            assert "--ambient-caps" not in recorded
+        else:
+            assert f"--inh-caps={expected_caps}" in recorded
+            assert f"--ambient-caps={expected_caps}" in recorded

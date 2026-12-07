@@ -339,6 +339,25 @@ _wait_for_startup_dependencies() {
     return 1
 }
 
+_available_ambient_caps() {
+    # Probe each optional Bluetooth capability before exec so least-privilege
+    # containers (missing CAP_NET_ADMIN / CAP_NET_RAW or confined by seccomp /
+    # AppArmor) start cleanly instead of failing in a restart loop (#607).
+    _avail=""
+    for _cap in net_admin net_raw; do
+        if setpriv \
+            --reuid="$APP_RUNTIME_UID" \
+            --regid="$APP_RUNTIME_GID" \
+            --clear-groups \
+            --inh-caps="+$_cap" \
+            --ambient-caps="+$_cap" \
+            true >/dev/null 2>&1; then
+            _avail="${_avail:+${_avail},}+${_cap}"
+        fi
+    done
+    printf '%s' "$_avail"
+}
+
 _exec_sendspin_client() {
     if [ -n "$APP_RUNTIME_SPEC" ]; then
         export HOME="${APP_RUNTIME_HOME:-/tmp/sendspin-runtime-${APP_RUNTIME_UID}}"
@@ -356,18 +375,28 @@ _exec_sendspin_client() {
         #
         # ``--ambient-caps`` survives both ``execve`` and the ``setresuid``
         # that ``--reuid`` performs, so the resulting Python process
-        # has CapEff={cap_net_admin,cap_net_raw} without inheriting any
-        # other cap.  Falls back to plain ``gosu`` (no caps) if setpriv
-        # is missing — older base images may not have it.  RSSI and
-        # AVRCP source correlation both degrade fail-soft.
+        # retains only whichever of {cap_net_admin,cap_net_raw} the container
+        # was actually granted.  When neither capability is available (or
+        # ``setpriv`` is missing), the bridge drops to the runtime UID with
+        # no extra capabilities and RSSI / AVRCP source correlation degrade
+        # fail-soft.
         if command -v setpriv >/dev/null 2>&1; then
-            echo "Starting Sendspin client with web interface as UID ${APP_RUNTIME_UID}:${APP_RUNTIME_GID} (cap_net_admin + cap_net_raw retained)..."
+            _ambient_caps=$(_available_ambient_caps)
+            if [ -n "$_ambient_caps" ]; then
+                echo "Starting Sendspin client with web interface as UID ${APP_RUNTIME_UID}:${APP_RUNTIME_GID} (capabilities retained: ${_ambient_caps})..."
+                exec setpriv \
+                    --reuid="$APP_RUNTIME_UID" \
+                    --regid="$APP_RUNTIME_GID" \
+                    --clear-groups \
+                    --inh-caps="$_ambient_caps" \
+                    --ambient-caps="$_ambient_caps" \
+                    env HOME="$HOME" USER="$USER" python3 -m sendspin_bridge
+            fi
+            echo "Starting Sendspin client with web interface as UID ${APP_RUNTIME_UID}:${APP_RUNTIME_GID} (no optional Bluetooth capabilities available — RSSI/AVRCP monitor degraded)..."
             exec setpriv \
                 --reuid="$APP_RUNTIME_UID" \
                 --regid="$APP_RUNTIME_GID" \
                 --clear-groups \
-                --inh-caps=+net_admin,+net_raw \
-                --ambient-caps=+net_admin,+net_raw \
                 env HOME="$HOME" USER="$USER" python3 -m sendspin_bridge
         fi
         if command -v gosu >/dev/null 2>&1; then
