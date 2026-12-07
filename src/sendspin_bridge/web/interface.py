@@ -368,14 +368,15 @@ def _check_auth():
         return  # auth disabled — allow all
 
     # HA Ingress: trust the header only in HA-addon mode AND only when the
-    # request originates from a trusted Supervisor-network peer.  In
-    # standalone Docker/LXC there is no ingress, so a loopback-origin request
-    # setting the header itself (a local process or an SSRF/proxy pivot on the
-    # host) must never be auto-authenticated — it would bypass the password.
+    # request originates directly from HA Supervisor (172.30.32.2) or HA Core
+    # (172.30.32.1) — never other add-ons or operator TRUSTED_PROXIES.
+    # Decided per request (never written into session["authenticated"]) so an
+    # Ingress cookie cannot bleed onto the direct port.
     if _is_ha_addon and request.headers.get("X-Ingress-Path"):
+        from sendspin_bridge.web.trusted_proxies import is_ingress_peer
+
         peer = request.remote_addr or ""
-        if _peer_trusted(peer):
-            # Supervisor sends user identity headers (HA 2024.x+)
+        if is_ingress_peer(peer):
             display_name = (
                 request.headers.get("X-Remote-User-Display-Name") or request.headers.get("X-Remote-User-Name") or ""
             )
@@ -383,7 +384,7 @@ def _check_auth():
                 session["ha_user"] = display_name
             elif not session.get("ha_user"):
                 session["ha_user"] = _resolve_ingress_user()
-            session["authenticated"] = True
+            g.ingress_authenticated = True
             return
 
     # Static assets and public API endpoints are always reachable
@@ -391,6 +392,23 @@ def _check_auth():
         return
     if request.path in _PUBLIC_PATHS:
         return
+
+    # Block cross-site / sibling-subdomain CSRF on state-changing requests
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        fetch_site = request.headers.get("Sec-Fetch-Site", "")
+        if fetch_site in ("cross-site", "same-site"):
+            return jsonify({"error": "Cross-site request blocked"}), 403
+        origin = request.headers.get("Origin", "")
+        if origin:
+            from urllib.parse import urlparse as _urlparse
+
+            if origin == "null":
+                return jsonify({"error": "Cross-site request blocked"}), 403
+            expected_host = request.host
+            if _peer_trusted(request.remote_addr or ""):
+                expected_host = request.headers.get("X-Forwarded-Host") or expected_host
+            if _urlparse(origin).netloc.lower() != expected_host.lower():
+                return jsonify({"error": "Cross-site request blocked"}), 403
 
     # Active session
     if session.get("authenticated"):

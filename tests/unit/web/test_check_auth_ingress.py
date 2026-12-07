@@ -63,12 +63,14 @@ def test_standalone_ingress_header_from_loopback_is_rejected(monkeypatch):
 def test_addon_ingress_header_from_supervisor_authenticates(monkeypatch):
     result, authenticated = _call_check_auth(monkeypatch, is_ha_addon=True, remote_addr="172.30.32.2")
     assert not _is_blocked(result)
-    assert authenticated
+    # Ingress is evaluated per-request and must not write session["authenticated"]
+    # so the cookie cannot bleed onto the direct port.
+    assert not authenticated
 
 
-def test_addon_ingress_trusts_hassio_cidr_not_just_literals(monkeypatch):
-    # 172.30.33.5 is inside 172.30.32.0/23 but absent from the old literal
-    # set {172.30.32.1, 172.30.32.2}; CIDR matching must accept it.
+def test_addon_ingress_rejects_other_addon_containers(monkeypatch):
+    # Only HA Supervisor (172.30.32.2) and HA Core (172.30.32.1) may assert
+    # X-Ingress-Path; other add-on containers on 172.30.32.0/23 must be rejected.
     result, authenticated = _call_check_auth(monkeypatch, is_ha_addon=True, remote_addr="172.30.33.5")
-    assert not _is_blocked(result)
-    assert authenticated
+    assert _is_blocked(result)
+    assert not authenticated

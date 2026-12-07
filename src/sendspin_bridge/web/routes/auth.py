@@ -813,6 +813,19 @@ def login():
         ), 429
 
     method = request.form.get("method", "").strip()
+    if ha_mode:
+        method = "ha"
+    elif not method:
+        method = auth_methods[0] if auth_methods else "password"
+    if method not in auth_methods:
+        return render_template(
+            "login.html",
+            error="Authentication method not allowed",
+            ha_mode=ha_mode,
+            auth_methods=auth_methods,
+            csrf_token=_generate_csrf_token(),
+        ), 403
+
     error: str | None = None
     response = None
 
@@ -820,7 +833,7 @@ def login():
         error, response = _handle_ma_login(client_id)
     elif method == "ha_via_ma":
         error, response = _handle_ha_via_ma_login(client_id, ha_mode, auth_methods)
-    elif method == "ha" or (ha_mode and method not in ("ma", "password")):
+    elif method == "ha":
         error, response = _handle_ha_direct_login(client_id, ha_mode, auth_methods)
     else:
         error, response = _handle_local_password_login(client_id)
@@ -974,11 +987,12 @@ def api_auth_ha_pair():
     if not _is_ha_addon():
         return jsonify({"success": False, "error": "Not allowed from this network"}), 403
 
+    from sendspin_bridge.web.trusted_proxies import is_ingress_peer
+
     peer = (request.remote_addr or "").strip()
-    # The request's trust policy merges the defaults with the operator's
-    # ``TRUSTED_PROXIES`` key.  Both can be literal IPs or CIDR ranges.  The hassio Docker network is /23, with addons in the
-    # 172.30.33.x half — a literal-IP whitelist would miss them.
-    if not _peer_is_trusted(peer):
+    # Restrict ha-pair strictly to HA Supervisor (172.30.32.2) and HA Core
+    # (172.30.32.1) — never other add-ons or operator TRUSTED_PROXIES.
+    if not is_ingress_peer(peer):
         return jsonify({"success": False, "error": "Not allowed from this network"}), 403
 
     if not request.headers.get("X-Ingress-Path"):

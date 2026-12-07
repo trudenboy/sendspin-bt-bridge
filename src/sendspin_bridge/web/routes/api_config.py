@@ -1090,6 +1090,10 @@ def api_set_password():
     Only available in non-HA-addon mode.  Requires the request body to contain
     a JSON object with a 'password' key (string, ≥8 characters).
     """
+    from flask import g as _g
+
+    if getattr(_g, "bearer_principal", None):
+        return jsonify({"error": "Interactive session required to change password"}), 403
     if os.environ.get("SUPERVISOR_TOKEN"):
         return jsonify({"error": "Use HA user management in HA addon mode"}), 400
 
@@ -1120,7 +1124,7 @@ def api_set_password():
 @config_bp.route("/api/settings/log_level", methods=["POST"])
 def api_set_log_level():
     """Apply log level immediately (INFO or DEBUG) and persist to config.json."""
-    data = request.get_json(force=True, silent=True) or {}
+    data = request.get_json(silent=True) or {}
     level = str(data.get("level", "")).upper()
     if level not in ("INFO", "DEBUG"):
         return jsonify({"error": "level must be 'info' or 'debug'"}), 400

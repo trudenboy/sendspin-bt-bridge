@@ -16,8 +16,18 @@ from __future__ import annotations
 
 import ipaddress
 
-#: Networks the bridge implicitly trusts as reverse proxies / ingress peers.
+#: Networks the bridge implicitly trusts as reverse proxies for X-Forwarded-For.
 TRUSTED_PROXY_DEFAULTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "172.30.32.0/23"})
+
+#: Peers allowed to assert HA Supervisor Ingress (``X-Ingress-Path``) and
+#: ``/api/auth/ha-pair``: strictly HA Supervisor (172.30.32.2) and HA Core
+#: (172.30.32.1) — never other add-on containers or operator ``TRUSTED_PROXIES``.
+HA_INGRESS_PEERS: frozenset[str] = frozenset({"172.30.32.1", "172.30.32.2"})
+
+
+def is_ingress_peer(peer: str) -> bool:
+    """Return True only when *peer* is HA Supervisor or HA Core."""
+    return peer_in_trust_set(peer, HA_INGRESS_PEERS)
 
 
 def parse_trusted_entry(entry: str):

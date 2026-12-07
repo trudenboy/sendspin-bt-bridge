@@ -268,15 +268,9 @@ def test_ha_pair_mints_token_when_called_from_ha_core_container(client, ha_addon
     assert body["record"]["label"] == "ha-custom-component"
 
 
-def test_ha_pair_mints_token_when_called_via_addon_in_upper_half_of_hassio_network(client, ha_addon_env):
-    """The hassio Docker network is /23, with addon containers in the
-    upper half (172.30.33.x).  When HA Core proxies through Supervisor's
-    ingress, the bridge sees ``request.remote_addr`` as that addon-side
-    container IP — NOT the literal 172.30.32.1 of HA Core itself.
-
-    Production smoke on a HAOS instance: ``DEBUG ha-pair: remote_addr=
-    '172.30.33.2'`` for an SSH-addon-originated curl through ingress.
-    Trusting only the lower half of the network breaks that path.
+def test_ha_pair_rejects_other_addon_containers_in_hassio_network(client, ha_addon_env):
+    """Only HA Supervisor (172.30.32.2) and HA Core (172.30.32.1) may mint
+    tokens via /api/auth/ha-pair; sibling add-ons on 172.30.32.0/23 must be rejected.
     """
     for peer in ("172.30.33.2", "172.30.33.42", "172.30.32.150"):
         resp = client.post(
@@ -284,10 +278,7 @@ def test_ha_pair_mints_token_when_called_via_addon_in_upper_half_of_hassio_netwo
             environ_base={"REMOTE_ADDR": peer},
             headers={"X-Ingress-Path": "/api/auth/ha-pair"},
         )
-        assert resp.status_code == 200, f"peer {peer!r} unexpectedly rejected"
-        body = resp.get_json()
-        assert body["success"] is True
-        assert body["token"]
+        assert resp.status_code == 403, f"sibling add-on peer {peer!r} should be rejected"
 
 
 def test_ha_pair_still_rejects_outside_hassio_network(client, ha_addon_env):
