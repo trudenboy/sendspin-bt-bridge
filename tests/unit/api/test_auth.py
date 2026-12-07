@@ -283,7 +283,7 @@ def addon(monkeypatch, tmp_config):
     return tmp_config
 
 
-@pytest.mark.parametrize("peer", ["172.30.32.2", "172.30.32.1", "172.30.33.2", "172.30.32.150"])
+@pytest.mark.parametrize("peer", ["172.30.32.2", "172.30.32.1"])
 def test_addon_ingress_from_the_hassio_network_authenticates(addon, peer):
     client = make_client(peer=peer)
     resp = client.get("/api/v1/auth/session", headers={"X-Ingress-Path": "/api/hassio_ingress/abc"})
@@ -291,7 +291,9 @@ def test_addon_ingress_from_the_hassio_network_authenticates(addon, peer):
     assert resp.json()["principal"] == "ingress"
 
 
-@pytest.mark.parametrize("peer", ["192.168.10.5", "10.0.0.1", "172.30.34.1", "172.30.31.255"])
+@pytest.mark.parametrize(
+    "peer", ["192.168.10.5", "10.0.0.1", "172.30.34.1", "172.30.31.255", "172.30.33.2", "172.30.32.150"]
+)
 def test_ingress_header_from_outside_the_hassio_network_is_ignored(addon, peer):
     client = make_client(peer=peer)
     resp = client.get("/api/v1/devices", headers={"X-Ingress-Path": "/api/hassio_ingress/abc"})
@@ -309,7 +311,7 @@ def test_standalone_ingress_header_from_loopback_is_ignored(tmp_config, monkeypa
 
 
 @pytest.mark.parametrize("path", ["/api/v1/auth/ha-pair", "/api/auth/ha-pair"])
-@pytest.mark.parametrize("peer", ["172.30.32.2", "172.30.32.1", "172.30.33.42"])
+@pytest.mark.parametrize("peer", ["172.30.32.2", "172.30.32.1"])
 def test_ha_pair_mints_a_token_through_the_supervisor(addon, path, peer):
     client = make_client(peer=peer)
     resp = client.post(path, headers={"X-Ingress-Path": "/api/auth/ha-pair"})
@@ -325,7 +327,7 @@ def test_ha_pair_legacy_path_keeps_its_body(addon):
     assert resp.json()["success"] is True
 
 
-@pytest.mark.parametrize("peer", ["192.168.10.5", "172.30.34.1"])
+@pytest.mark.parametrize("peer", ["192.168.10.5", "172.30.34.1", "172.30.33.42"])
 def test_ha_pair_refuses_other_networks(addon, peer):
     client = make_client(peer=peer)
     assert client.post("/api/v1/auth/ha-pair", headers={"X-Ingress-Path": "/x"}).status_code == 403

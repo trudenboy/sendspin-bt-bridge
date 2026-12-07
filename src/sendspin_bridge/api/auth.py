@@ -96,10 +96,12 @@ def client_id(request: HTTPConnection) -> str:
 
 
 def is_trusted_ingress(request: HTTPConnection, settings: AuthSettings) -> bool:
-    """A request the HA Supervisor proxied to us from the add-on panel."""
+    """A request the HA Supervisor (or HA Core) proxied to us from the add-on panel."""
     if not settings.ha_addon or not request.headers.get("X-Ingress-Path"):
         return False
-    return trust_policy(request).is_trusted(peer_address(request))
+    from sendspin_bridge.security.trusted_proxies import is_ingress_peer
+
+    return is_ingress_peer(peer_address(request))
 
 
 def csrf_token(request: HTTPConnection) -> str:

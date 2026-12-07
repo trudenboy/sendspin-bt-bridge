@@ -35,7 +35,7 @@ init: false
 ingress: true
 ingress_port: 0
 panel_icon: mdi:bluetooth-audio
-panel_admin: false
+panel_admin: true
 tmpfs: true
 backup_exclude:
   - __pycache__/*
