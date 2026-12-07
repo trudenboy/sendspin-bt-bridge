@@ -2171,9 +2171,7 @@ def api_preflight():
     quick troubleshooting without exposing device details.
     """
 
-    # Setup verification: the operator has just changed something and is
-    # asking whether it took.
-    payload = _collect_preflight_status()
+    payload = dict(_sampled_preflight_status())
     payload["ok"] = True
     return jsonify(payload)
 

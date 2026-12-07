@@ -145,9 +145,10 @@ def _set_optional_stage(text: str, stage: str | None) -> str:
     if re.search(pattern, text, flags=re.MULTILINE):
         return re.sub(pattern, stage_line, text, count=1, flags=re.MULTILINE)
 
-    anchor = "panel_admin: false"
-    if anchor not in text:
+    anchor_match = re.search(r"^panel_admin: (?:true|false)$", text, flags=re.MULTILINE)
+    if not anchor_match:
         raise ValueError("Could not insert stage into addon config template")
+    anchor = anchor_match.group(0)
     return text.replace(anchor, f"{anchor}\n{stage_line}", 1)
 
 

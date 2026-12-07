@@ -34,7 +34,7 @@ init: false
 ingress: true
 ingress_port: 0
 panel_icon: mdi:flag-checkered
-panel_admin: false
+panel_admin: true
 stage: experimental
 tmpfs: true
 backup_exclude:

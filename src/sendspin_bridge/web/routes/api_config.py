@@ -1229,10 +1229,12 @@ def _read_log_lines(runtime: str, lines: int) -> list[str]:
 @config_bp.route("/api/logs")
 def api_logs():
     """Return real service logs (journalctl, Supervisor, or docker logs)."""
-    lines = min(request.args.get("lines", 150, type=int), 500)
+    from sendspin_bridge.web.redaction import redact
+
+    lines = max(1, min(request.args.get("lines", 150, type=int), 500))
     try:
         runtime = _detect_runtime()
-        log_lines = _read_log_lines(runtime, lines)
+        log_lines = [redact(line) for line in _read_log_lines(runtime, lines)]
         issue_summary = summarize_issue_logs(log_lines, tail_lines=20)
         return jsonify(
             {
@@ -1255,10 +1257,12 @@ def api_logs_download():
 
     from flask import Response
 
+    from sendspin_bridge.web.redaction import redact
+
     try:
         lines = 500
         runtime = _detect_runtime()
-        log_lines = _read_log_lines(runtime, lines)
+        log_lines = [redact(line) for line in _read_log_lines(runtime, lines)]
 
         text = "\n".join(log_lines)
         ts = datetime.now(tz=timezone.utc).strftime("%Y%m%d-%H%M%S")

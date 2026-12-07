@@ -70,7 +70,7 @@ _refresh_config_diagnostics() {
     CONFIG_PATH="${CONFIG_DIR:-/config}/config.json"
     DEV_COUNT=0
     if [ -f "$CONFIG_PATH" ]; then
-        DEV_COUNT=$(python3 -c "import json; c=json.load(open('$CONFIG_PATH')); print(len(c.get('BLUETOOTH_DEVICES',[])))" 2>/dev/null || echo "?")
+        DEV_COUNT=$(python3 -c 'import json, sys; c=json.load(open(sys.argv[1])); print(len(c.get("BLUETOOTH_DEVICES",[])))' "$CONFIG_PATH" 2>/dev/null || echo "?")
         CONFIG_STATUS="✓ $CONFIG_PATH ($DEV_COUNT devices)"
     else
         CONFIG_STATUS="✗ $CONFIG_PATH not found (will use defaults)"
@@ -108,9 +108,9 @@ _check_config_writable() {
     # the same we skip the helper hop.
     if [ -n "${APP_RUNTIME_SPEC:-}" ] && command -v setpriv >/dev/null 2>&1; then
         probe_err=$(setpriv --reuid="$APP_RUNTIME_UID" --regid="$APP_RUNTIME_GID" --clear-groups \
-            sh -c "touch '$probe' && rm -f '$probe'" 2>&1) && probe_err=""
+            sh -c 'touch "$1" && rm -f "$1"' _ "$probe" 2>&1) && probe_err=""
     elif [ -n "${APP_RUNTIME_SPEC:-}" ] && command -v gosu >/dev/null 2>&1; then
-        probe_err=$(gosu "$APP_RUNTIME_SPEC" sh -c "touch '$probe' && rm -f '$probe'" 2>&1) && probe_err=""
+        probe_err=$(gosu "$APP_RUNTIME_SPEC" sh -c 'touch "$1" && rm -f "$1"' _ "$probe" 2>&1) && probe_err=""
     else
         probe_err=$( { touch "$probe" && rm -f "$probe"; } 2>&1) && probe_err=""
     fi
