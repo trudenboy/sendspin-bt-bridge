@@ -11,10 +11,12 @@ aiomqtt==2.5.1
     # via sendspin-bt-bridge
 aiooui==0.1.9
     # via bluetooth-adapters
-aiosendspin==10.2.1
+aiosendspin==12.1.1
     # via sendspin-bt-bridge
 aiosignal==1.4.0
     # via aiohttp
+anyascii==0.3.3
+    # via music-assistant-models
 attrs==26.1.0
     # via aiohttp
 av==18.1.0
@@ -81,9 +83,9 @@ multidict==6.9.1
     # via
     #   aiohttp
     #   yarl
-music-assistant-client==1.4.3
+music-assistant-client==1.10.0
     # via sendspin-bt-bridge
-music-assistant-models==1.1.152
+music-assistant-models==1.1.259
     # via music-assistant-client
 noiseprotocol==0.3.1
     # via aiosendspin
@@ -134,8 +136,6 @@ requests==2.34.2
     # via sendspin-bt-bridge
 typing-extensions==4.16.0
     # via
-    #   aiohttp
-    #   aiosignal
     #   mashumaro
     #   winrt-runtime
 uart-devices==0.1.1
