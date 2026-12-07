@@ -241,3 +241,13 @@ def test_entrypoint_degrades_gracefully_without_optional_capabilities(tmp_path):
         else:
             assert f"--inh-caps={expected_caps}" in recorded
             assert f"--ambient-caps={expected_caps}" in recorded
+
+
+def test_docker_and_release_workflow_never_embed_github_app_private_key():
+    root = Path(__file__).resolve().parents[2]
+    dockerfile = (root / "Dockerfile").read_text()
+    release_yml = (root / ".github" / "workflows" / "release.yml").read_text()
+
+    for secret_name in ("BUGREPORTER_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY"):
+        assert secret_name not in dockerfile
+        assert secret_name not in release_yml

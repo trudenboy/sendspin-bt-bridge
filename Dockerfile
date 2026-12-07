@@ -205,12 +205,6 @@ COPY VERSION /app/
 COPY scripts/translate_ha_config.py scripts/check_sendspin_compat.py scripts/check_container_runtime.py scripts/
 # Templates / static / config schema travel inside src/sendspin_bridge/ via the editable install above.
 
-# The release workflow intentionally supplies this GitHub App key at build time.
-# hadolint ignore=DL3064
-ARG BUGREPORTER_PRIVATE_KEY=""
-# hadolint ignore=DL3064
-ENV GITHUB_APP_PRIVATE_KEY=${BUGREPORTER_PRIVATE_KEY}
-
 # Expose web interface port
 EXPOSE 8080
 

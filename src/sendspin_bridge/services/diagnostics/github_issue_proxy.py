@@ -1,8 +1,7 @@
-"""GitHub App proxy for creating issues without requiring user authentication."""
+"""HTTP proxy client for creating GitHub issues without shipping App keys in images."""
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import os
@@ -10,13 +9,20 @@ import ssl
 import threading
 import time
 from typing import Any
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
-_GITHUB_API = "https://api.github.com"
-_REPO_OWNER = "trudenboy"
-_REPO_NAME = "sendspin-bt-bridge"
+# Default public Cloudflare Worker endpoint (free workers.dev tier).
+# Override with SENDSPIN_BUGREPORT_PROXY_URL (set empty or "disabled" to turn off).
+DEFAULT_PROXY_URL = "https://sendspin-bugreport-proxy.trudenboy.workers.dev/v1/issues"
+
+# Local UX rate limits (the Worker enforces authoritative server-side limits too).
+_PER_IP_MAX = 3
+_PER_IP_WINDOW_SECS = 3600  # 1 hour
+_GLOBAL_MAX = 20
+_GLOBAL_WINDOW_SECS = 86400  # 24 hours
 
 
 def _compat_ssl_ctx() -> ssl.SSLContext:
@@ -29,25 +35,26 @@ def _compat_ssl_ctx() -> ssl.SSLContext:
     return ctx
 
 
-# App credentials — App ID and Installation ID are not secret
-_APP_ID = "3219015"
-_INSTALLATION_ID = 119948226
-
-# Rate limits
-_PER_IP_MAX = 3
-_PER_IP_WINDOW_SECS = 3600  # 1 hour
-_GLOBAL_MAX = 20
-_GLOBAL_WINDOW_SECS = 86400  # 24 hours
+def _resolve_proxy_url() -> str | None:
+    """Return the configured bug-report proxy URL, or None if explicitly disabled."""
+    raw = os.environ.get("SENDSPIN_BUGREPORT_PROXY_URL")
+    if raw is None:
+        return DEFAULT_PROXY_URL
+    cleaned = raw.strip()
+    if not cleaned or cleaned.lower() in ("0", "false", "off", "none", "disabled"):
+        return None
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        logger.warning("Ignoring invalid SENDSPIN_BUGREPORT_PROXY_URL: %r", cleaned)
+        return None
+    return cleaned
 
 
 class GitHubIssueProxy:
-    """Creates GitHub issues using a GitHub App installation token."""
+    """Submits bug reports to the hosted Cloudflare Worker proxy."""
 
-    def __init__(self, private_key_pem: str | None = None):
-        self._private_key = private_key_pem
-        self._token: str | None = None
-        self._token_expires: float = 0
-        self._lock = threading.Lock()
+    def __init__(self, proxy_url: str | None = None):
+        self._proxy_url = proxy_url
         # Rate limiting
         self._ip_hits: dict[str, list[float]] = {}
         self._global_hits: list[float] = []
@@ -55,15 +62,8 @@ class GitHubIssueProxy:
 
     @property
     def available(self) -> bool:
-        """Return True if the proxy is configured with a valid private key."""
-        if not self._private_key:
-            return False
-        try:
-            import jwt  # noqa: F401
-
-            return True
-        except ImportError:
-            return False
+        """Return True if a proxy URL is configured."""
+        return bool(self._proxy_url)
 
     def check_rate_limit(self, client_ip: str) -> str | None:
         """Return error message if rate-limited, None if OK."""
@@ -93,54 +93,27 @@ class GitHubIssueProxy:
 
         return None
 
-    def _get_installation_token(self) -> str:
-        """Return a cached or fresh installation access token."""
-        import jwt as pyjwt
-
-        with self._lock:
-            if self._token and time.time() < self._token_expires - 60:
-                return self._token
-
-            now = int(time.time())
-            payload = {"iat": now - 60, "exp": now + 600, "iss": _APP_ID}
-            jwt_token = pyjwt.encode(payload, self._private_key, algorithm="RS256")  # type: ignore[arg-type]
-
-            req = Request(
-                f"{_GITHUB_API}/app/installations/{_INSTALLATION_ID}/access_tokens",
-                method="POST",
-            )
-            req.add_header("Authorization", f"Bearer {jwt_token}")
-            req.add_header("Accept", "application/vnd.github+json")
-            req.add_header("User-Agent", "sendspin-bug-reporter")
-
-            with urlopen(req, timeout=15, context=_compat_ssl_ctx()) as resp:
-                data = json.loads(resp.read())
-            self._token = data["token"]
-            # Installation tokens expire in 1 hour
-            self._token_expires = time.time() + 3500
-            return self._token
-
     def create_issue(
         self,
         title: str,
         body: str,
         labels: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Create a GitHub issue. Returns dict with 'number', 'html_url', 'id'."""
-        token = self._get_installation_token()
+        """Create a GitHub issue via the hosted proxy. Returns dict with 'number', 'html_url', 'id'."""
+        if not self._proxy_url:
+            raise RuntimeError("Bug-report proxy is not configured")
 
         payload: dict[str, Any] = {"title": title, "body": body}
         if labels:
             payload["labels"] = labels
 
         req = Request(
-            f"{_GITHUB_API}/repos/{_REPO_OWNER}/{_REPO_NAME}/issues",
-            data=json.dumps(payload).encode(),
+            self._proxy_url,
+            data=json.dumps(payload).encode("utf-8"),
             method="POST",
         )
-        req.add_header("Authorization", f"token {token}")
-        req.add_header("Accept", "application/vnd.github+json")
-        req.add_header("User-Agent", "sendspin-bug-reporter")
+        req.add_header("Accept", "application/json")
+        req.add_header("User-Agent", "sendspin-bt-bridge")
         req.add_header("Content-Type", "application/json")
 
         with urlopen(req, timeout=20, context=_compat_ssl_ctx()) as resp:
@@ -151,33 +124,6 @@ class GitHubIssueProxy:
             "html_url": issue["html_url"],
             "id": issue["id"],
         }
-
-
-def _load_private_key() -> str | None:
-    """Load the GitHub App private key from environment or config."""
-    # 1. Environment variable (base64-encoded PEM)
-    key_b64 = os.environ.get("GITHUB_APP_PRIVATE_KEY", "")
-    if key_b64:
-        try:
-            return base64.b64decode(key_b64).decode("utf-8")
-        except Exception:
-            logger.warning("GITHUB_APP_PRIVATE_KEY env var is not valid base64")
-
-    # 2. Environment variable (raw PEM)
-    key_raw = os.environ.get("GITHUB_APP_PRIVATE_KEY_PEM", "")
-    if key_raw and key_raw.startswith("-----BEGIN"):
-        return key_raw
-
-    # 3. File path from env
-    key_path = os.environ.get("GITHUB_APP_PRIVATE_KEY_FILE", "")
-    if key_path:
-        try:
-            with open(key_path) as f:
-                return f.read()
-        except OSError:
-            logger.warning("Cannot read GITHUB_APP_PRIVATE_KEY_FILE: %s", key_path)
-
-    return None
 
 
 # Module-level singleton
@@ -191,10 +137,10 @@ def get_issue_proxy() -> GitHubIssueProxy:
     if _proxy is None:
         with _proxy_lock:
             if _proxy is None:
-                key = _load_private_key()
-                _proxy = GitHubIssueProxy(key)
-                if key:
-                    logger.info("GitHub issue proxy initialized (App ID: %s)", _APP_ID)
+                url = _resolve_proxy_url()
+                _proxy = GitHubIssueProxy(url)
+                if url:
+                    logger.info("GitHub issue proxy initialized (%s)", url)
                 else:
-                    logger.debug("GitHub issue proxy: no private key configured")
+                    logger.debug("GitHub issue proxy disabled")
     return _proxy
