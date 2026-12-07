@@ -196,7 +196,14 @@ def queue_command(body: QueueCommandIn) -> QueueCommandOut:
 )
 def artwork(url: str = Query(...), sig: str = Query(default="")) -> Response:
     body, content_type = ma_playback.fetch_artwork(url, sig)
-    return Response(body, media_type=content_type, headers={"Cache-Control": "private, max-age=60"})
+    headers = {
+        "Cache-Control": "private, max-age=60",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if content_type == "application/octet-stream":
+        headers["Content-Disposition"] = "attachment"
+    return Response(body, media_type=content_type, headers=headers)
 
 
 @router.get("/debug", response_model=dict[str, Any], summary="Caches, groups and live queues", tags=["diagnostics"])

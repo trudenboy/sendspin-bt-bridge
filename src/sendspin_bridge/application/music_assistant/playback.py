@@ -309,9 +309,21 @@ def fetch_artwork(raw_url: str, signature: str) -> tuple[bytes, str]:
             body = resp.read(_ARTWORK_MAX_BYTES + 1)
             if len(body) > _ARTWORK_MAX_BYTES:
                 raise UseCaseError(413, "too_large", "Artwork too large")
-            content_type = resp.headers.get("Content-Type", "application/octet-stream")
-            if not content_type.startswith("image/"):
-                content_type = "application/octet-stream"
+            _SAFE_ARTWORK_MIME_TYPES = frozenset(
+                {
+                    "image/jpeg",
+                    "image/png",
+                    "image/gif",
+                    "image/webp",
+                    "image/avif",
+                    "image/bmp",
+                    "image/x-icon",
+                    "image/vnd.microsoft.icon",
+                }
+            )
+            raw_ct = resp.headers.get("Content-Type", "application/octet-stream")
+            base_ct = raw_ct.split(";", 1)[0].strip().lower()
+            content_type = base_ct if base_ct in _SAFE_ARTWORK_MIME_TYPES else "application/octet-stream"
             return body, content_type
     except _ue.HTTPError as exc:
         if _remember_artwork_failure(artwork_url, exc.code):

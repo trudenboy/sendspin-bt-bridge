@@ -290,6 +290,18 @@ def _run_sendspin_connection(config: dict[str, Any]) -> dict[str, Any]:
             auto_discovery=True,
         )
 
+    from sendspin_bridge.services.infrastructure.url_safety import is_safe_host
+
+    if not is_safe_host(server):
+        return _result(
+            "error",
+            "sendspin_connection",
+            "Sendspin server host is not allowed by network safety policy.",
+            resolved_host=server,
+            resolved_port=port,
+            reason_code="host_disallowed",
+        )
+
     async def _bounded_probe() -> int | None:
         # asyncio.wait_for guarantees the probe is cancelled inside the
         # coroutine if it overruns.  Without this, the outer

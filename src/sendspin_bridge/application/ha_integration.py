@@ -258,7 +258,16 @@ async def _probe_mqtt_broker(
     """
     import asyncio
 
+    from sendspin_bridge.services.infrastructure.url_safety import is_safe_host
+
     started = time.monotonic()
+    if not is_safe_host(host):
+        return {
+            "ok": False,
+            "error_class": "ValueError",
+            "error": "broker host is not allowed by network safety policy",
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+        }
     try:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(host, port),
