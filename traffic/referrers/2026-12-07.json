@@ -1,0 +1,52 @@
+[
+  {
+    "referrer": "Google",
+    "count": 159,
+    "uniques": 106
+  },
+  {
+    "referrer": "community.home-assistant.io",
+    "count": 63,
+    "uniques": 49
+  },
+  {
+    "referrer": "github.com",
+    "count": 33,
+    "uniques": 25
+  },
+  {
+    "referrer": "trudenboy.github.io",
+    "count": 22,
+    "uniques": 15
+  },
+  {
+    "referrer": "yandex.ru",
+    "count": 19,
+    "uniques": 11
+  },
+  {
+    "referrer": "reddit.com",
+    "count": 10,
+    "uniques": 7
+  },
+  {
+    "referrer": "forum.hacf.fr",
+    "count": 7,
+    "uniques": 6
+  },
+  {
+    "referrer": "l.facebook.com",
+    "count": 6,
+    "uniques": 5
+  },
+  {
+    "referrer": "DuckDuckGo",
+    "count": 4,
+    "uniques": 4
+  },
+  {
+    "referrer": "kagi.com",
+    "count": 4,
+    "uniques": 3
+  }
+]
