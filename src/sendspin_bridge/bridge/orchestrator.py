@@ -50,6 +50,42 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _PA_FALLBACK_SINK = "sendspin_fallback"
+_PA_BT_SINK_PREFIXES = ("bluez_sink.", "bluez_output.")
+
+
+def _get_default_pulse_sink() -> str | None:
+    """Return the current PulseAudio/PipeWire default sink name, or ``None`` if unreadable."""
+    r = subprocess.run(
+        ["pactl", "get-default-sink"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if r.returncode == 0:
+        return r.stdout.strip()
+    info = subprocess.run(
+        ["pactl", "info"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if info.returncode == 0:
+        for line in info.stdout.splitlines():
+            if line.startswith("Default Sink:"):
+                return line.split(":", 1)[1].strip()
+    return None
+
+
+def _should_override_default_sink(current_default: str | None) -> bool:
+    """Return True only when the current default sink should be replaced with the null-sink.
+
+    Preserves non-Bluetooth host outputs (e.g. desktop line-out/HDMI on PipeWire, #595)
+    while still redirecting unset, ``auto_null``, or Bluetooth default sinks so
+    ``module-rescue-streams`` cannot dump orphaned streams onto a random BT speaker.
+    """
+    if current_default is None or current_default == _PA_FALLBACK_SINK:
+        return False
+    return current_default in ("", "auto_null") or current_default.startswith(_PA_BT_SINK_PREFIXES)
 
 
 def _resolve_config_dir() -> Path:
@@ -65,9 +101,10 @@ def _detect_runtime_label() -> str:
 def _harden_pulseaudio(*, disable_rescue_streams: bool) -> None:
     """Apply PulseAudio runtime tweaks before any subprocess is spawned.
 
-    1. Ensure a null-sink exists so orphaned streams never land on a real BT device.
-    2. Set that null-sink as the PA default — ``module-rescue-streams`` (if loaded)
-       will move orphans there instead of a random BT sink.
+    1. Ensure a null-sink exists so orphaned/standby streams have a silent target.
+    2. Set that null-sink as the PA default only when the current default is unset,
+       ``auto_null``, or a Bluetooth sink — never hijack a host's physical default
+       output on shared desktop PipeWire/PulseAudio setups (#595).
     3. Optionally unload ``module-rescue-streams`` entirely (config-gated).
     """
     try:
@@ -102,17 +139,27 @@ def _harden_pulseaudio(*, disable_rescue_streams: bool) -> None:
             else:
                 logger.warning("PA hardening: null-sink load returned rc=%d: %s", r.returncode, r.stderr.strip())
 
-        # 2. Set the null-sink as default so rescue-streams targets it
-        r = subprocess.run(
-            ["pactl", "set-default-sink", _PA_FALLBACK_SINK],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if r.returncode == 0:
-            logger.info("PA hardening: default sink → %s", _PA_FALLBACK_SINK)
-        else:
-            logger.warning("PA hardening: set-default-sink returned rc=%d: %s", r.returncode, r.stderr.strip())
+        # 2. Set the null-sink as default only if current default is unset/auto_null/BT
+        current_default = _get_default_pulse_sink()
+        if _should_override_default_sink(current_default):
+            r = subprocess.run(
+                ["pactl", "set-default-sink", _PA_FALLBACK_SINK],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if r.returncode == 0:
+                logger.info("PA hardening: default sink → %s (was '%s')", _PA_FALLBACK_SINK, current_default)
+            else:
+                logger.warning("PA hardening: set-default-sink returned rc=%d: %s", r.returncode, r.stderr.strip())
+        elif current_default == _PA_FALLBACK_SINK:
+            logger.info("PA hardening: default sink already '%s'", _PA_FALLBACK_SINK)
+        elif current_default is not None:
+            logger.info(
+                "PA hardening: preserving existing default sink '%s' (not overriding with '%s')",
+                current_default,
+                _PA_FALLBACK_SINK,
+            )
 
         # 3. Optionally unload module-rescue-streams
         if disable_rescue_streams:
