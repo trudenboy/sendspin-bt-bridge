@@ -8,14 +8,7 @@ import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-APP_JS = (
-    REPO_ROOT
-    / "src"
-    / "sendspin_bridge"
-    / "web"
-    / "static"
-    / "app.js"
-)
+APP_JS = REPO_ROOT / "src" / "sendspin_bridge" / "web" / "static" / "app.js"
 
 
 def test_add_device_action_does_not_forward_event_objects():
@@ -61,9 +54,7 @@ assert.deepEqual(
 """.replace("ACTION_EXPRESSION", action)
 
     node = shutil.which("node")
-    assert node is not None, (
-        "node is required for frontend runtime regression tests"
-    )
+    assert node is not None, "node is required for frontend runtime regression tests"
 
     completed = subprocess.run(
         [node, "-e", script],
@@ -73,6 +64,4 @@ assert.deepEqual(
         check=False,
     )
 
-    assert completed.returncode == 0, (
-        completed.stdout + completed.stderr
-    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
