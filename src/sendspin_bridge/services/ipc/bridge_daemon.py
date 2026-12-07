@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 from aiosendspin.models.core import (
     DeviceInfo,
-    GroupUpdateServerPayload,
+    GroupUpdatePayload,
     ServerCommandPayload,
     ServerStatePayload,
 )
@@ -1132,6 +1132,7 @@ class BridgeDaemon:
         ``host=self._args.interface ...`` listener-bind addition (7.1.0)
         so the bridge honours the ``--interface`` daemon flag end-to-end.
         """
+        from aiohttp import hdrs as _hdrs
         from aiohttp import web as _web
         from aiosendspin.client import ClientListener as _BaseListener
 
@@ -1141,6 +1142,8 @@ class BridgeDaemon:
             """ClientListener with server-side WebSocket heartbeat."""
 
             async def _handle_websocket(self, request: _web.Request) -> _web.WebSocketResponse:
+                if _hdrs.ORIGIN in request.headers:
+                    raise _web.HTTPForbidden
                 ws = _web.WebSocketResponse(heartbeat=30)
                 await ws.prepare(request)
                 _ws_logger.debug("Incoming server connection from %s", request.remote)
@@ -1436,7 +1439,7 @@ class BridgeDaemon:
 
     # ── MA group updates ─────────────────────────────────────────────────────
 
-    def _on_group_update(self, payload: GroupUpdateServerPayload) -> None:
+    def _on_group_update(self, payload: GroupUpdatePayload) -> None:
         self._bridge_status["group_name"] = payload.group_name or None
         self._bridge_status["group_id"] = payload.group_id
         logger.info(

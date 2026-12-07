@@ -64,7 +64,7 @@ LEVEL_PUBLISH_INTERVAL_S = 0.1
 LEVEL_DECAY = 0.98
 
 #: Keep in sync with the exact aiosendspin pin in pyproject.toml.
-AIOSENDSPIN_PIN = "aiosendspin==10.2.1"
+AIOSENDSPIN_PIN = "aiosendspin==12.1.1"
 
 
 class SourceError(RuntimeError):
@@ -95,15 +95,11 @@ class SignalReporter(Protocol):
 
 
 class AdmittedSignal:
-    """Send ``line_sense`` through the admitted connection, the one private aiosendspin use.
+    """Report source signal presence through ``SendspinClient.set_source_signal``.
 
-    ``SendspinClient`` forwards every other source call publicly, but 10.2.1 has no wrapper
-    for ``send_source_signal``.  Re-checking the shape on every call keeps a future library
-    release failing with an actionable error at this one site instead of an ``AttributeError``
-    from inside aiosendspin.
+    ``aiosendspin`` 12.1+ exposes ``set_source_signal()`` publicly and retains the
+    reported state across reconnects.
     """
-
-    _MISSING: Any = object()
 
     def __init__(self, client: Any) -> None:
         self._client = client
@@ -111,21 +107,13 @@ class AdmittedSignal:
     async def report(self, present: bool) -> bool:
         from aiosendspin.models.types import SignalState
 
-        connection = getattr(self._client, "_admitted_connection", self._MISSING)
-        if connection is self._MISSING:
+        set_signal = getattr(self._client, "set_source_signal", None)
+        if not callable(set_signal):
             raise RuntimeError(
-                "aiosendspin's SendspinClient no longer has '_admitted_connection'; the source "
+                "aiosendspin's SendspinClient no longer has set_source_signal(); the source "
                 f"is pinned to {AIOSENDSPIN_PIN} and this adapter must be updated"
             )
-        if connection is None:
-            return False
-        send = getattr(connection, "send_source_signal", None)
-        if not callable(send):
-            raise RuntimeError(
-                "aiosendspin's admitted connection no longer has send_source_signal(); the "
-                f"source is pinned to {AIOSENDSPIN_PIN} and this adapter must be updated"
-            )
-        await send(SignalState.PRESENT if present else SignalState.ABSENT)
+        await set_signal(SignalState.PRESENT if present else SignalState.ABSENT)
         return True
 
 
@@ -867,7 +855,6 @@ def _classify_connect_error(exc: Exception) -> str:
 
 def _default_client_factory(settings: SourceSettings, identity: Any, store: Any) -> Any:
     from aiosendspin.client import PairingSupport, SendspinClient
-    from aiosendspin.models.source import ClientHelloSourceFeatures, ClientHelloSourceSupport
     from aiosendspin.models.types import Roles
 
     return SendspinClient(
@@ -875,7 +862,6 @@ def _default_client_factory(settings: SourceSettings, identity: Any, store: Any)
         settings.client_name,
         [Roles.SOURCE],
         pairing_store=store,
-        source_support=ClientHelloSourceSupport(features=ClientHelloSourceFeatures(line_sense=True)),
         pairing_support=PairingSupport(offer_static_pairing_code=True, secret_locations=("device",)),
     )
 

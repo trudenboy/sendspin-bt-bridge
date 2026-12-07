@@ -531,17 +531,14 @@ async def test_line_sense_follows_the_phone_and_is_deduplicated(harness):
     await harness.client.stop()
 
 
-async def test_the_signal_adapter_reports_through_the_admitted_connection():
+async def test_the_signal_adapter_reports_through_the_public_client_api():
     from aiosendspin.models.types import SignalState
 
     sent: list[SignalState] = []
 
-    class _Connection:
-        async def send_source_signal(self, signal):
-            sent.append(signal)
-
     class _Client:
-        _admitted_connection = _Connection()
+        async def set_source_signal(self, signal):
+            sent.append(signal)
 
     adapter = client_module.AdmittedSignal(_Client())
 
@@ -549,13 +546,10 @@ async def test_the_signal_adapter_reports_through_the_admitted_connection():
     assert sent == [SignalState.PRESENT]
 
 
-async def test_the_signal_adapter_refuses_a_changed_private_shape():
-    class _Client:
-        _admitted_connection = object()
+async def test_the_signal_adapter_refuses_a_missing_signal_method():
+    adapter = client_module.AdmittedSignal(object())
 
-    adapter = client_module.AdmittedSignal(_Client())
-
-    with pytest.raises(RuntimeError, match="send_source_signal"):
+    with pytest.raises(RuntimeError, match="set_source_signal"):
         await adapter.report(True)
 
 
