@@ -3565,8 +3565,12 @@ class SendspinClient:
         """Stop the client and its subprocess."""
         self.running = False
 
-    def set_bt_management_enabled(self, enabled: bool) -> None:
-        """Release (enabled=False) or reclaim (enabled=True) the BT adapter."""
+    def set_bt_management_enabled(self, enabled: bool, *, restore_only: bool = False) -> None:
+        """Release or reclaim the BT adapter.
+
+        Restoring a persisted release state must not disconnect
+        a device or stop a daemon during activation.
+        """
         self.bt_management_enabled = enabled
         self._update_status(
             {
@@ -3579,6 +3583,14 @@ class SendspinClient:
                 self.bt_manager.allow_reconnect()
             else:
                 self.bt_manager.cancel_reconnect()
+
+        if restore_only and not enabled:
+            logger.info(
+                "[%s] Restored BT release state without disconnecting",
+                self.player_name,
+            )
+            return
+
         if not enabled:
             # Stop daemon via asyncio event loop (subprocess objects are not thread-safe)
             if self.is_running() and self._daemon_proc:

@@ -920,7 +920,7 @@ def test_initialize_devices_builds_clients_and_registers_disabled_devices():
         def _update_status(self, updates):
             self.status.update(updates)
 
-        def set_bt_management_enabled(self, enabled):
+        def set_bt_management_enabled(self, enabled, *, restore_only=False):
             self.bt_management_enabled = enabled
 
     class FakeBtManager:

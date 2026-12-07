@@ -152,3 +152,72 @@ def test_release_does_not_raise_while_the_adapter_is_leased(client, monkeypatch)
 
     assert _names(bt) == [], "release drove the controller while a scan held it"
     assert client.status["bt_management_enabled"] is False
+
+
+def test_restore_release_does_not_disconnect_on_event_loop(client, monkeypatch):
+    """Restoring persisted state must not drive the controller."""
+    bt = client.bt_manager
+    client.bt_management_enabled = True
+    client.status = {}
+    client._daemon_proc = None
+
+    monkeypatch.setattr(client, "_update_status", lambda updates: client.status.update(updates))
+    monkeypatch.setattr(client, "is_running", lambda: False)
+
+    cancelled = []
+    bt.cancel_reconnect = lambda: cancelled.append(True)
+
+    async def restore():
+        client.set_bt_management_enabled(False, restore_only=True)
+
+    asyncio.run(restore())
+
+    assert not client.bt_management_enabled
+    assert client.status["bt_management_enabled"] is False
+    assert client.status["bt_released_by"] == "user"
+    assert cancelled == [True]
+    assert _names(bt) == []
+
+
+def test_manual_release_still_disconnects(client, monkeypatch):
+    """Explicit release retains the existing disconnect behaviour."""
+    bt = client.bt_manager
+    client.bt_management_enabled = True
+    client.status = {}
+    client._daemon_proc = None
+
+    monkeypatch.setattr(client, "_update_status", lambda updates: client.status.update(updates))
+    monkeypatch.setattr(client, "is_running", lambda: False)
+
+    bt.cancel_reconnect = lambda: None
+
+    client.set_bt_management_enabled(False)
+
+    assert not client.bt_management_enabled
+    assert _names(bt) == ["disconnect"]
+    assert AdapterHandle.current_holder() is None
+
+
+def test_reclaim_after_restoring_release(client, monkeypatch):
+    """Restored devices can still be explicitly reclaimed."""
+    bt = client.bt_manager
+    client.bt_management_enabled = True
+    client.status = {}
+    client._daemon_proc = None
+
+    monkeypatch.setattr(client, "_update_status", lambda updates: client.status.update(updates))
+    monkeypatch.setattr(client, "is_running", lambda: False)
+
+    bt.cancel_reconnect = lambda: None
+
+    reclaimed = []
+    bt.allow_reconnect = lambda: reclaimed.append(True)
+
+    client.set_bt_management_enabled(False, restore_only=True)
+    client.set_bt_management_enabled(True)
+
+    assert client.bt_management_enabled
+    assert client.status["bt_management_enabled"] is True
+    assert client.status["bt_released_by"] is None
+    assert reclaimed == [True]
+    assert _names(bt) == []
