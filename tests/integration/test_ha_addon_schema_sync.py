@@ -88,8 +88,32 @@ def _read_section_keys(yaml_path: Path, section: str) -> set[str]:
     return keys
 
 
+def _major_version(version: str | None) -> int | None:
+    if not version:
+        return None
+    head = version.strip().lstrip("v").split(".", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
+def _read_addon_version(yaml_path: Path) -> str | None:
+    for line in yaml_path.read_text().splitlines():
+        m = re.match(r'^version\s*:\s*["\']?([^"\'\s]+)["\']?', line)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _skip_if_cross_major(addon_config: Path) -> None:
+    repo_major = _major_version((REPO_ROOT / "VERSION").read_text())
+    addon_version = _read_addon_version(addon_config)
+    addon_major = _major_version(addon_version)
+    if repo_major is not None and addon_major is not None and addon_major != repo_major:
+        pytest.skip(f"{addon_config.parent.name} is on v{addon_version} (major {addon_major}.x != repo {repo_major}.x)")
+
+
 @pytest.mark.parametrize("addon_config", ADDON_CONFIG_FILES, ids=lambda p: p.parent.name)
 def test_addon_config_options_section_includes_every_pushed_key(addon_config):
+    _skip_if_cross_major(addon_config)
     options_keys = _read_section_keys(addon_config, "options")
     missing = [k for k in ALWAYS_PUSHED_KEYS if k not in options_keys]
     assert not missing, (
@@ -101,6 +125,7 @@ def test_addon_config_options_section_includes_every_pushed_key(addon_config):
 
 @pytest.mark.parametrize("addon_config", ADDON_CONFIG_FILES, ids=lambda p: p.parent.name)
 def test_addon_config_schema_section_includes_every_pushed_key(addon_config):
+    _skip_if_cross_major(addon_config)
     schema_keys = _read_section_keys(addon_config, "schema")
     missing = [k for k in ALWAYS_PUSHED_KEYS if k not in schema_keys]
     assert not missing, (
@@ -112,6 +137,7 @@ def test_addon_config_schema_section_includes_every_pushed_key(addon_config):
 
 @pytest.mark.parametrize("addon_config", ADDON_CONFIG_FILES, ids=lambda p: p.parent.name)
 def test_intentionally_unmapped_keys_are_absent_from_schema(addon_config):
+    _skip_if_cross_major(addon_config)
     # Sanity check the documented exemptions list — if someone adds
     # ``auth_enabled`` to the schema in future, this test fires and the
     # exemption needs revisiting (and possibly a translate_ha_config

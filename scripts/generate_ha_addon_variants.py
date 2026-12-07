@@ -467,11 +467,20 @@ def _diff_dirs(left: Path, right: Path) -> list[str]:
     return diffs
 
 
+def _major_version(version: str | None) -> int | None:
+    if not version:
+        return None
+    head = version.strip().lstrip("v").split(".", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
 def check_current_repo(output_root: Path) -> int:
     """Verify ha-addon-rc/ and ha-addon-beta/ match what the generator would produce.
 
     Reads versions from the existing on-disk config.yaml of each channel, regenerates
-    expected files into a tmp dir, and diffs. Returns 0 if in sync, 1 otherwise.
+    expected files into a tmp dir, and diffs. Channels whose major version differs
+    from ``ha-addon/`` (e.g. a 3.x beta/rc add-on synced onto a 2.x main branch) are
+    owned by that major release line and skipped here. Returns 0 if in sync, 1 otherwise.
     """
     rc_version = _read_addon_version(output_root / "ha-addon-rc")
     beta_version = _read_addon_version(output_root / "ha-addon-beta")
@@ -479,6 +488,9 @@ def check_current_repo(output_root: Path) -> int:
     if not (rc_version or beta_version):
         print("check: no rc/beta addon dirs to verify (nothing to do)", file=sys.stderr)
         return 0
+
+    stable_major = _major_version(stable_version)
+    channel_versions = {"rc": rc_version, "beta": beta_version}
 
     issues: list[str] = []
     with tempfile.TemporaryDirectory() as tmp_root_str:
@@ -494,6 +506,13 @@ def check_current_repo(output_root: Path) -> int:
             actual = output_root / addon_dir
             expected = tmp_root / addon_dir
             if not actual.exists():
+                continue
+            channel_major = _major_version(channel_versions[channel])
+            if stable_major is not None and channel_major is not None and channel_major != stable_major:
+                print(
+                    f"check: skipping {addon_dir} (v{channel_versions[channel]} != major {stable_major}.x)",
+                    file=sys.stderr,
+                )
                 continue
             if not expected.exists():
                 issues.append(f"{addon_dir}: directory missing in expected output")
