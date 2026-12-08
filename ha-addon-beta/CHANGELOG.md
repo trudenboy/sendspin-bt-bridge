@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0-beta.28] - 2026-12-08
+
+### Changed
+
+- The Sendspin library and Music Assistant client are updated for Music Assistant 2.11 (`aiosendspin` 12.1.1 and `music-assistant-client` 1.10.0), and Python 3.13+ is now required.
+
+### Removed
+
+- Built-in anonymous GitHub issue submission has been removed; bug reports now use the diagnostics download and direct GitHub issue flow.
+
+### Fixed
+
+- Containers started without optional Bluetooth capabilities (`CAP_NET_ADMIN` or `CAP_NET_RAW`) now start cleanly and degrade RSSI and AVRCP monitoring instead of entering a restart loop.
+- Starting the bridge on a host with a physical default audio output no longer switches the system default sink to the bridge's fallback null sink.
+- Restoring a previously released Bluetooth speaker at startup no longer triggers a blocking disconnect on the event loop.
+- Leaving the Bluetooth adapter set to the default controller now resolves its controller name reliably instead of leaving it blank.
+
+### Security
+
+- Removed the embedded GitHub App private key from Docker images and release workflows.
+- Saving configuration no longer allows overwriting server-owned signing keys or password hashes, redacts the Music Assistant API token on read, and excludes bearer token hashes from configuration exports.
+- Home Assistant Ingress authentication and add-on pairing now accept requests only from Home Assistant Supervisor and Core, and the Home Assistant add-on panel is restricted to administrators.
+- Artwork proxying now serves only raster image formats with a sandboxed Content-Security-Policy, and MQTT and Sendspin connection tests plus redirect handling enforce network safety rules.
+
 ## [3.2.0-beta.27] - 2026-11-09
 
 ### Added
