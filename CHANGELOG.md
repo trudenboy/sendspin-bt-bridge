@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0-beta.29] - 2026-12-09
+
 ### Added
 
 - Web UI bind address can now be restricted to a specific IP address or `localhost` via the `WEB_HOST` environment variable or configuration option (non-Home Assistant add-on deployments).
@@ -7094,7 +7096,8 @@ Stable rollup of the rc.1 → rc.5 series. Headline theme: **multi-adapter corre
 - mDNS auto-discovery for Music Assistant server (`SENDSPIN_SERVER=auto`)
 - Config persistence via `/config/config.json`
 
-[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.28...HEAD
+[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.29...HEAD
+[3.2.0-beta.29]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.28...v3.2.0-beta.29
 [3.2.0-beta.28]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.27...v3.2.0-beta.28
 [3.2.0-beta.27]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.26...v3.2.0-beta.27
 [3.2.0-beta.26]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.25...v3.2.0-beta.26
