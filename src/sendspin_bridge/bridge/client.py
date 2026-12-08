@@ -94,6 +94,7 @@ from sendspin_bridge.services.ipc.commands import (
     AIR_ENVELOPE_VERSION,
     AirCommand,
     Command,
+    Pause,
     Reconnect,
     SetAirCalibration,
     SetStandby,
@@ -705,6 +706,7 @@ class SendspinClient:
         keepalive_interval: int = 30,
         idle_disconnect_minutes: int = 0,
         idle_mode: str = "default",
+        start_in_standby: bool = False,
         power_save_delay_minutes: int = 1,
         keep_alive_method: str = "infrasound",
         required_lead_time_ms: int = 250,
@@ -733,6 +735,7 @@ class SendspinClient:
         self.preferred_format = preferred_format  # preferred audio format string (e.g. "flac:44100:16:2")
         self._effective_bridge = effective_bridge  # bridge instance label for MA device info
         self.idle_mode = idle_mode  # default | power_save | auto_disconnect | keep_alive
+        self.start_in_standby = bool(start_in_standby)
         self.keepalive_enabled = idle_mode == "keep_alive" or keepalive_enabled
         self.keepalive_interval = max(30, keepalive_interval)  # seconds between keepalive bursts
         # The burst loop, while keep_alive is on. Started and stopped with the
@@ -1696,21 +1699,23 @@ class SendspinClient:
         else:
             self._mark_output_missing(found.status)
 
-    async def _enter_standby(self) -> None:
-        """Disconnect BT and park daemon on null sink to let the speaker save power.
+    async def _enter_standby(self, *, reason: str = "idle_timeout", disconnect_bt: bool = True) -> None:
+        """Disconnect BT (optionally) and park daemon on null sink to let the speaker save power.
 
         Phase 2 behavior: daemon stays alive on a PA null sink so the player
         remains visible in MA.  When MA sends play, the bridge auto-reconnects BT.
         """
         if self.status.get("bt_standby"):
             return
-        self._update_status(
-            {
-                "bt_standby": True,
-                "bt_standby_since": datetime.now(tz=UTC).isoformat(),
-                "bt_released_by": "idle_timeout",
-            }
-        )
+        status_updates: dict[str, Any] = {
+            "bt_standby": True,
+            "bt_standby_since": datetime.now(tz=UTC).isoformat(),
+            "bt_released_by": reason,
+        }
+        if reason == "unexpected_disconnect":
+            status_updates["reconnecting"] = False
+            status_updates["reconnect_attempt"] = 0
+        self._update_status(status_updates)
         # Move daemon streams to null sink instead of killing daemon
         daemon_pid = self._daemon_proc.pid if self._daemon_proc else None
         if daemon_pid:
@@ -1728,15 +1733,70 @@ class SendspinClient:
                 logger.warning("[%s] Could not create null sink — falling back to daemon stop", self.player_name)
                 await self.stop_sendspin()
 
-        # Disconnect BT to save speaker battery
-        await self._disconnect_bt_for_standby()
+        # Disconnect BT to save speaker battery (skip when already disconnected)
+        if disconnect_bt:
+            await self._disconnect_bt_for_standby()
+        event_msg = (
+            "Speaker entered standby after unexpected disconnect"
+            if reason == "unexpected_disconnect"
+            else "Speaker entered standby after idle timeout"
+        )
         _state.publish_device_event(
             self._event_device_id(),
             DeviceEventType.BLUETOOTH_STANDBY_ENTERED,
-            message="Speaker entered standby after idle timeout",
-            details={"idle_minutes": self.idle_disconnect_minutes},
+            message=event_msg,
+            details={"idle_minutes": self.idle_disconnect_minutes, "reason": reason},
         )
-        logger.info("[%s] Entered standby (BT disconnected, daemon on null sink)", self.player_name)
+        logger.info("[%s] Entered standby (reason=%s, daemon on null sink)", self.player_name, reason)
+
+    async def enter_standby_on_disconnect(self) -> bool:
+        """Park an ``auto_disconnect`` speaker in standby after an unexpected BT drop (#608).
+
+        Returns True when the daemon is parked on the null sink so ``bt_monitor``
+        skips reconnect polling and daemon teardown.
+        """
+        if getattr(self, "idle_mode", "default") != "auto_disconnect":
+            return False
+        if self.status.get("bt_standby") or self.status.get("bt_waking"):
+            return False
+        if not self.is_subprocess_running():
+            return False
+        if not self.status.get("group_id"):
+            await self.send_subprocess_command(Pause())
+            await asyncio.sleep(0.2)
+        await self._enter_standby(reason="unexpected_disconnect", disconnect_bt=False)
+        return bool(self.status.get("bt_standby") and self.is_subprocess_running())
+
+    async def _start_in_standby(self) -> bool:
+        """Park a Bluetooth speaker on the null sink at bridge startup (#578).
+
+        Returns True when the player was started in standby and the initial BT
+        connect should be skipped until Music Assistant starts playback.
+        """
+        from sendspin_bridge.services.audio.pulse import aensure_null_sink
+
+        if not await aensure_null_sink():
+            logger.warning(
+                "[%s] Could not create null sink for start_in_standby — falling back to normal startup connect",
+                self.player_name,
+            )
+            return False
+        self._update_status(
+            {
+                "bt_standby": True,
+                "bt_standby_since": datetime.now(tz=UTC).isoformat(),
+                "bt_released_by": "startup_standby",
+            }
+        )
+        await self.start_sendspin()
+        _state.publish_device_event(
+            self._event_device_id(),
+            DeviceEventType.BLUETOOTH_STANDBY_ENTERED,
+            message="Speaker started in standby",
+            details={"reason": "startup_standby"},
+        )
+        logger.info("[%s] Started in standby (BT not connected, daemon on null sink)", self.player_name)
+        return True
 
     async def _wake_from_standby(self) -> None:
         """Begin BT reconnect while keeping daemon alive on null sink.
@@ -1903,7 +1963,7 @@ class SendspinClient:
         """Start the daemon subprocess (BluetoothManagerHost protocol)."""
         await self.start_sendspin()
 
-    async def send_subprocess_command(self, cmd: dict) -> None:
+    async def send_subprocess_command(self, cmd: Command | dict[str, Any]) -> None:
         """Send command to daemon stdin (BluetoothManagerHost protocol).
 
         Best-effort: IPC errors are logged at DEBUG and swallowed so BT-monitor
@@ -1913,7 +1973,8 @@ class SendspinClient:
         try:
             await self._send_subprocess_command(cmd)
         except IPCError as exc:
-            logger.debug("[%s] %s IPC failed: %s", self.player_name, cmd.get("cmd"), exc)
+            cmd_name = cmd.get("cmd") if isinstance(cmd, dict) else type(cmd).__name__
+            logger.debug("[%s] %s IPC failed: %s", self.player_name, cmd_name, exc)
 
     def get_subprocess_pid(self) -> int | None:
         """Return daemon subprocess PID if alive (BluetoothManagerHost protocol)."""
@@ -2414,6 +2475,11 @@ class SendspinClient:
             spawn_guard = self._output_change_lock() if is_pulse_sink else contextlib.nullcontext()
             async with spawn_guard:
                 spawn_sink = self.bluetooth_sink_name
+                standby_spawn = bool(not is_pulse_sink and not spawn_sink and self.status.get("bt_standby"))
+                if standby_spawn:
+                    from sendspin_bridge.services.audio.pulse import STANDBY_SINK_NAME
+
+                    spawn_sink = STANDBY_SINK_NAME
                 if is_pulse_sink and not spawn_sink:
                     logger.info("[%s] Audio output gone before the start — player not started", self.player_name)
                     self._update_status({"sink_missing": True})
@@ -2497,7 +2563,7 @@ class SendspinClient:
                 saved_latency = spawn_config.get("PULSE_LATENCY_MSEC")
                 if isinstance(saved_latency, int) and not isinstance(saved_latency, bool) and saved_latency > 0:
                     env["PULSE_LATENCY_MSEC"] = str(saved_latency)
-                if is_pulse_sink and spawn_sink:
+                if (is_pulse_sink or standby_spawn) and spawn_sink:
                     env["PULSE_SINK"] = spawn_sink
 
                 self._daemon_proc = await asyncio.create_subprocess_exec(
@@ -2888,6 +2954,7 @@ class SendspinClient:
     # not require an IPC round-trip nor a subprocess restart.
     _RECONFIG_PARENT_ONLY_FIELDS: tuple[str, ...] = (
         "idle_mode",
+        "start_in_standby",
         "idle_disconnect_minutes",
         "power_save_delay_minutes",
         "keepalive_enabled",
@@ -3445,12 +3512,18 @@ class SendspinClient:
 
             self._attach_suspend_listener(self._sink_monitor or get_sink_monitor())
 
-        # Start Sendspin player: immediately if no BT device, deferred if BT configured
+        # Start Sendspin player: immediately if no BT device or start_in_standby,
+        # otherwise deferred until BT connects.
+        started_in_standby = False
         if not self.bt_management_enabled:
             logger.info("[%s] BT management disabled — skipping sendspin startup", self.player_name)
         elif not self.bt_manager:
             # No BT device configured — start on default audio immediately
             await self.start_sendspin()
+        elif self.start_in_standby:
+            started_in_standby = await self._start_in_standby()
+            if not started_in_standby:
+                logger.info("[%s] Waiting for BT connection before starting player", self.player_name)
         else:
             # BT device configured — defer daemon start until BT actually connects
             logger.info("[%s] Waiting for BT connection before starting player", self.player_name)
@@ -3515,7 +3588,8 @@ class SendspinClient:
                 except Exception as e:
                     logger.error("Error connecting Bluetooth: %s", e)
 
-            tasks.append(asyncio.create_task(connect_bluetooth_async()))
+            if not started_in_standby:
+                tasks.append(asyncio.create_task(connect_bluetooth_async()))
             mon_task = asyncio.create_task(self.bt_manager.monitor_and_reconnect())
 
             def _on_monitor_done(t):

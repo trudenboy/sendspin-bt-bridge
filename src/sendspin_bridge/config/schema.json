@@ -741,6 +741,18 @@
           "default": null,
           "description": "Per-device idle behavior: 'default' (no action), 'power_save' (suspend PA sink to release A2DP), 'auto_disconnect' (full BT disconnect after timeout), 'keep_alive' (periodic infrasound bursts)."
         },
+        "start_in_standby": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Park this Bluetooth speaker in standby on bridge startup instead of connecting immediately; Bluetooth connects only when Music Assistant starts playback."
+        },
         "power_save_delay_minutes": {
           "anyOf": [
             {

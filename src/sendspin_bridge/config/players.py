@@ -182,6 +182,7 @@ class Player(BaseModel):
     min_buffer_ms: int | None = Field(None, ge=0, le=30000)
     volume_controller: Literal["pa", "sendspin"] | None = None
     idle_mode: Literal["default", "power_save", "auto_disconnect", "keep_alive"] | None = None
+    start_in_standby: StrictBool | None = None
     power_save_delay_minutes: int | None = Field(1, ge=0, le=60)
     idle_disconnect_minutes: int | None = Field(0, ge=0)
     # 0 switches keep-alive off; otherwise 30-3600 s. The schema advertises the
@@ -232,6 +233,8 @@ class Player(BaseModel):
         if isinstance(self.backend, PulseSinkBackend):
             if self.idle_mode == "auto_disconnect":
                 raise ValueError("idle_mode 'auto_disconnect' is only for bluetooth_a2dp players")
+            if self.start_in_standby:
+                raise ValueError("start_in_standby is only for bluetooth_a2dp players")
             if self.keep_alive_method == "infrasound":
                 raise ValueError("keep_alive_method 'infrasound' is only for bluetooth_a2dp players")
         return self

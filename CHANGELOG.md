@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Web UI bind address can now be restricted to a specific IP address or `localhost` via the `WEB_HOST` environment variable or configuration option (non-Home Assistant add-on deployments).
+- Bluetooth players can now be configured with `start_in_standby` so a bridge restart parks the player on the standby sink instead of grabbing the speaker over Bluetooth before Music Assistant starts playback.
+- Speakers using `auto_disconnect` idle mode now park on the standby sink after an unexpected Bluetooth disconnect as well, keeping the player visible in Music Assistant for play-triggered wake instead of tearing it down.
 
 ## [3.2.0-beta.28] - 2026-12-08
 

@@ -462,6 +462,7 @@ def _client_kwargs(
             "keepalive_interval": keepalive_interval,
             "idle_disconnect_minutes": int(entry.get("idle_disconnect_minutes") or 0),
             "idle_mode": str(entry.get("idle_mode") or "default"),
+            "start_in_standby": bool(entry.get("start_in_standby") or False),
             "power_save_delay_minutes": int(entry.get("power_save_delay_minutes") or 1),
             "keep_alive_method": str(entry.get("keep_alive_method") or keep_alive_default),
             "required_lead_time_ms": int(entry.get("required_lead_time_ms", 250)),

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import inspect
 import logging
 import time
 from datetime import datetime, timezone
@@ -575,6 +576,20 @@ async def _inner_dbus_monitor(
                     continue
                 # bt_waking: reconnect BT but skip daemon kill below
                 logger.info("[%s] Standby wake — reconnecting BT (daemon stays alive)", mgr.device_name)
+            else:
+                enter_standby_fn = (
+                    getattr(mgr.host, "enter_standby_on_disconnect", None)
+                    if mgr.host
+                    and not mgr.host.get_status_value("bt_waking")
+                    and mgr.host.get_status_value("idle_mode") == "auto_disconnect"
+                    else None
+                )
+                if inspect.iscoroutinefunction(enter_standby_fn) and await enter_standby_fn():
+                    # #608: in auto_disconnect mode an unexpected BT drop parks the
+                    # player on the null sink instead of tearing down the daemon.
+                    mgr.reconnect_attempt = 0
+                    await _standby_sleep(mgr)
+                    continue
 
             lease = mgr.adapter_handle.try_lease(f"reconnect {mgr.device_name}")
             if lease is None:

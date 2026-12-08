@@ -555,3 +555,104 @@ class TestGroupAutoWake:
             state._check_group_auto_wake({"solo-player-abc": {"state": "idle"}})
 
         client._wake_from_standby.assert_not_called()
+
+
+# ── Issue #608: park auto_disconnect speakers on unexpected disconnect ──────
+
+
+class TestUnexpectedDisconnectStandby:
+    """Issue #608: auto_disconnect parks on null sink instead of stopping daemon."""
+
+    @pytest.mark.asyncio
+    async def test_auto_disconnect_parks_on_null_sink_without_bt_disconnect(self):
+        with (
+            patch("sendspin_bridge.bridge.client._state") as state_mock,
+            patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock,
+            patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock,
+        ):
+            ensure_mock.return_value = True
+            move_mock.return_value = 1
+            client = _make_client(idle_disconnect_minutes=15, daemon_alive=True)
+            client._disconnect_bt_for_standby = AsyncMock()  # type: ignore[method-assign]
+
+            parked = await client.enter_standby_on_disconnect()
+
+            assert parked is True
+            assert client.status["bt_standby"] is True
+            assert client.status["bt_released_by"] == "unexpected_disconnect"
+            client.stop_sendspin.assert_not_awaited()
+            client._disconnect_bt_for_standby.assert_not_awaited()
+            move_mock.assert_awaited_once()
+            state_mock.publish_device_event.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_default_idle_mode_does_not_park_on_unexpected_disconnect(self):
+        client = _make_client(idle_disconnect_minutes=0, daemon_alive=True)
+        assert client.idle_mode == "default"
+
+        parked = await client.enter_standby_on_disconnect()
+
+        assert parked is False
+        assert client.status["bt_standby"] is False
+
+
+# ── Issue #578: start_in_standby on bridge restart ────────────────────────
+
+
+class TestStartInStandby:
+    """Issue #578: start_in_standby parks daemon on null sink before first BT connect."""
+
+    @pytest.mark.asyncio
+    async def test_start_in_standby_sets_flag_and_starts_daemon_on_null_sink(self):
+        with (
+            patch("sendspin_bridge.bridge.client._state") as state_mock,
+            patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock,
+        ):
+            ensure_mock.return_value = True
+            client = _make_client(idle_disconnect_minutes=15, daemon_alive=False)
+            client.start_in_standby = True
+            client.start_sendspin = AsyncMock()  # type: ignore[method-assign]
+
+            started = await client._start_in_standby()
+
+            assert started is True
+            assert client.status["bt_standby"] is True
+            assert client.status["bt_released_by"] == "startup_standby"
+            client.start_sendspin.assert_awaited_once()
+            state_mock.publish_device_event.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_start_in_standby_falls_back_when_null_sink_unavailable(self):
+        with patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock:
+            ensure_mock.return_value = False
+            client = _make_client(idle_disconnect_minutes=15, daemon_alive=False)
+            client.start_in_standby = True
+            client.start_sendspin = AsyncMock()  # type: ignore[method-assign]
+
+            started = await client._start_in_standby()
+
+            assert started is False
+            assert client.status["bt_standby"] is False
+            client.start_sendspin.assert_not_awaited()
+
+    def test_player_model_allows_start_in_standby_only_for_bluetooth(self):
+        from pydantic import ValidationError
+
+        from sendspin_bridge.config.players import BluetoothBackend, Player, PulseSinkBackend
+
+        bt_player = Player(
+            id="p1",
+            name="Echo",
+            idle_mode="auto_disconnect",
+            start_in_standby=True,
+            backend=BluetoothBackend(mac="AA:BB:CC:DD:EE:FF"),
+        )
+        assert bt_player.start_in_standby is True
+
+        with pytest.raises(ValidationError, match="start_in_standby"):
+            Player(
+                id="p2",
+                name="LineOut",
+                start_in_standby=True,
+                backend=PulseSinkBackend(sink="alsa_output.pci"),
+            )

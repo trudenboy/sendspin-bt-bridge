@@ -1051,6 +1051,7 @@ class ReconfigOrchestrator:
             "preferred_format": getattr(client, "preferred_format", None),
             "static_delay_ms": getattr(client, "static_delay_ms", None),
             "idle_mode": getattr(client, "idle_mode", "default"),
+            "start_in_standby": bool(getattr(client, "start_in_standby", False)),
             # Include the current keepalive flag so a GLOBAL_RESTART doesn't
             # accidentally flip it off: _apply_warm_restart_fields re-derives
             # keepalive_enabled from (idle_mode, explicit flag) whenever either
