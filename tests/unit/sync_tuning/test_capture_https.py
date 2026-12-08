@@ -94,9 +94,14 @@ def test_the_server_starts_on_its_own_port_and_a_busy_port_leaves_http(tmp_path,
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
         loop = asyncio.get_running_loop()
 
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPSHandler(context=ctx),
+        )
+
         def fetch(path):
             try:
-                return urllib.request.urlopen(f"https://127.0.0.1:{port}{path}", context=ctx, timeout=5).status
+                return opener.open(f"https://127.0.0.1:{port}{path}", timeout=5).status
             except urllib.error.HTTPError as e:
                 return e.code
 

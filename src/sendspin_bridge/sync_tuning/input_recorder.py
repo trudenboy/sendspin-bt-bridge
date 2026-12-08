@@ -178,6 +178,7 @@ class RunningCapture:
             raise RecorderUnavailable(f"{argv[0]} could not start: {exc}") from exc
         self._out = bytearray()
         self._err = b""
+        self._eof = threading.Event()
         self._got_audio = threading.Event()
         self._stop_lock = threading.Lock()
         self._stop_result: bytes | None = None
@@ -192,6 +193,7 @@ class RunningCapture:
         while chunk := os.read(fd, 65536):  # what is there now; b"" once the recorder has ended
             self._out.extend(chunk)
             self._got_audio.set()
+        self._eof.set()
         self._got_audio.set()  # ended: whoever waits for audio stops waiting
 
     def wait_for_audio(self, timeout: float, *, check: Callable[[], None] | None = None) -> bool:
@@ -220,8 +222,8 @@ class RunningCapture:
 
     def _stop(self) -> bytes:
         proc = self._proc
-        # its output closed (the reader finished) or it was reaped: it ended before being asked to
-        exited_by_itself = not self._reader.is_alive() or proc.poll() is not None
+        # its output closed (the reader saw EOF) or it was reaped: it ended before being asked to
+        exited_by_itself = self._eof.is_set() or not self._reader.is_alive() or proc.poll() is not None
         if not exited_by_itself:
             proc.terminate()
         try:
