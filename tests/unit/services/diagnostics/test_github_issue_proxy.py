@@ -11,9 +11,10 @@ import pytest
 from sendspin_bridge.services.diagnostics import github_issue_proxy as mod
 
 
-def test_resolve_proxy_url_defaults_to_workers_dev(monkeypatch):
+def test_resolve_proxy_url_defaults_to_disabled(monkeypatch):
     monkeypatch.delenv("SENDSPIN_BUGREPORT_PROXY_URL", raising=False)
-    assert mod._resolve_proxy_url() == mod.DEFAULT_PROXY_URL
+    assert mod._resolve_proxy_url() is None
+    assert mod.GitHubIssueProxy(mod._resolve_proxy_url()).available is False
 
 
 @pytest.mark.parametrize("value", ["", "disabled", "off", "false", "0", "none", "not-a-url"])

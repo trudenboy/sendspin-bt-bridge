@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Built-in anonymous GitHub issue submission has been disabled by default; bug reports now use the diagnostics download and direct GitHub issue flow.
+
 ## [2.77.0-rc.8] - 2026-12-07
 
 ### Changed

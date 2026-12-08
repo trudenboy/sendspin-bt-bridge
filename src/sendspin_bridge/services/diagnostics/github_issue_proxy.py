@@ -14,9 +14,10 @@ from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
-# Default public Cloudflare Worker endpoint (free workers.dev tier).
-# Override with SENDSPIN_BUGREPORT_PROXY_URL (set empty or "disabled" to turn off).
-DEFAULT_PROXY_URL = "https://sendspin-bugreport-proxy.trudenboy.workers.dev/v1/issues"
+# Built-in anonymous bug-report submission is disabled by default; users download
+# the diagnostics bundle and open a GitHub issue directly. Operators may still
+# point SENDSPIN_BUGREPORT_PROXY_URL at a self-hosted proxy if desired.
+DEFAULT_PROXY_URL: str | None = None
 
 # Local UX rate limits (the Worker enforces authoritative server-side limits too).
 _PER_IP_MAX = 3
