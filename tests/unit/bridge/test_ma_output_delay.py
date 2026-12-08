@@ -80,7 +80,10 @@ async def test_daemon_mirrors_a_delay_applied_by_aiosendspin_from_the_server(tmp
     await daemon._load_identity_and_pairing_store()
     client = daemon._create_client(0.0)
     daemon._client = client
+    from aiosendspin.models.types import Roles
+
     connection = SendspinConnection(client)
+    connection._active_roles = frozenset({Roles.PLAYER.value})
     connection._reported_supported_commands = frozenset(client.state_supported_commands)
     client._admitted_connection = connection
 
@@ -288,7 +291,10 @@ async def test_daemon_marks_a_server_set_delay_and_not_a_bridge_set_one(tmp_path
     await daemon._load_identity_and_pairing_store()
     client = daemon._create_client(0.0)
     daemon._client = client
+    from aiosendspin.models.types import Roles
+
     connection = SendspinConnection(client)
+    connection._active_roles = frozenset({Roles.PLAYER.value})
     connection._reported_supported_commands = frozenset(client.state_supported_commands)
     client._admitted_connection = connection
 
