@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.77.0-rc.10] - 2026-12-08
+
+### Fixed
+
+- Pre-release RC builds now complete GitHub Release publication cleanly alongside container and Home Assistant add-on updates.
+
 ## [2.77.0-rc.9] - 2026-12-08
 
 ### Removed
@@ -6119,7 +6125,8 @@ Stable rollup of the rc.1 → rc.5 series. Headline theme: **multi-adapter corre
 - mDNS auto-discovery for Music Assistant server (`SENDSPIN_SERVER=auto`)
 - Config persistence via `/config/config.json`
 
-[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v2.77.0-rc.9...HEAD
+[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v2.77.0-rc.10...HEAD
+[2.77.0-rc.10]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v2.77.0-rc.9...v2.77.0-rc.10
 [2.77.0-rc.9]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v2.77.0-rc.8...v2.77.0-rc.9
 [2.77.0-rc.8]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v2.77.0-rc.7...v2.77.0-rc.8
 [2.77.0-rc.7]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v2.77.0-rc.6...v2.77.0-rc.7

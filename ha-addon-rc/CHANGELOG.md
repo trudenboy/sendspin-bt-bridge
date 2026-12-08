@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.77.0-rc.10] - 2026-12-08
+
+### Fixed
+
+- Pre-release RC builds now complete GitHub Release publication cleanly alongside container and Home Assistant add-on updates.
+
 ## [2.77.0-rc.9] - 2026-12-08
 
 ### Removed
