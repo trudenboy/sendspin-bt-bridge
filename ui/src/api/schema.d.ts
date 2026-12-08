@@ -4023,6 +4023,11 @@ export interface components {
              */
             VOLUME_VIA_MA?: boolean | null;
             /**
+             * Web Host
+             * @description Web UI bind IP/host. null = use WEB_HOST env var or 0.0.0.0.
+             */
+            WEB_HOST?: string | null;
+            /**
              * Web Port
              * @description Web UI port. null = use WEB_PORT env var or 8080.
              */
@@ -6059,6 +6064,8 @@ export interface components {
             room_id?: string | null;
             /** Room Name */
             room_name?: string | null;
+            /** Start In Standby */
+            start_in_standby?: boolean | null;
             /** Static Delay Calibrated At */
             static_delay_calibrated_at?: string | null;
             /** Static Delay Codec */
