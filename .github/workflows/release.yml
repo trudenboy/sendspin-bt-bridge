@@ -586,7 +586,12 @@ jobs:
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: scripts/build_release_tarball.sh "${TAG}" "${VERSION}"
+        run: |
+          if [ ! -f scripts/build_release_tarball.sh ]; then
+            echo "scripts/build_release_tarball.sh not present on this branch — skipping tarball build"
+            exit 0
+          fi
+          scripts/build_release_tarball.sh "${TAG}" "${VERSION}"
 
       - name: Create the pre-release and upload the tarball
         env:
@@ -601,7 +606,9 @@ jobs:
               --title "${TAG}" \
               --notes "Pre-release ${VERSION}. Installs and updates use the image or this tarball; see CHANGELOG.md for what changed."
           fi
-          gh release upload "${TAG}" "${TARBALL}" --clobber
+          if [ -f "${TARBALL}" ]; then
+            gh release upload "${TAG}" "${TARBALL}" --clobber
+          fi
 
   # ── 9. ARMv7 build (stable only) ────────────────────────────────
   armv7-build:
