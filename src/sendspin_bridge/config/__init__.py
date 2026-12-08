@@ -36,13 +36,16 @@ from sendspin_bridge.config.migration import (
 )
 from sendspin_bridge.config.network import (  # noqa: F401
     DEFAULT_LISTEN_PORT_BASE,
+    DEFAULT_WEB_HOST,
     DEFAULT_WEB_PORT,
     HA_ADDON_CHANNEL_DEFAULTS,
     detect_ha_addon_channel,
     get_local_ip,
     is_ha_addon_runtime,
+    is_valid_web_host,
     resolve_additional_web_port,
     resolve_base_listen_port,
+    resolve_web_host,
     resolve_web_port,
 )
 
@@ -59,6 +62,7 @@ __all__ = [
     "DEFAULT_CONFIG",
     "DEFAULT_LISTEN_PORT_BASE",
     "DEFAULT_UPDATE_CHANNEL",
+    "DEFAULT_WEB_HOST",
     "DEFAULT_WEB_PORT",
     "RUNTIME_STATE_CONFIG_KEYS",
     "SENSITIVE_CONFIG_KEYS",
@@ -76,6 +80,7 @@ __all__ = [
     "get_runtime_version",
     "hash_password",
     "is_ha_addon_runtime",
+    "is_valid_web_host",
     "load_config",
     "load_player_volume",
     "load_source_input_state",
@@ -84,6 +89,7 @@ __all__ = [
     "resolve_additional_web_port",
     "resolve_base_listen_port",
     "resolve_device_room_context",
+    "resolve_web_host",
     "resolve_web_port",
     "save_device_buffer_setting",
     "save_device_sink",
@@ -106,6 +112,7 @@ DEFAULT_CONFIG = {
     "SENDSPIN_PORT": 8927,
     "SENDSPIN_PAIRING": False,
     "SENDSPIN_OWN_SERVER_ONLY": True,
+    "WEB_HOST": None,
     "WEB_PORT": None,
     "BASE_LISTEN_PORT": None,
     "BRIDGE_NAME": "",

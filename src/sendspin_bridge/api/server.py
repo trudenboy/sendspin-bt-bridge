@@ -45,19 +45,24 @@ def build_server(app: FastAPI, port: int, *, host: str = "0.0.0.0") -> EmbeddedS
     return EmbeddedServer(config)
 
 
-async def serve_api(app: FastAPI, port: int | None = None) -> EmbeddedServer:
+async def serve_api(app: FastAPI, port: int | None = None, host: str | None = None) -> EmbeddedServer:
     """Start serving and return the running server (stop it with ``should_exit``)."""
+    loop = asyncio.get_running_loop()
     if port is None:
         from sendspin_bridge.config import resolve_web_port
 
-        port = await asyncio.get_running_loop().run_in_executor(None, resolve_web_port)
+        port = await loop.run_in_executor(None, resolve_web_port)
+    if host is None:
+        from sendspin_bridge.config import resolve_web_host
+
+        host = await loop.run_in_executor(None, resolve_web_host)
     with contextlib.suppress(OSError):
         _PORT_FILE.write_text(str(port))
-    server = build_server(app, port)
-    task = asyncio.get_running_loop().create_task(server.serve(), name="api-server")
+    server = build_server(app, port, host=host)
+    task = loop.create_task(server.serve(), name="api-server")
     task.add_done_callback(_log_server_exit)
     server.sendspin_task = task  # type: ignore[attr-defined]
-    logger.info("API and web interface listening on port %s", port)
+    logger.info("API and web interface listening on %s:%s", host, port)
     return server
 
 

@@ -28,6 +28,7 @@ from sendspin_bridge.config import (
     config_lock,
     detect_ha_addon_channel,
     get_runtime_version,
+    is_valid_web_host,
     load_config,
     normalize_update_channel,
     resolve_base_listen_port,
@@ -408,6 +409,7 @@ def get_config() -> dict:
     config.pop("AUTH_TOKENS", None)
     config["_password_set"] = has_password
     if runtime == "ha_addon":
+        config["WEB_HOST"] = None
         config["WEB_PORT"] = None
         config["_effective_web_port"] = resolve_web_port()
         config["_delivery_channel"] = detect_ha_addon_channel()
@@ -949,6 +951,7 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
         if val is not None and not isinstance(val, str):
             raise _error(f"{str_key} must be a string")
     if _detect_runtime() == "ha_addon":
+        config["WEB_HOST"] = None
         config["WEB_PORT"] = None
         config["UPDATE_CHANNEL"] = get_self_delivery_channel()
     else:
@@ -1057,6 +1060,13 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
         )
         if bt_max_reconnect_fails is not None:
             config["BT_MAX_RECONNECT_FAILS"] = bt_max_reconnect_fails
+        raw_web_host = config.get("WEB_HOST")
+        if raw_web_host is None or (isinstance(raw_web_host, str) and not raw_web_host.strip()):
+            config["WEB_HOST"] = None
+        elif isinstance(raw_web_host, str) and is_valid_web_host(raw_web_host):
+            config["WEB_HOST"] = raw_web_host.strip()
+        else:
+            raise _error("WEB_HOST must be a valid IP address or 'localhost'")
         web_port = _parse_optional_int(config.get("WEB_PORT"), "WEB_PORT", min_value=1, max_value=65535)
         config["WEB_PORT"] = web_port
         base_listen_port = _parse_optional_int(

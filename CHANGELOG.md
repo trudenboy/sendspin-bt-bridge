@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Web UI bind address can now be restricted to a specific IP address or `localhost` via the `WEB_HOST` environment variable or configuration option (non-Home Assistant add-on deployments).
+
 ## [3.2.0-beta.28] - 2026-12-08
 
 ### Changed

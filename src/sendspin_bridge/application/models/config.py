@@ -184,6 +184,10 @@ class BridgeConfig(BaseModel):
     """
     Accept only this bridge's own Music Assistant. When another Music Assistant on the network dials a speaker first, the bridge turns it away so the speaker stays available to the right one. Has no effect until the bridge knows its Music Assistant (a server address or the Music Assistant API URL).
     """
+    WEB_HOST: str | None = None
+    """
+    Web UI bind IP/host. null = use WEB_HOST env var or 0.0.0.0.
+    """
     WEB_PORT: int | None = Field(None, ge=1, le=65535)
     """
     Web UI port. null = use WEB_PORT env var or 8080.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import socket
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_WEB_HOST = "0.0.0.0"
 DEFAULT_WEB_PORT = 8080
 DEFAULT_LISTEN_PORT_BASE = 8928
 
@@ -66,6 +68,48 @@ def detect_ha_addon_channel(*, env: Mapping[str, str] | None = None, hostname: s
     if detected_hostname.endswith("-beta"):
         return "beta"
     return DEFAULT_UPDATE_CHANNEL
+
+
+def is_valid_web_host(value: str) -> bool:
+    """Return True if *value* is a valid IPv4/IPv6 bind address or ``localhost``."""
+    candidate = value.strip()
+    if not candidate:
+        return False
+    if candidate.lower() == "localhost":
+        return True
+    try:
+        ipaddress.ip_address(candidate)
+    except ValueError:
+        return False
+    return True
+
+
+def _coerce_host(raw_value: object, default: str = DEFAULT_WEB_HOST) -> str:
+    if not isinstance(raw_value, str):
+        return default
+    candidate = raw_value.strip()
+    if not candidate:
+        return default
+    if is_valid_web_host(candidate):
+        return candidate
+    logger.warning("Ignoring invalid WEB_HOST %r — falling back to %s", raw_value, default)
+    return default
+
+
+def resolve_web_host(*, env: Mapping[str, str] | None = None) -> str:
+    """Resolve the Web UI bind host/IP (``0.0.0.0`` by default; always ``0.0.0.0`` in HA add-on mode)."""
+    environ = os.environ if env is None else env
+    if is_ha_addon_runtime(env=environ):
+        return DEFAULT_WEB_HOST
+    explicit_host = environ.get("WEB_HOST")
+    if explicit_host not in (None, ""):
+        return _coerce_host(explicit_host, DEFAULT_WEB_HOST)
+    from sendspin_bridge.config import load_config  # late import to avoid circular dependency
+
+    configured_host = load_config().get("WEB_HOST")
+    if configured_host not in (None, ""):
+        return _coerce_host(configured_host, DEFAULT_WEB_HOST)
+    return DEFAULT_WEB_HOST
 
 
 def resolve_web_port(*, env: Mapping[str, str] | None = None, hostname: str | None = None) -> int:

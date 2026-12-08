@@ -2473,6 +2473,18 @@
             "description": "Route volume commands through Music Assistant API.",
             "title": "Volume Via Ma"
           },
+          "WEB_HOST": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Web UI bind IP/host. null = use WEB_HOST env var or 0.0.0.0.",
+            "title": "Web Host"
+          },
           "WEB_PORT": {
             "anyOf": [
               {

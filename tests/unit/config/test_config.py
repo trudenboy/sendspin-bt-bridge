@@ -555,6 +555,55 @@ def test_resolve_ports_follow_saved_config_overrides(tmp_path):
     assert resolve_base_listen_port() == 19000
 
 
+def test_resolve_web_host_defaults_and_overrides(tmp_path):
+    from sendspin_bridge.config import DEFAULT_WEB_HOST, resolve_web_host
+
+    _write_config(tmp_path, {})
+    assert resolve_web_host(env={}) == DEFAULT_WEB_HOST
+    assert resolve_web_host(env={"WEB_HOST": "127.0.0.1"}) == "127.0.0.1"
+    assert resolve_web_host(env={"WEB_HOST": "::1"}) == "::1"
+    assert resolve_web_host(env={"WEB_HOST": "localhost"}) == "localhost"
+    assert resolve_web_host(env={"WEB_HOST": "not a valid host"}) == DEFAULT_WEB_HOST
+
+    _write_config(tmp_path, {"WEB_HOST": "192.168.1.50"})
+    assert resolve_web_host(env={}) == "192.168.1.50"
+    assert resolve_web_host(env={"WEB_HOST": "127.0.0.1"}) == "127.0.0.1"
+
+    # HA add-on runtime always binds 0.0.0.0 so Supervisor Ingress can reach the container.
+    assert resolve_web_host(env={"SUPERVISOR_TOKEN": "tok", "WEB_HOST": "127.0.0.1"}) == DEFAULT_WEB_HOST
+
+
+def test_serve_api_uses_resolved_web_host(monkeypatch):
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from fastapi import FastAPI
+
+    from sendspin_bridge.api import server as api_server
+
+    captured: dict[str, object] = {}
+
+    class _FakeServer:
+        async def serve(self):
+            return None
+
+    def _fake_build(app, port, *, host="0.0.0.0"):
+        captured["port"] = port
+        captured["host"] = host
+        return _FakeServer()
+
+    monkeypatch.setattr("sendspin_bridge.config.resolve_web_host", lambda: "127.0.0.1")
+    monkeypatch.setattr("sendspin_bridge.config.resolve_web_port", lambda: 8888)
+    monkeypatch.setattr(api_server, "build_server", _fake_build)
+
+    async def _run():
+        srv = await api_server.serve_api(MagicMock(spec=FastAPI))
+        await srv.sendspin_task
+
+    asyncio.run(_run())
+    assert captured == {"port": 8888, "host": "127.0.0.1"}
+
+
 def test_load_config_persists_current_schema_version_for_legacy_file(tmp_path):
     _write_config(tmp_path, {"SENDSPIN_SERVER": "10.0.0.1"})
     from sendspin_bridge.config import CONFIG_SCHEMA_VERSION, load_config
