@@ -112,6 +112,7 @@ _RESTART_REQUIRED_FIELDS: frozenset[str] = frozenset(
         "PULSE_SINK_RESET_ON_START",
         "MA_AUTO_SILENT_AUTH",
         "MA_WEBSOCKET_MONITOR",
+        "WEB_HOST",
         "WEB_PORT",
         "AUTH_ENABLED",
         "AUTH_PASSWORD_HASH",
