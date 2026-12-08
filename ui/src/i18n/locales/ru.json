@@ -83,8 +83,17 @@
     "speakersTitle": "Колонки"
   },
   "device": {
-    "role": {"output": "Выход", "input": "Вход", "bluetooth": "Bluetooth", "disabled": "Отключено"},
-    "context": {"playing": "Играет", "nothingPlaying": "Ничего не играет", "disabled": "Плеер отключён"},
+    "role": {
+      "output": "Выход",
+      "input": "Вход",
+      "bluetooth": "Bluetooth",
+      "disabled": "Отключено"
+    },
+    "context": {
+      "playing": "Играет",
+      "nothingPlaying": "Ничего не играет",
+      "disabled": "Плеер отключён"
+    },
     "microphone": "Микрофон",
     "microphoneMode": "Режим микрофона — воспроизведение A2DP на паузе",
     "a2dpUnavailable": "A2DP-звук недоступен",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "Не подключено",
     "openDetailsShort": "Подробнее",
-    "context": {"sourceOnly": "Bluetooth-устройство только как источник", "bond": "Bluetooth-сопряжение"},
+    "context": {
+      "sourceOnly": "Bluetooth-устройство только как источник",
+      "bond": "Bluetooth-сопряжение"
+    },
     "subtitle": "Bluetooth-адаптеры, привязанные к ним устройства и аудио этого хоста.",
     "refresh": "Обновить",
     "stale": "Данные могут быть устаревшими",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "Часовой пояс",
         "help": "Имя IANA, например Europe/Moscow. Для времени в журнале и событиях."
+      },
+      "WEB_HOST": {
+        "label": "Адрес веб-интерфейса",
+        "help": "IP-адрес или localhost для этого интерфейса. Пусто — переменная WEB_HOST или 0.0.0.0. Применяется после перезапуска."
       },
       "WEB_PORT": {
         "label": "Веб-порт",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "Отключить через",
         "help": "Отключать Bluetooth после стольких минут тишины. 0 — никогда."
+      },
+      "start_in_standby": {
+        "label": "Запускать в ожидании",
+        "help": "Не подключать Bluetooth при старте моста — подключать колонку только когда Music Assistant начнёт воспроизведение."
       },
       "keep_alive_method": {
         "label": "Сигнал «не спать»",

@@ -83,8 +83,17 @@
     "speakersTitle": "스피커"
   },
   "device": {
-    "role": {"output": "출력", "input": "입력", "bluetooth": "Bluetooth", "disabled": "비활성화됨"},
-    "context": {"playing": "재생 중", "nothingPlaying": "재생 중인 항목 없음", "disabled": "이 플레이어는 비활성화되어 있습니다"},
+    "role": {
+      "output": "출력",
+      "input": "입력",
+      "bluetooth": "Bluetooth",
+      "disabled": "비활성화됨"
+    },
+    "context": {
+      "playing": "재생 중",
+      "nothingPlaying": "재생 중인 항목 없음",
+      "disabled": "이 플레이어는 비활성화되어 있습니다"
+    },
     "microphone": "마이크",
     "microphoneMode": "마이크 모드 — A2DP 재생 일시 중지",
     "a2dpUnavailable": "A2DP 오디오를 사용할 수 없음",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "연결되지 않음",
     "openDetailsShort": "세부 정보",
-    "context": {"sourceOnly": "Bluetooth 소스 전용 기기", "bond": "Bluetooth 페어링"},
+    "context": {
+      "sourceOnly": "Bluetooth 소스 전용 기기",
+      "bond": "Bluetooth 페어링"
+    },
     "subtitle": "Bluetooth 어댑터와 연결된 기기, 그리고 이 호스트의 오디오입니다.",
     "refresh": "새로 고침",
     "stale": "데이터가 오래되었을 수 있습니다",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "시간대",
         "help": "IANA 이름입니다(예: Europe/Berlin). 로그와 이벤트 시각에 사용됩니다."
+      },
+      "WEB_HOST": {
+        "label": "웹 바인드 주소",
+        "help": "이 웹 인터페이스의 IP 주소 또는 localhost입니다. 비워 두면 WEB_HOST 환경 변수 또는 0.0.0.0을 사용합니다. 재시작 후 적용됩니다."
       },
       "WEB_PORT": {
         "label": "웹 포트",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "연결 해제 시간",
         "help": "소리가 없는 상태가 이만큼 지속되면 Bluetooth 연결을 끊습니다. 0이면 연결을 끊지 않습니다."
+      },
+      "start_in_standby": {
+        "label": "대기 모드로 시작",
+        "help": "브리지 시작 시 Bluetooth 연결을 유지하지 않고 Music Assistant가 이 스피커에서 재생을 시작할 때만 연결합니다."
       },
       "keep_alive_method": {
         "label": "깨어 있게 하는 신호",

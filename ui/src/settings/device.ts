@@ -70,6 +70,7 @@ export const DEVICE_GROUPS: readonly DeviceGroup[] = [
       { key: 'idle_mode', kind: 'select', options: ['default', 'power_save', 'auto_disconnect', 'keep_alive'], default: 'default' },
       { key: 'power_save_delay_minutes', kind: 'number', min: 0, max: 60, unit: 'min', default: 1, visible: idle('power_save') },
       { key: 'idle_disconnect_minutes', kind: 'number', min: 0, unit: 'min', default: 0, visible: idle('auto_disconnect') },
+      { key: 'start_in_standby', kind: 'toggle', default: false, backend: 'bluetooth_a2dp' },
       { key: 'keep_alive_method', kind: 'select', options: ['infrasound', 'silence', 'none'], default: 'infrasound', visible: idle('keep_alive') },
       { key: 'keepalive_interval', kind: 'number', min: 30, unit: 's', default: 30, visible: idle('keep_alive') },
     ],

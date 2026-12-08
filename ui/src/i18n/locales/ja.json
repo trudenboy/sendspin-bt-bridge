@@ -83,8 +83,17 @@
     "speakersTitle": "スピーカー"
   },
   "device": {
-    "role": {"output": "出力", "input": "入力", "bluetooth": "Bluetooth", "disabled": "無効"},
-    "context": {"playing": "再生中", "nothingPlaying": "再生していません", "disabled": "このプレーヤーは無効です"},
+    "role": {
+      "output": "出力",
+      "input": "入力",
+      "bluetooth": "Bluetooth",
+      "disabled": "無効"
+    },
+    "context": {
+      "playing": "再生中",
+      "nothingPlaying": "再生していません",
+      "disabled": "このプレーヤーは無効です"
+    },
     "microphone": "マイク",
     "microphoneMode": "マイクモード — A2DP再生は一時停止中",
     "a2dpUnavailable": "A2DPオーディオを利用できません",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "未接続",
     "openDetailsShort": "詳細",
-    "context": {"sourceOnly": "Bluetoothソース専用デバイス", "bond": "Bluetoothペアリング"},
+    "context": {
+      "sourceOnly": "Bluetoothソース専用デバイス",
+      "bond": "Bluetoothペアリング"
+    },
     "subtitle": "このホストの Bluetooth アダプター、接続されているデバイス、音声デバイスです。",
     "refresh": "更新",
     "stale": "データが古い可能性があります",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "タイムゾーン",
         "help": "IANA 名（例: Europe/Berlin）。ログとイベントの時刻に使用されます。"
+      },
+      "WEB_HOST": {
+        "label": "Web バインドアドレス",
+        "help": "この Web インターフェースの IP アドレスまたは localhost。空の場合は WEB_HOST 環境変数または 0.0.0.0 を使用します。再起動後に有効になります。"
       },
       "WEB_PORT": {
         "label": "Web ポート",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "切断までの時間",
         "help": "この時間音声がないと Bluetooth を切断します。0 では切断しません。"
+      },
+      "start_in_standby": {
+        "label": "スタンバイ状態で起動",
+        "help": "ブリッジ起動時は Bluetooth を未接続のままにし、Music Assistant がこのスピーカーで再生を開始したときだけ接続します。"
       },
       "keep_alive_method": {
         "label": "キープアライブ信号",

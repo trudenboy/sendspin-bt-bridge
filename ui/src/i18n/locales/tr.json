@@ -83,8 +83,17 @@
     "speakersTitle": "Hoparlörler"
   },
   "device": {
-    "role": {"output": "Çıkış", "input": "Giriş", "bluetooth": "Bluetooth", "disabled": "Devre dışı"},
-    "context": {"playing": "Oynatılıyor", "nothingPlaying": "Oynatılan bir şey yok", "disabled": "Bu oynatıcı devre dışı"},
+    "role": {
+      "output": "Çıkış",
+      "input": "Giriş",
+      "bluetooth": "Bluetooth",
+      "disabled": "Devre dışı"
+    },
+    "context": {
+      "playing": "Oynatılıyor",
+      "nothingPlaying": "Oynatılan bir şey yok",
+      "disabled": "Bu oynatıcı devre dışı"
+    },
     "microphone": "Mikrofon",
     "microphoneMode": "Mikrofon modu — A2DP oynatma duraklatıldı",
     "a2dpUnavailable": "A2DP sesi kullanılamıyor",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "Bağlı değil",
     "openDetailsShort": "Ayrıntılar",
-    "context": {"sourceOnly": "Yalnızca Bluetooth kaynağı", "bond": "Bluetooth eşleştirme"},
+    "context": {
+      "sourceOnly": "Yalnızca Bluetooth kaynağı",
+      "bond": "Bluetooth eşleştirme"
+    },
     "subtitle": "Bluetooth bağdaştırıcıları, bunlara eşleştirilmiş cihazlar ve bu ana bilgisayarın sesi.",
     "refresh": "Yenile",
     "stale": "Veriler güncel olmayabilir",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "Saat dilimi",
         "help": "IANA adı, örneğin Europe/Berlin. Günlük ve olay saatleri için kullanılır."
+      },
+      "WEB_HOST": {
+        "label": "Web bağlama adresi",
+        "help": "Bu web arayüzü için IP adresi veya localhost. Boş bırakılırsa WEB_HOST ortam değişkeni veya 0.0.0.0 kullanılır. Yeniden başlatma sonrası geçerli olur."
       },
       "WEB_PORT": {
         "label": "Web bağlantı noktası",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "Bağlantıyı kesme süresi",
         "help": "Bu kadar süre ses olmadığında Bluetooth bağlantısını kes. 0 asla kesmez."
+      },
+      "start_in_standby": {
+        "label": "Bekleme modunda başlat",
+        "help": "Köprü başladığında Bluetooth bağlantısını kurma; yalnızca Music Assistant bu hoparlörde çalmaya başladığında bağlan."
       },
       "keep_alive_method": {
         "label": "Uyanık tutma sinyali",

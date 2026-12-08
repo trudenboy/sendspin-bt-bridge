@@ -83,8 +83,17 @@
     "speakersTitle": "Enceintes"
   },
   "device": {
-    "role": {"output": "Sortie", "input": "Entrée", "bluetooth": "Bluetooth", "disabled": "Désactivé"},
-    "context": {"playing": "Lecture", "nothingPlaying": "Rien en lecture", "disabled": "Ce lecteur est désactivé"},
+    "role": {
+      "output": "Sortie",
+      "input": "Entrée",
+      "bluetooth": "Bluetooth",
+      "disabled": "Désactivé"
+    },
+    "context": {
+      "playing": "Lecture",
+      "nothingPlaying": "Rien en lecture",
+      "disabled": "Ce lecteur est désactivé"
+    },
     "microphone": "Microphone",
     "microphoneMode": "Mode microphone — lecture A2DP en pause",
     "a2dpUnavailable": "L'audio A2DP est indisponible",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "Non connecté",
     "openDetailsShort": "Détails",
-    "context": {"sourceOnly": "Appareil Bluetooth source uniquement", "bond": "Appairage Bluetooth"},
+    "context": {
+      "sourceOnly": "Appareil Bluetooth source uniquement",
+      "bond": "Appairage Bluetooth"
+    },
     "subtitle": "Les adaptateurs Bluetooth, les appareils qui leur sont associés et l’audio de cet hôte.",
     "refresh": "Actualiser",
     "stale": "Les données peuvent être obsolètes",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "Fuseau horaire",
         "help": "Nom IANA, par exemple Europe/Berlin. Utilisé pour l’horodatage des journaux et des événements."
+      },
+      "WEB_HOST": {
+        "label": "Adresse d'écoute web",
+        "help": "Adresse IP ou localhost pour cette interface web. Vide utilise la variable WEB_HOST ou 0.0.0.0. Prend effet après redémarrage."
       },
       "WEB_PORT": {
         "label": "Port web",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "Déconnecter après",
         "help": "Déconnecte le Bluetooth après cette durée sans son. 0 : ne déconnecte jamais."
+      },
+      "start_in_standby": {
+        "label": "Démarrer en veille",
+        "help": "Garder le Bluetooth déconnecté au démarrage du pont et ne connecter l'enceinte que lorsque Music Assistant lance la lecture."
       },
       "keep_alive_method": {
         "label": "Signal de maintien en éveil",

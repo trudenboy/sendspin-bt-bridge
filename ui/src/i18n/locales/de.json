@@ -83,8 +83,17 @@
     "speakersTitle": "Lautsprecher"
   },
   "device": {
-    "role": {"output": "Ausgabe", "input": "Eingabe", "bluetooth": "Bluetooth", "disabled": "Deaktiviert"},
-    "context": {"playing": "Wiedergabe", "nothingPlaying": "Nichts wird abgespielt", "disabled": "Dieser Player ist deaktiviert"},
+    "role": {
+      "output": "Ausgabe",
+      "input": "Eingabe",
+      "bluetooth": "Bluetooth",
+      "disabled": "Deaktiviert"
+    },
+    "context": {
+      "playing": "Wiedergabe",
+      "nothingPlaying": "Nichts wird abgespielt",
+      "disabled": "Dieser Player ist deaktiviert"
+    },
     "microphone": "Mikrofon",
     "microphoneMode": "Mikrofonmodus — A2DP-Wiedergabe pausiert",
     "a2dpUnavailable": "A2DP-Audio ist nicht verfügbar",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "Nicht verbunden",
     "openDetailsShort": "Details",
-    "context": {"sourceOnly": "Nur Bluetooth-Quelle", "bond": "Bluetooth-Kopplung"},
+    "context": {
+      "sourceOnly": "Nur Bluetooth-Quelle",
+      "bond": "Bluetooth-Kopplung"
+    },
     "subtitle": "Die Bluetooth-Adapter, die mit ihnen gekoppelten Geräte und das Audio dieses Hosts.",
     "refresh": "Aktualisieren",
     "stale": "Daten sind möglicherweise veraltet",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "Zeitzone",
         "help": "IANA-Name, zum Beispiel Europe/Berlin. Wird für Log- und Ereigniszeiten verwendet."
+      },
+      "WEB_HOST": {
+        "label": "Web-Bind-Adresse",
+        "help": "IP-Adresse oder localhost für diese Weboberfläche. Leer nutzt die Umgebungsvariable WEB_HOST oder 0.0.0.0. Wird nach einem Neustart wirksam."
       },
       "WEB_PORT": {
         "label": "Web-Port",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "Trennen nach",
         "help": "Bluetooth nach dieser Zeit ohne Ton trennen. 0 trennt nie."
+      },
+      "start_in_standby": {
+        "label": "Im Standby starten",
+        "help": "Bluetooth beim Start der Bridge getrennt lassen und erst verbinden, wenn Music Assistant auf diesem Lautsprecher abspielt."
       },
       "keep_alive_method": {
         "label": "Wachhaltesignal",

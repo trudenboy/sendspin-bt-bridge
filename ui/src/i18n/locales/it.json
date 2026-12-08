@@ -83,8 +83,17 @@
     "speakersTitle": "Altoparlanti"
   },
   "device": {
-    "role": {"output": "Uscita", "input": "Ingresso", "bluetooth": "Bluetooth", "disabled": "Disattivato"},
-    "context": {"playing": "In riproduzione", "nothingPlaying": "Niente in riproduzione", "disabled": "Questo lettore è disattivato"},
+    "role": {
+      "output": "Uscita",
+      "input": "Ingresso",
+      "bluetooth": "Bluetooth",
+      "disabled": "Disattivato"
+    },
+    "context": {
+      "playing": "In riproduzione",
+      "nothingPlaying": "Niente in riproduzione",
+      "disabled": "Questo lettore è disattivato"
+    },
     "microphone": "Microfono",
     "microphoneMode": "Modalità microfono — riproduzione A2DP in pausa",
     "a2dpUnavailable": "Audio A2DP non disponibile",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "Non connesso",
     "openDetailsShort": "Dettagli",
-    "context": {"sourceOnly": "Dispositivo solo sorgente Bluetooth", "bond": "Accoppiamento Bluetooth"},
+    "context": {
+      "sourceOnly": "Dispositivo solo sorgente Bluetooth",
+      "bond": "Accoppiamento Bluetooth"
+    },
     "subtitle": "Gli adattatori Bluetooth, i dispositivi associati e l’audio di questo host.",
     "refresh": "Aggiorna",
     "stale": "I dati potrebbero non essere aggiornati",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "Fuso orario",
         "help": "Nome IANA, ad esempio Europe/Berlin. Usato per gli orari di log ed eventi."
+      },
+      "WEB_HOST": {
+        "label": "Indirizzo di ascolto web",
+        "help": "Indirizzo IP o localhost per questa interfaccia web. Vuoto usa la variabile WEB_HOST o 0.0.0.0. Ha effetto dopo il riavvio."
       },
       "WEB_PORT": {
         "label": "Porta web",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "Disconnetti dopo",
         "help": "Disconnette il Bluetooth dopo questo tempo senza suono. 0 non disconnette mai."
+      },
+      "start_in_standby": {
+        "label": "Avvia in standby",
+        "help": "Mantieni il Bluetooth disconnesso all'avvio del bridge e connetti solo quando Music Assistant riproduce su questo altoparlante."
       },
       "keep_alive_method": {
         "label": "Segnale di risveglio",

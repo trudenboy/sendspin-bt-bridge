@@ -101,6 +101,7 @@ export const RESTART_REQUIRED_FIELDS: ReadonlySet<string> = new Set([
   'SESSION_TIMEOUT_HOURS',
   'TRUSTED_PROXIES',
   'TZ',
+  'WEB_HOST',
   'WEB_PORT',
 ])
 
@@ -136,6 +137,7 @@ export const SECTIONS: readonly SectionDef[] = [
     fields: [
       { key: 'BRIDGE_NAME', kind: 'text', placeholder: 'auto' },
       { key: 'TZ', kind: 'text', placeholder: 'Europe/Berlin' },
+      { key: 'WEB_HOST', kind: 'text', nullable: true, placeholder: '0.0.0.0', advanced: true },
       { key: 'WEB_PORT', kind: 'number', min: 1, max: 65535, nullable: true, placeholder: '8080', advanced: true },
       { key: 'LOG_LEVEL', kind: 'select', options: ['DEBUG', 'INFO', 'WARNING', 'ERROR'] },
       { key: 'SHOW_TECHNICAL_DETAILS', kind: 'toggle' },

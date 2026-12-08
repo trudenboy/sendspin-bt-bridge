@@ -83,8 +83,17 @@
     "speakersTitle": "Speakers"
   },
   "device": {
-    "role": {"output": "Output", "input": "Input", "bluetooth": "Bluetooth", "disabled": "Disabled"},
-    "context": {"playing": "Playing", "nothingPlaying": "Nothing playing", "disabled": "This player is disabled"},
+    "role": {
+      "output": "Output",
+      "input": "Input",
+      "bluetooth": "Bluetooth",
+      "disabled": "Disabled"
+    },
+    "context": {
+      "playing": "Playing",
+      "nothingPlaying": "Nothing playing",
+      "disabled": "This player is disabled"
+    },
     "microphone": "Microphone",
     "microphoneMode": "Microphone mode — A2DP playback is paused",
     "a2dpUnavailable": "A2DP audio is unavailable",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "Not connected",
     "openDetailsShort": "Details",
-    "context": {"sourceOnly": "Source-only Bluetooth device", "bond": "Bluetooth bonding"},
+    "context": {
+      "sourceOnly": "Source-only Bluetooth device",
+      "bond": "Bluetooth bonding"
+    },
     "subtitle": "The Bluetooth adapters, the devices bonded to them, and this host's audio.",
     "refresh": "Refresh",
     "stale": "Data may be out of date",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "Time zone",
         "help": "IANA name, for example Europe/Berlin. Used for log and event times."
+      },
+      "WEB_HOST": {
+        "label": "Web bind address",
+        "help": "IP address or localhost for this web interface. Empty uses the WEB_HOST environment variable or 0.0.0.0. Takes effect after a restart."
       },
       "WEB_PORT": {
         "label": "Web port",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "Disconnect after",
         "help": "Disconnect Bluetooth after this long without sound. 0 never disconnects."
+      },
+      "start_in_standby": {
+        "label": "Start in standby",
+        "help": "Keep Bluetooth disconnected when the bridge starts and connect only when Music Assistant plays to this speaker."
       },
       "keep_alive_method": {
         "label": "Keep-awake signal",

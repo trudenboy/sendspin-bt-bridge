@@ -83,8 +83,17 @@
     "speakersTitle": "音箱"
   },
   "device": {
-    "role": {"output": "输出", "input": "输入", "bluetooth": "Bluetooth", "disabled": "已禁用"},
-    "context": {"playing": "播放中", "nothingPlaying": "没有正在播放的内容", "disabled": "此播放器已禁用"},
+    "role": {
+      "output": "输出",
+      "input": "输入",
+      "bluetooth": "Bluetooth",
+      "disabled": "已禁用"
+    },
+    "context": {
+      "playing": "播放中",
+      "nothingPlaying": "没有正在播放的内容",
+      "disabled": "此播放器已禁用"
+    },
     "microphone": "麦克风",
     "microphoneMode": "麦克风模式 — A2DP 播放已暂停",
     "a2dpUnavailable": "A2DP 音频不可用",
@@ -661,7 +670,10 @@
   "hardware": {
     "notConnected": "未连接",
     "openDetailsShort": "详情",
-    "context": {"sourceOnly": "仅蓝牙音源设备", "bond": "蓝牙配对"},
+    "context": {
+      "sourceOnly": "仅蓝牙音源设备",
+      "bond": "蓝牙配对"
+    },
     "subtitle": "Bluetooth 适配器、与其绑定的设备，以及此主机的音频。",
     "refresh": "刷新",
     "stale": "数据可能已过期",
@@ -1018,6 +1030,10 @@
       "TZ": {
         "label": "时区",
         "help": "IANA 名称，例如 Europe/Berlin。用于日志和事件时间。"
+      },
+      "WEB_HOST": {
+        "label": "Web 绑定地址",
+        "help": "此 Web 界面的 IP 地址或 localhost。留空则使用 WEB_HOST 环境变量或 0.0.0.0。重启后生效。"
       },
       "WEB_PORT": {
         "label": "Web 端口",
@@ -1460,6 +1476,10 @@
       "idle_disconnect_minutes": {
         "label": "断开延迟",
         "help": "无声音达到此时长后断开 Bluetooth。0 表示不断开。"
+      },
+      "start_in_standby": {
+        "label": "启动时进入待机",
+        "help": "网桥启动时保持蓝牙断开，仅在 Music Assistant 向此扬声器播放时再连接。"
       },
       "keep_alive_method": {
         "label": "唤醒信号",
