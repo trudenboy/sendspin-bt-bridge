@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0-beta.1] - 2026-12-09
+
+### Added
+
+- Bluetooth and audio outputs now keep their sink open for a configurable warm-hold period (`warm_hold_seconds`, default 30 s in advanced idle settings) so back-to-back tracks and calibration sweeps start without a cold stream reopen.
+- Music Assistant Room Correction sessions and active Sendspin calibrations now automatically place affected speakers into measurement-safe mode, freezing rate/jump adjustments and extending warm-hold while measurements run.
+- Playout diagnostics now log a warning when a speaker's declared lead time plus static delay exceeds 1500 ms.
+
+### Changed
+
+- Upgraded the Sendspin transport dependency to `aiosendspin` 13.1.0 and added partial `stream/clear` (`from_timestamp`) splice support so live DSP updates and seeks trim only queued audio from the cut point onward.
+- Redesigned the Bluetooth air sensor to eliminate host-side audio placement offset directly toward zero while Music Assistant owns speaker acoustic delay compensation, backed by a volatile per-session host-offset cache.
+- Device Timing and Sync Groups views now link directly to Music Assistant's built-in Sendspin Sync calibration settings.
+
+### Removed
+
+- Removed the built-in Sync Wizard, sync profiles, click-track acoustic calibration, and stored air-to-sound/learned latency settings in favor of Music Assistant Sendspin Calibration and Room Correction; kept the onboarding speaker test tone.
+
+### Fixed
+
+- Prevented false steady-jump veto and reset cycles, smoothed negative playout rate adjustments via frame interpolation instead of digital zeros, preserved queued audio across mid-stream format changes, and fixed false stall detection on pre-opened sinks.
+- Prevented Music Assistant Sendspin calibration from overwriting a speaker's saved `static_delay_ms` with `0` during active calibration sessions.
+
 ## [3.2.0-beta.29] - 2026-12-09
 
 ### Added
