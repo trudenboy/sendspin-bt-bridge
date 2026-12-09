@@ -76,7 +76,7 @@ logger = logging.getLogger(__name__)
 # secrets) and internal runtime-state keys are intentionally excluded so
 # they cannot be overwritten by the web form.
 _ALLOWED_POST_CONFIG_KEYS = (
-    CONFIG_ALLOWED_KEYS - SENSITIVE_CONFIG_KEYS - RUNTIME_STATE_CONFIG_KEYS - {"MA_AUTH_PROVIDER", "SYNC_PROFILES"}
+    CONFIG_ALLOWED_KEYS - SENSITIVE_CONFIG_KEYS - RUNTIME_STATE_CONFIG_KEYS - {"MA_AUTH_PROVIDER"}
 ) | {
     # The save pipeline's v5-shaped view of the Bluetooth players (see
     # ``_internal_view``); the payload itself carries ``players``.
@@ -777,9 +777,6 @@ def import_config(raw: bytes) -> dict:
     # A v5 file (BLUETOOTH_DEVICES) or a v6 one (an export); validation
     # brings both to v6. The per-player state is the bridge's, never the file's.
     is_v6_upload = isinstance(uploaded.get("players"), list)
-    # A file without the key (a backup from before profiles, or a hand-edited one) keeps the stored
-    # profiles; a file that has it replaces them.
-    keeps_sync_profiles = "SYNC_PROFILES" not in uploaded
     uploaded.pop("_players_revision", None)  # read-only GET metadata, not part of a backup
     uploaded.pop("PLAYER_STATE", None)
     uploaded.pop("SENDSPIN_SOURCE_INPUT_STATE", None)
@@ -813,9 +810,7 @@ def import_config(raw: bytes) -> dict:
             timing_owners = refuse_config_timing_changes(_as_v6(stored).get("players") or [], players)
             new_config = {**uploaded, "players": players, "PLAYER_STATE": _kept_player_state(stored, players)}
             new_config["SENDSPIN_SOURCE_INPUT_STATE"] = _kept_source_input_state(stored)
-            if keeps_sync_profiles:
-                new_config.pop("SYNC_PROFILES", None)
-            store.replace(new_config, preserve=("SYNC_PROFILES",) if keeps_sync_profiles else (), owned=_PRESERVED_KEYS)
+            store.replace(new_config, preserve=(), owned=_PRESERVED_KEYS)
             for owner in timing_owners:
                 owner.invalidate_pending_writes()
     except ValueError as exc:
@@ -1125,7 +1120,7 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
 
             # Preserve runtime-tracked keys when omitted by the form. The
             # per-player state comes across in ``_kept_player_state``.
-            for key in ("HA_ADAPTER_AREA_MAP", "SYNC_PROFILES"):
+            for key in ("HA_ADAPTER_AREA_MAP",):
                 if key in existing and key not in config:
                     config[key] = existing[key]
             # Server-owned secret keys must never be overwritten via config save

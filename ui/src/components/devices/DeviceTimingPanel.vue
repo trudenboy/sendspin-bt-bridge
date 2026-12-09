@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { confirmAction } from '@/composables/useActionPolicy'
+import { openExternal } from '@/utils/safeUrl'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNow } from '@/composables/useNow'
 import { useBridgeStore } from '@/stores/bridge'
 import { useNotificationStore } from '@/stores/notifications'
-import { forgetAirCalibration, setLatency } from '@/api/devices'
+import { setLatency } from '@/api/devices'
 import { getLatencyHistory, type TimingSample } from '@/api/calibration'
 import { PLAYOUT_FAIR_MS, PLAYOUT_GOOD_MS } from '@/utils/deviceChips'
 import { ApiError } from '@/api/client'
@@ -19,9 +19,18 @@ import type { Device } from '@/api/types'
 
 const props = defineProps<{ device: Device }>()
 
-const { t, te, locale } = useI18n()
+const { t, te } = useI18n()
 const bridge = useBridgeStore()
 const notifications = useNotificationStore()
+
+const maSyncUrl = computed(() => {
+  const base = bridge.bridge?.ma_web_url
+  return base ? `${base.replace(/\/$/, '')}/#/settings/sendspin/sync` : null
+})
+
+function openMaSync() {
+  if (maSyncUrl.value) openExternal(maSyncUrl.value)
+}
 
 const fields = DEVICE_GROUPS.find((g) => g.id === 'sync')!.fields
 const showAdvanced = technicalDetails
@@ -101,6 +110,8 @@ const playoutRows = computed(() => {
     ['hostLatency', fmt(p.host_latency_ms, 'ms')],
     ['sinkRate', fmt(p.sink_rate_ppm, 'ppm', 0)],
     ['warm', p.warm ? t('timing.playout.yes') : p.warm_s != null && p.warmup_s != null ? t('timing.playout.settling', { s: Math.max(0, Math.ceil(p.warmup_s - p.warm_s)) }) : t('timing.playout.no')],
+    ['warmHold', p.warm_hold_active ? t('timing.playout.yes') : t('timing.playout.no')],
+    ['measurementMode', p.measurement_mode ? t('timing.playout.yes') : t('timing.playout.no')],
   ] as [string, string][]
 })
 /* The history badge follows the same tones as the sync chip. */
@@ -130,16 +141,6 @@ const airRows = computed(() => {
   if (!a || !airHasValues.value) return []
   const jitter = a.jitter_ms == null ? '' : ` (±${a.jitter_ms.toFixed(1)})`
   const rows: [string, string][] = [['host', `${signedMs(a.host_placement_ms!)} ms${jitter}`]]
-  const playout = props.device.timing.playout
-  const learnedTarget = playout?.air_target === 'learned' ? playout.air_target_ms : null
-  if (a.air_error_ms != null && a.calibrated) {
-    rows.push(['air', `${signedMs(a.air_error_ms)} ms`])
-  } else if (learnedTarget != null) {
-    // The loop corrects against a learned target; there is no stored air calibration to report E.
-    rows.push(['learnedTarget', t('timing.air.learnedValue', { ms: Math.round(learnedTarget) })])
-  } else {
-    rows.push(['air', t('timing.air.needsCalibration')])
-  }
   if (a.confidence != null) rows.push(['confidence', `${Math.round(a.confidence * 100)} %`])
   if (a.psr != null) rows.push(['psr', a.psr.toFixed(2)])
   if (a.last_confirmed_at) {
@@ -148,104 +149,16 @@ const airRows = computed(() => {
   }
   return rows
 })
-/* Stored air-to-sound calibrations (one per codec, SBC rate and adapter), also with the sensor off. */
-type AirCalibration = Device['audio']['air_to_sound_latency'][number]
-const calibrations = computed(() => props.device.audio.air_to_sound_latency ?? [])
-const calibrationKey = (c: Pick<AirCalibration, 'codec' | 'rate' | 'adapter'>) => `${c.codec}/${c.rate}/${c.adapter}`
-const AGE_STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ['day', 86_400],
-  ['hour', 3_600],
-  ['minute', 60],
-]
-function calibrationAge(iso: string): string {
-  const at = Date.parse(iso)
-  if (Number.isNaN(at)) return '—'
-  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000))
-  const fmtAge = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
-  for (const [unit, size] of AGE_STEPS) {
-    if (seconds >= size) return fmtAge.format(-Math.floor(seconds / size), unit)
-  }
-  return fmtAge.format(-seconds, 'second')
-}
-function calibrationParams(c: Pick<AirCalibration, 'codec' | 'rate' | 'adapter'>) {
-  const own = props.device.bluetooth?.adapter
-  const adapter = own?.hci && own.mac?.toUpperCase() === c.adapter.toUpperCase() ? own.hci : c.adapter
-  return { codec: c.codec.toUpperCase(), rate: String(Number((c.rate / 1000).toFixed(1))), adapter }
-}
-const calibrationLine = (c: AirCalibration) =>
-  t('timing.air.calibration.line', { ...calibrationParams(c), latency: c.latency_ms.toFixed(1), age: calibrationAge(c.measured_at) })
-const forgetting = ref('')
-async function forgetCalibration(c: AirCalibration) {
-  const ok = await confirmAction('timing.forgetCalibration', {
-    title: t('timing.air.calibration.forgetTitle'),
-    message: t('timing.air.calibration.forgetConfirm', { ...calibrationParams(c), name: props.device.name }),
-    confirmLabel: t('timing.air.calibration.forget'),
-  })
-  if (!ok) return
-  forgetting.value = calibrationKey(c)
-  try {
-    await forgetAirCalibration(props.device.id, c.codec, c.rate, c.adapter)
-    await bridge.refresh()
-  } catch (e) {
-    notifications.error(e instanceof ApiError ? e.message : t('common.error'))
-  } finally {
-    forgetting.value = ''
-  }
-}
-/* Learned latencies (from the speaker's starts), forgotten the same way as a calibration. */
-type AirLearned = Device['audio']['air_learned_latency'][number]
-const learnedEntries = computed(() => props.device.audio.air_learned_latency ?? [])
-const learnedLine = (c: AirLearned) =>
-  t('timing.air.learned.line', {
-    latency: c.latency_ms.toFixed(1),
-    delay: c.d_ref_ms.toFixed(0),
-    codec: c.codec.toUpperCase(),
-    adapter: calibrationParams(c).adapter,
-    starts: c.starts,
-  })
-async function forgetLearned(c: AirLearned) {
-  const ok = await confirmAction('timing.forgetLearned', {
-    title: t('timing.air.learned.forgetTitle'),
-    message: t('timing.air.learned.forgetConfirm', { ...calibrationParams(c), name: props.device.name }),
-    confirmLabel: t('timing.air.learned.forget'),
-  })
-  if (!ok) return
-  forgetting.value = `learned:${calibrationKey(c)}`
-  try {
-    await forgetAirCalibration(props.device.id, c.codec, c.rate, c.adapter)
-    await bridge.refresh()
-  } catch (e) {
-    notifications.error(e instanceof ApiError ? e.message : t('common.error'))
-  } finally {
-    forgetting.value = ''
-  }
-}
-/* The air correction of a loop-mode speaker: target, bias, corrections and the delay trim. */
-const LEARN_NEED = 2
+/* Host-offset air bias telemetry of a loop-mode speaker. */
 const correctionLines = computed(() => {
   const p = playout.value
   if (!p || p.mode !== 'loop' || p.air_bias_state == null) return []
   const lines: string[] = []
-  const parts: string[] = []
-  if (p.air_target === 'calibrated' && p.air_target_ms != null) {
-    parts.push(t('timing.air.correction.calibrated', { ms: p.air_target_ms.toFixed(1) }))
-  } else if (p.air_target === 'learned') {
-    parts.push(t('timing.air.correction.learned', { n: p.air_learned_starts ?? 0 }))
-  } else {
-    const a = air.value
-    const own = a?.codec != null && a.rate != null && a.adapter != null ? learnedEntries.value.find((e) => e.codec === a.codec && e.rate === a.rate && e.adapter === a.adapter) : undefined
-    parts.push(t('timing.air.correction.noData', { n: own?.samples_ms.length ?? 0, need: LEARN_NEED }))
-  }
-  const locked = air.value?.state === 'locked' || air.value?.state === 'holding'
-  if (p.air_bias_ms == null && air.value != null && !locked) parts.push(t('timing.air.correction.inactive'))
-  lines.push(t('timing.air.correction.target', { target: parts.join(' · ') }))
+  const stateKey = `timing.air.correction.states.${p.air_bias_state}`
+  const stateLabel = te(stateKey) ? t(stateKey) : p.air_bias_state
+  lines.push(t('timing.air.correction.state', { state: stateLabel }))
   if (p.air_bias_ms != null) lines.push(t('timing.air.correction.bias', { value: signedMs(p.air_bias_ms) }))
   if (p.air_corrections > 0) lines.push(t('timing.air.correction.corrections', { n: p.air_corrections }))
-  const trim = p.air_trim_ms
-  if (trim != null && Math.abs(trim) >= 0.05) {
-    const key = trim > 0 ? 'trimEarly' : 'trimLate'
-    lines.push(t(`timing.air.correction.${key}`, { value: signedMs(-trim), ms: Math.abs(trim).toFixed(1) }))
-  }
   return lines
 })
 const syncError = computed(() => props.device.timing.sync_error_ms)
@@ -268,21 +181,10 @@ const syncError = computed(() => props.device.timing.sync_error_ms)
           @click="apply('static_delay_ms', suggestion!.suggested_static_delay_ms!, 'recommendation', suggestion!.revision ?? undefined)"
         >{{ t('timing.applySuggestion') }}</SbButton>
       </SettingsRow>
-      <SettingsRow v-if="device.music_assistant.syncgroup_id" :label="t('sync.tuneGroup')" :help="t('sync.tuneGroupHelp')">
-        <RouterLink
-          :to="{ name: 'sync', params: { groupId: device.music_assistant.syncgroup_id } }"
-          class="inline-flex h-8 items-center rounded-(--radius-button) border border-border-strong px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-secondary"
-        >
-          {{ t('sync.tuneLink') }}
-        </RouterLink>
-      </SettingsRow>
-      <SettingsRow v-else :label="t('sync.tuneGroup')" :help="t('sync.noGroupHelp', { name: device.name })" data-no-group>
-        <RouterLink
-          :to="{ name: 'groups' }"
-          class="inline-flex h-8 items-center rounded-(--radius-button) border border-border-strong px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-secondary"
-        >
-          {{ t('sync.noGroupLink') }}
-        </RouterLink>
+      <SettingsRow :label="t('timing.maSync.label')" :help="t('timing.maSync.help')">
+        <SbButton v-if="maSyncUrl" variant="outline" size="sm" data-testid="ma-sync-link" @click="openMaSync">
+          {{ t('timing.maSync.open') }} ↗
+        </SbButton>
       </SettingsRow>
     </div>
 
@@ -331,38 +233,6 @@ const syncError = computed(() => props.device.timing.sync_error_ms)
     <ul v-if="correctionLines.length" class="mt-4 space-y-1 text-sm tabular-nums text-text-primary" data-testid="air-correction">
       <li v-for="line in correctionLines" :key="line">{{ line }}</li>
     </ul>
-
-    <section v-if="learnedEntries.length" class="mt-4" data-testid="air-learned">
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">{{ t('timing.air.learned.title') }}</h3>
-      <ul class="mt-2 space-y-1 text-sm">
-        <li v-for="c in learnedEntries" :key="calibrationKey(c)" class="flex items-center justify-between gap-2">
-          <span class="tabular-nums text-text-primary">{{ learnedLine(c) }}</span>
-          <SbButton
-            variant="outline"
-            size="sm"
-            data-testid="air-learned-forget"
-            :loading="forgetting === `learned:${calibrationKey(c)}`"
-            @click="forgetLearned(c)"
-          >{{ t('timing.air.learned.forget') }}</SbButton>
-        </li>
-      </ul>
-    </section>
-
-    <section v-if="calibrations.length" class="mt-4" data-testid="air-calibrations">
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">{{ t('timing.air.calibration.title') }}</h3>
-      <ul class="mt-2 space-y-1 text-sm">
-        <li v-for="c in calibrations" :key="calibrationKey(c)" class="flex items-center justify-between gap-2">
-          <span class="tabular-nums text-text-primary">{{ calibrationLine(c) }}</span>
-          <SbButton
-            variant="outline"
-            size="sm"
-            data-testid="air-calibration-forget"
-            :loading="forgetting === calibrationKey(c)"
-            @click="forgetCalibration(c)"
-          >{{ t('timing.air.calibration.forget') }}</SbButton>
-        </li>
-      </ul>
-    </section>
 
     <section class="mt-4">
       <div class="flex items-center justify-between">

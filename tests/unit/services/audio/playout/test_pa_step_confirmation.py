@@ -20,7 +20,6 @@ def engine(seed: int):
     raw = FakeRaw(1_000_000.0)
     port = SimulatedPort(raw, buffer_ms=800.0, noise_us=4000.0, seed=seed)
     feed = AirFeed()
-    feed.set_target(latency_ms=228.7, d_ref_ms=184.0)
     eng = PlayoutEngine(settings=PlayoutSettings(mode="loop"), port=port, air_feed=feed)
     eng.set_format(InputFormat(sample_rate=FS))
     eng.submit(int(raw.t_us + 1e6), b"\x10\x00\x10\x00" * FS * 150)

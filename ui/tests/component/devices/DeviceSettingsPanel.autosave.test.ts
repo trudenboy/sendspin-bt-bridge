@@ -105,10 +105,10 @@ describe('DeviceSettingsPanel auto-save', () => {
     expect(saveConfig).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps what the bridge wrote after the panel opened (learned latencies, volumes) when a field saves', async () => {
+  it('keeps what the bridge wrote after the panel opened (static delay provenance, volumes) when a field saves', async () => {
     const w = await mountPanel()
     const current = stored() as Record<string, unknown>
-    ;(current.players as Record<string, unknown>[])[0]!.air_learned_latency = [{ codec: 'sbc', latency_ms: 140 }]
+    ;(current.players as Record<string, unknown>[])[0]!.static_delay_source = 'music_assistant'
     current.LAST_VOLUMES = { 'AA:BB:CC:DD:EE:FF': 42 }
     vi.mocked(getConfig).mockResolvedValue(current as never)
     await nameInput(w).setValue('Kitchen 2')
@@ -117,7 +117,7 @@ describe('DeviceSettingsPanel auto-save', () => {
     await flushPromises()
     const saved = vi.mocked(saveConfig).mock.calls[0]![0] as Record<string, any>
     expect(saved.players[0].name).toBe('Kitchen 2')
-    expect(saved.players[0].air_learned_latency).toEqual([{ codec: 'sbc', latency_ms: 140 }])
+    expect(saved.players[0].static_delay_source).toBe('music_assistant')
     expect(saved.LAST_VOLUMES).toEqual({ 'AA:BB:CC:DD:EE:FF': 42 })
   })
 })

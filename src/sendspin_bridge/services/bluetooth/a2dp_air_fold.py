@@ -2,7 +2,7 @@
 
 Library form of the helpers the air-phase script uses, so the bridge can fold the air side and
 the written side alike. ``rows`` are ``(time, energy)`` per frame, the time being that of the
-frame's first sample; the phase follows ``sendspin_sync.estimator`` (click 0 at ``LEAD_IN_S``,
+frame's first sample; the phase follows the click-track convention (click 0 at ``LEAD_IN_S``,
 chirp *start*), after subtracting the encoder delay the caller passes (generic: the written side
 passes its own delay).
 """
@@ -14,12 +14,25 @@ import statistics
 from typing import TYPE_CHECKING
 
 from sendspin_bridge.services.bluetooth.a2dp_air_envelope import sbc_band_totals
-from sendspin_sync import click_track as ct
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sendspin_bridge.services.bluetooth.a2dp_air import SbcFrame, SbcFrames, SbcLayout
+
+LEAD_IN_S = 1.0
+PERIOD_S = 2.0
+CYCLE_CLICKS = 5
+CYCLE_S = PERIOD_S * CYCLE_CLICKS
+CHIRP_MS = 8
+CHIRP_F0 = 2000.0
+CHIRP_F1 = 6000.0
+GAP_BASE_MS = 40
+GAP_STEP_MS = 20
+
+
+def gap_ms(k: int) -> int:
+    return GAP_BASE_MS + GAP_STEP_MS * (k % CYCLE_CLICKS)
 
 
 def chirp_subbands(frame: SbcFrame | SbcLayout) -> range:
@@ -37,11 +50,11 @@ def chirp_subbands(frame: SbcFrame | SbcLayout) -> range:
     only the sweep's end, so band 0 is kept; leaving it out would bias the phase by about +1.1 ms.
     """
     width = frame.sampling_rate / 2 / frame.subbands
-    lo = int(ct.CHIRP_F0 // width)
-    hi = min(frame.subbands - 1, math.ceil(ct.CHIRP_F1 / width) - 1)
+    lo = int(CHIRP_F0 // width)
+    hi = min(frame.subbands - 1, math.ceil(CHIRP_F1 / width) - 1)
     if lo == 0 and hi >= 1:
-        covered_above = min(ct.CHIRP_F1, (hi + 1) * width) - width
-        if covered_above >= (ct.CHIRP_F1 - ct.CHIRP_F0) / 2:
+        covered_above = min(CHIRP_F1, (hi + 1) * width) - width
+        if covered_above >= (CHIRP_F1 - CHIRP_F0) / 2:
             lo = 1
     return range(lo, hi + 1)
 
@@ -107,12 +120,12 @@ def _fold_score(rows: Sequence[tuple[float, float]], frame_s: float, epoch_s: fl
     """
     if not rows or frame_s <= 0:
         return None
-    bins = round(ct.CYCLE_S * 1000)
+    bins = round(CYCLE_S * 1000)
     frame_ms = frame_s * 1000.0
     acc, cnt = [0.0] * bins, [0.0] * bins
     floor = statistics.median(e for _, e in rows)
     for w, e in rows:
-        lo = ((w - epoch_s) % ct.CYCLE_S) * 1000.0
+        lo = ((w - epoch_s) % CYCLE_S) * 1000.0
         hi = lo + frame_ms
         b = int(lo)
         while b < hi:
@@ -123,11 +136,11 @@ def _fold_score(rows: Sequence[tuple[float, float]], frame_s: float, epoch_s: fl
     prof = [acc[i] / cnt[i] if cnt[i] else 0.0 for i in range(bins)]
     if not any(prof):
         return None
-    period_ms = round(ct.PERIOD_S * 1000)
-    offs = [k * period_ms + g for k in range(ct.CYCLE_CLICKS) for g in (0, ct.gap_ms(k))]
+    period_ms = round(PERIOD_S * 1000)
+    offs = [k * period_ms + g for k in range(CYCLE_CLICKS) for g in (0, gap_ms(k))]
     # a chirp is covered when its first and last ms were both seen
     seen = [1 if cnt[i] else 0 for i in range(bins)]
-    last = ct.CHIRP_MS - 1
+    last = CHIRP_MS - 1
     score = []
     for p in range(bins):
         total, n = 0.0, 0
@@ -191,5 +204,5 @@ def click_phase_ms(
     weights = [(i, score[i % bins] - half) for i in range(lo_i, hi_i + 1)]
     total = sum(wt for _, wt in weights)
     centre = sum(i * wt for i, wt in weights) / total if total > 0 else float(p0)
-    start_ms = centre - ct.CHIRP_MS / 2 - encoder_delay_s * 1000.0
-    return (start_ms - ct.LEAD_IN_S * 1000.0) % (ct.CYCLE_S * 1000.0)
+    start_ms = centre - CHIRP_MS / 2 - encoder_delay_s * 1000.0
+    return (start_ms - LEAD_IN_S * 1000.0) % (CYCLE_S * 1000.0)

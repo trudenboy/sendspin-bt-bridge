@@ -35,13 +35,6 @@ export const ACTION_POLICY = {
   'config.leaveUnsaved': 'confirm',
   'update.apply': 'confirm',
   'token.revoke': 'confirm',
-  'sync.deleteProfile': 'confirm',
-  'sync.endForeign': 'confirm',
-  'sync.cancelMeasurement': 'confirm',
-  'sync.stopMusic': 'confirm',
-  'timing.forgetCalibration': 'confirm',
-  'timing.forgetLearned': 'confirm',
-  'sync.saveManualOnLeave': 'choice',
   // Hardware → Audio: the safe audio writes. Suspend silences an output, so it
   // asks first; volume, mute and resume are reversible; the default output is a
   // neutral question, not a destructive one.

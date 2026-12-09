@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 from sendspin_bridge.bridge.client import SendspinClient
-from sendspin_bridge.services.ipc.commands import AirEnvelope, AirFold, AirSource, SetAirCalibration, encode_command
+from sendspin_bridge.services.ipc.commands import AirEnvelope, AirFold, AirSource, SetAirHostOffset, encode_command
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="CLOCK_MONOTONIC_RAW, pipes")
 
@@ -185,12 +185,12 @@ async def test_every_air_verb_is_accepted_over_the_pipe(air_child):
             monitor_drops=None,
             ipc_dropped=0,
         ),
-        SetAirCalibration(latency_ms=123.0),
+        SetAirHostOffset(offset_ms=23.0),
         AirFold(id="fold-1", from_us=_raw_us() - 2e6, to_us=_raw_us() - 1e6),
     ]
     await child.send_all(commands)
     status = await child.read_status_until(
-        lambda s: s.get("air_sensor", {}).get("air_to_sound_ms") == 123.0 and _counters(s).get("air_accepted") == 3,
+        lambda s: s.get("air_sensor", {}).get("codec") == "aac" and _counters(s).get("air_accepted") == 3,
         timeout=5,
     )
     assert status["air_sensor"]["codec"] == "aac"
@@ -242,17 +242,16 @@ async def test_an_overlong_line_is_dropped_once_and_its_tail_never_runs(air_chil
         child.write_raw(junk[start : start + 50_000])
         await child.proc.stdin.drain()
         await asyncio.sleep(0.01)
-    child.write_raw((json.dumps(encode_command(SetAirCalibration(latency_ms=999.0))) + "\n").encode())
+    child.write_raw((json.dumps(encode_command(SetAirHostOffset(offset_ms=99.0))) + "\n").encode())
     await child.proc.stdin.drain()
     # The next line is a distinct valid command: it must run.
-    await child.send_all([SetAirCalibration(latency_ms=5.0)])
+    await child.send_all([SetAirHostOffset(offset_ms=5.0)])
     status = await child.read_status_until(
-        lambda s: s.get("air_sensor", {}).get("air_to_sound_ms") == 5.0 and _counters(s).get("stdin_overlong", 0) >= 1,
+        lambda s: _counters(s).get("air_accepted", 0) >= 1 and _counters(s).get("stdin_overlong", 0) >= 1,
         timeout=5,
     )
     assert _counters(status)["stdin_overlong"] == 1
     assert _counters(status)["air_accepted"] == 1  # only the 5 ms line; the tail never ran
-    assert status["air_sensor"]["air_to_sound_ms"] == 5.0
 
 
 async def test_the_writer_skips_instead_of_blocking_when_the_child_does_not_read(air_child):

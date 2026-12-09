@@ -28,7 +28,7 @@ import os
 import sys
 from pathlib import Path
 
-from sendspin_sync import click_track as ct
+from tests.support import click_track as ct
 
 HERE = Path(__file__).resolve().parent / "libsbc"
 RATE = 44100

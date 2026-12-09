@@ -7,7 +7,7 @@ module cuts a :data:`WINDOW_S` window of air cells, copies the written cells tha
 range around its prior, runs the correlator **off the event loop** (``run_window``, the default
 executor in the daemon) and turns a confirmed lag into the host placement
 
-    H = t_mid − s(i_m) − (d_enc − d_comb)        E = H + L_as − D_out   (with a calibration)
+    H = t_mid − s(i_m) − (d_enc − d_comb)
 
 with ``t_mid`` the energy-cell air time of the window's middle air cell, ``i_m`` its written
 partner (fractional; ``s`` interpolated inside the schedule segment that holds it, else the
@@ -77,7 +77,7 @@ from typing import TYPE_CHECKING, Literal
 from sendspin_bridge.services.audio.playout.air_correlator import PSR_GATE, SIDE_SCAN, WindowResult, correlate_window
 from sendspin_bridge.services.audio.playout.air_tap import CELL_FRAMES, INTERNAL_ERROR, LOOKBACK_FRAMES, comb_lag
 from sendspin_bridge.services.bluetooth.a2dp_air_fold import click_fold_found, click_phase_ms
-from sendspin_bridge.services.ipc.commands import AirEnvelope, AirFold, AirSource, SetAirCalibration
+from sendspin_bridge.services.ipc.commands import AirEnvelope, AirFold, AirSource
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -310,7 +310,6 @@ class AirWindow:
     at_us: float  # energy-cell air time of the window's middle
     lag: float  # L (cells)
     h_us: float
-    d_out_us: float
     psr: float
     s_mid: float
     x_lo_ns: float = math.nan  # x of the first matched written cell
@@ -336,7 +335,6 @@ class AirSensor:
         *,
         tap: WrittenEnvelope,
         now_us: Callable[[], float],
-        output_delay_ms: Callable[[], float],
         run_window: Callable[[Callable[[], WindowResult]], Awaitable[WindowResult]] | None = None,
         run_fold: Callable[[Callable[[], FoldOutcome]], Awaitable[FoldOutcome]] | None = None,
         wall_iso: Callable[[], str] = _iso_now,
@@ -345,7 +343,6 @@ class AirSensor:
     ) -> None:
         self._tap = tap
         self._now = now_us
-        self._output_delay_ms = output_delay_ms
         self._run_window = run_window or _run_in_executor
         self._run_fold = run_fold or _run_in_executor
         self._wall_iso = wall_iso
@@ -355,7 +352,6 @@ class AirSensor:
         self._air = AirStream()
         self._tap_gen = tap.gen
         self._source: AirSource | None = None
-        self._latency_ms: float | None = None
         self._fold: dict[str, object] | None = None  # status ``fold``: the answer to the last air_fold
         self._fold_pending: AirFold | None = None  # the newest air_fold not yet folded
         self._fold_task: asyncio.Task[None] | None = None
@@ -400,8 +396,6 @@ class AirSensor:
             self.on_envelope(command)
         elif isinstance(command, AirSource):
             self.on_source(command)
-        elif isinstance(command, SetAirCalibration):
-            self.set_calibration(command.latency_ms)
         elif isinstance(command, AirFold):
             self.request_fold(command)
 
@@ -429,12 +423,6 @@ class AirSensor:
     def on_source(self, src: AirSource) -> None:
         try:
             self._source = src
-        except Exception:
-            self._fail()
-
-    def set_calibration(self, latency_ms: float | None) -> None:
-        try:
-            self._latency_ms = None if latency_ms is None else float(latency_ms)
         except Exception:
             self._fail()
 
@@ -692,8 +680,8 @@ class AirSensor:
         if placed is None:
             self._skipped_n += 1
             return
-        h_us, d_out_us, s_mid, x_lo, x_hi = placed
-        win = AirWindow(plan.t_mid, res.lag - plan.frac, h_us, d_out_us, res.psr, s_mid, x_lo, x_hi, plan.gen)
+        h_us, s_mid, x_lo, x_hi = placed
+        win = AirWindow(plan.t_mid, res.lag - plan.frac, h_us, res.psr, s_mid, x_lo, x_hi, plan.gen)
         self._debug_window(plan, res, win)
         cand = self._candidate
         if self._lag is not None and abs(win.lag - self._lag) <= JUMP_CONFIRM_CELLS:
@@ -710,12 +698,12 @@ class AirSensor:
                 self._reject(cand.at_us)
             self._candidate = win
 
-    def _placement(self, plan: _Plan, lag: float) -> tuple[float, float, float, float, float] | None:
-        """``(H, D_out, s_mid, x_lo, x_hi)`` for a confirmed correlator lag; None without a schedule there.
+    def _placement(self, plan: _Plan, lag: float) -> tuple[float, float, float, float] | None:
+        """``(H, s_mid, x_lo, x_hi)`` for a confirmed correlator lag; None without a schedule there.
 
         ``x_lo``/``x_hi`` (ns) span the written cells the window matched: the first one's ``x`` and the
         end of the last one."""
-        s, t, cell = plan.s, plan.t, plan.cell_us
+        s, cell = plan.s, plan.cell_us
         off = lag - (plan.lag_lo - plan.margin)  # local index of the written partner of air cell 0
         lo = max(0, math.floor(off))
         hi = min(len(s) - 1, math.ceil(off + plan.n - 1))
@@ -745,12 +733,9 @@ class AirSensor:
         else:
             k, slope = a, cell
         s_mid = s[k] + (x_m - k) * slope
-        d_out = t[k] - s[k]
-        if math.isnan(d_out):
-            d_out = self._output_delay_ms() * 1000.0
         x_lo = plan.x[lo]
         x_hi = plan.x[hi] + cell * 1e3
-        return plan.t_mid - s_mid - (plan.d_enc - plan.d_comb), d_out, s_mid, x_lo, x_hi
+        return plan.t_mid - s_mid - (plan.d_enc - plan.d_comb), s_mid, x_lo, x_hi
 
     def _accept(self, win: AirWindow) -> None:
         if self._last_at is not None and win.at_us - self._last_at > NO_LOCK_S * 1e6:
@@ -898,10 +883,6 @@ class AirSensor:
         state, reason = self._state(now)
         valued = state in ("locked", "holding")
         h = self._reported_h() if valued else None
-        e = None
-        if h is not None and self._latency_ms is not None:
-            d_out = statistics.median(w.d_out_us for w in list(self._windows)[-H_MEDIAN_OF:])
-            e = h + self._latency_ms * 1000.0 - d_out
         src = self._source
         return {
             "state": state,
@@ -910,9 +891,6 @@ class AirSensor:
             "rate": self._rate,
             "adapter": src.adapter if src else None,
             "host_placement_ms": _ms(h),
-            "air_error_ms": _ms(e),
-            "air_to_sound_ms": self._latency_ms,
-            "calibrated": self._latency_ms is not None,
             "confidence": _round(self._confidence(state, now), 3),
             "jitter_ms": _round(self._jitter_ms(now) if valued else None, 3),
             "psr": _round(self._last_psr if valued else None, 3),
@@ -930,8 +908,8 @@ class AirSensor:
             "monitor_drops": src.monitor_drops if src else None,
             "ipc_dropped": src.ipc_dropped if src else 0,
             "dropped_messages": self._dropped,
+            "fold": self._fold,
             "accepts": [] if self._fallback else [1],
-            "fold": None if self._fold is None else dict(self._fold),
         }
 
     # -- logging ----------------------------------------------------------------------------

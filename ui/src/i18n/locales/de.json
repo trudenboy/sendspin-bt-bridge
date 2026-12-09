@@ -1510,9 +1510,9 @@
         "label": "Headset-Profil (Anrufe) erlauben",
         "help": "Aus hält den Lautsprecher für Musik auf A2DP und schaltet die Karte zurück, wenn der Host ein Headset-Profil wiederherstellt. An erlaubt einer anderen App, das Mikrofon des Lautsprechers für Anrufe zu nutzen; solange dieses Profil aktiv ist, fällt der Ton auf 8 kHz mono."
       },
-      "calibration_bed": {
-        "label": "Diesen Lautsprecher während der Abstimmung wach halten",
-        "help": "Manche Verstärker schalten nach Stille für die kurzen Kalibrierklicks nicht wieder auf Ton und machen die Abstimmung unhörbar. An spielt nur während einer Gruppen-Abstimmung ein leises Rauschen auf diesen Lautsprecher; die anderen Lautsprecher behalten die sauberen Klicks."
+      "warm_hold_seconds": {
+        "label": "Warmhaltezeit nach Stopp",
+        "help": "Sekunden, die die Audiosenke zwischen Titeln oder Sweeps geöffnet bleibt."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "Host-Latenz",
         "sinkRate": "Sink-Rate",
         "clockSlew": "Uhr-Drift",
-        "warm": "Warm"
+        "warm": "Warm",
+        "warmHold": "Warmhaltung",
+        "measurementMode": "Messmodus"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "Status",
         "host": "Host-Platzierung",
-        "air": "Luftfehler",
         "confidence": "Konfidenz",
         "psr": "Peak-Verhältnis (PSR)",
-        "lock": "Zuletzt bestätigt",
-        "learnedTarget": "Luft-Ziel"
+        "lock": "Zuletzt bestätigt"
       },
-      "needsCalibration": "Kalibrierung nötig",
       "agoSeconds": "vor {s} s",
       "reasons": {
         "needs_measure": "Benötigt Playout-Sync (Nur messen oder Messen und korrigieren).",
@@ -1604,34 +1603,25 @@
         "codec": "Der Lautsprecher verwendet {codec}; nur SBC wird unterstützt.",
         "unknown": "Grund: {reason}"
       },
-      "calibration": {
-        "title": "Kalibrierungen",
-        "line": "Latenz von Luft zu Ton: {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "Entfernen",
-        "forgetTitle": "Diese Kalibrierung entfernen?",
-        "forgetConfirm": "{name} gilt für {codec} {rate} kHz an {adapter} als unkalibriert, bis der Sync-Assistent ihn erneut misst."
-      },
       "correction": {
-        "target": "Luftkorrektur: {target}",
-        "calibrated": "kalibriert ({ms} ms)",
-        "learned": "gelernt ({n} Starts)",
-        "noData": "keine Daten (Lernen: {n} von {need} Starts)",
-        "inactive": "inaktiv: nicht synchronisiert",
         "bias": "Luft-Bias {value} ms",
         "corrections": "Luftkorrekturen {n}",
-        "trimEarly": "Kompensationsabgleich {value} ms (Ziel {ms} ms früher)",
-        "trimLate": "Kompensationsabgleich {value} ms (Ziel {ms} ms später)"
-      },
-      "learned": {
-        "title": "Gelernte Latenzen",
-        "line": "Gelernt: {latency} ms bei {delay} ms Kompensation · {codec} · {adapter} · {starts} Starts",
-        "forget": "Entfernen",
-        "forgetTitle": "Diese gelernte Latenz entfernen?",
-        "forgetConfirm": "{name} beginnt erneut, die Latenz für {codec} {rate} kHz an {adapter} zu lernen. Eine Kalibrierung dafür wird ebenfalls entfernt."
-      },
-      "learnedValue": "≈{ms} ms (gelernt)"
+        "state": "Air-Bias: {state}",
+        "states": {
+          "none": "aus",
+          "seeded": "vorgeladen",
+          "seeding": "einmessen",
+          "active": "aktiv",
+          "held": "gehalten"
+        }
+      }
     },
-    "details": "Technische Details"
+    "details": "Technische Details",
+    "maSync": {
+      "label": "Gruppensynchronisierung",
+      "help": "Akustische Verzögerungskalibrierung und Raumkorrektur laufen in Music Assistant unter Einstellungen -> Sendspin Sync.",
+      "open": "In Music Assistant kalibrieren"
+    }
   },
   "system": {
     "bridge": "Bridge",
@@ -1694,8 +1684,7 @@
     "diagnostics": "Diagnose",
     "diagnosticsShort": "Status",
     "hardware": "Hardware",
-    "hardwareShort": "Hardware",
-    "sync": "Gruppen-Sync"
+    "hardwareShort": "Hardware"
   },
   "home": {
     "connected": "{n} von {total} Bluetooth verbunden",
@@ -1814,471 +1803,6 @@
     "removeMessage": "Sein Player verschwindet aus Music Assistant und seine Bluetooth-Kopplung wird entfernt. Um ihn wieder zu nutzen, füge ihn als neuen Lautsprecher hinzu.",
     "settings": "Einstellungen",
     "repairTitle": "{name} erneut koppeln?"
-  },
-  "sync": {
-    "open": "Sync",
-    "tuneGroup": "Ganze Gruppe abstimmen",
-    "tuneGroupHelp": "Richte alle Lautsprecher der Music Assistant-Gruppe dieses Players auf einmal aus.",
-    "backToGroups": "Zurück zu den Gruppen",
-    "tabs": {
-      "group": "Gruppe",
-      "manual": "Manuell",
-      "measure": "Messen"
-    },
-    "members": "Mitglieder",
-    "delay": "{ms} ms",
-    "delayHeading": "Latenzkompensation (größer = früher)",
-    "sign": "+ spielt früher · − spielt später",
-    "noMembers": "Diese Gruppe hat keine Mitglieder.",
-    "loadError": "Die Gruppenmitglieder konnten nicht gelesen werden ({code}).",
-    "restoreFailed": "Die Gruppe konnte nicht wiederhergestellt werden",
-    "restoreFailedHelp": "Die Abstimmung wurde durch einen Neustart unterbrochen, daher sind einige Lautsprecher möglicherweise noch stummgeschaltet ({code}). Die Bridge versucht es weiter.",
-    "manualIntro": "Spiele Klicks auf der Gruppe ab und passe jeden Lautsprecher nach Gehör an.",
-    "measureIntro": "Miss jeden Lautsprecher mit einem Mikrofon und stimme dann nach Gehör fein ab.",
-    "switchToManual": "Kein Mikrofon? Stimme stattdessen nach Gehör ab.",
-    "switchToMeasure": "Hast du ein Smartphone oder Laptop mit Mikrofon? Miss stattdessen.",
-    "state": {
-      "idle": "Keine Abstimmung läuft",
-      "created": "Startet",
-      "measuring": "Wird gemessen",
-      "proposed": "Gemessen",
-      "applying": "Verzögerungen werden angewendet",
-      "tuning": "Abstimmung nach Gehör",
-      "restoring": "Gruppe wird wiederhergestellt",
-      "done": "Fertig",
-      "cancelled": "Abgebrochen",
-      "failed": "Fehlgeschlagen"
-    },
-    "status": {
-      "prepare": "Gruppe wird vorbereitet",
-      "measure": "Wird gemessen",
-      "tune": "Abstimmung nach Gehör",
-      "done": "Fertig",
-      "elsewhere": "Abstimmung auf einem anderen Gerät"
-    },
-    "groupError": "Diese Gruppe konnte nicht geöffnet werden ({code}). Prüfe, ob Music Assistant erreichbar ist und die Gruppe noch existiert.",
-    "origin": {
-      "other": "Nicht anpassbar"
-    },
-    "measuredAgo": "Gemessen {age}",
-    "noDelay": "Keine Latenz gemeldet",
-    "actions": {
-      "title": "Abstimmen",
-      "manual": "Manuelle Abstimmung",
-      "semi": "Mit Mikrofon messen",
-      "manualHelp": "Kein Mikrofon nötig. Am besten für kleine Korrekturen, die du hören kannst.",
-      "semiHelp": "Etwa eine Minute pro Lautsprecher. Du hörst und korrigierst die gemessenen Verzögerungen, bevor du abschließt."
-    },
-    "profiles": {
-      "title": "Profile",
-      "apply": "Anwenden",
-      "saveCurrent": "Aktuelles speichern als…",
-      "rename": "Umbenennen",
-      "delete": "Löschen",
-      "empty": "Noch keine Profile. Speichere die aktuellen Verzögerungen, um später dorthin zurückzukehren.",
-      "skipped": "{n} Mitglied übersprungen | {n} Mitglieder übersprungen",
-      "notInGroup": "Nicht in der Gruppe: {names}",
-      "name": "Name",
-      "notes": "Notizen (optional)",
-      "save": "Speichern",
-      "cancel": "Abbrechen",
-      "applyTitle": "„{name}“ anwenden",
-      "confirmApply": "Diese Verzögerungen anwenden",
-      "member": "Lautsprecher",
-      "change": "Aktuell → Profil",
-      "noChanges": "Keiner der Lautsprecher der Gruppe ist in diesem Profil.",
-      "unchanged": "unverändert",
-      "applied": "„{name}“ angewendet.",
-      "saved": "„{name}“ gespeichert.",
-      "renamed": "Umbenannt in „{name}“.",
-      "deleted": "„{name}“ gelöscht.",
-      "deleteTitle": "„{name}“ löschen?",
-      "deleteMessage": "Die Verzögerungen bleiben wie sie sind; nur das gespeicherte Profil wird entfernt.",
-      "renameLabel": "Neuer Name für „{name}“",
-      "failed": "Das hat nicht funktioniert ({code}).",
-      "kind": {
-        "device": "An den Lautsprechern",
-        "position": "Von der Hörposition"
-      },
-      "playerId": "Player-ID {id}",
-      "nameRequired": "Gib einen Namen ein."
-    },
-    "listen": {
-      "title": "Zuhören",
-      "play": "Klicks abspielen",
-      "stop": "Klicks stoppen",
-      "solo": "Nur dieser Lautsprecher",
-      "soloHelp": "Wähle einen Lautsprecher, um ihn allein zu hören (die anderen sind stumm), oder Alle.",
-      "soloMember": "Nur {name}",
-      "everyone": "Alle",
-      "ab": "Zwei vergleichen",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "Zwei Lautsprecher wechseln sich alle vier Sekunden ab.",
-      "idle": "Klicks gestoppt.",
-      "playing": "Klicks laufen auf jedem Lautsprecher.",
-      "soloed": "Klicks laufen nur auf {name}.",
-      "alternating": "{a} und {b} wechseln sich ab.",
-      "failed": "Das hat nicht funktioniert ({code}).",
-      "needsClicks": "Spiele die Klicks ab, um Lautsprecher einzeln zu hören oder zu vergleichen.",
-      "playHelp": "Spielt die Klick-Spur auf der Gruppe ab (3 Minuten; spiele sie erneut ab, sobald sie endet). Sie ersetzt die Warteschlange der Gruppe. Klicks stoppen stoppt nur die Klick-Spur."
-    },
-    "sound": {
-      "label": "Klang",
-      "clicks": "Klicks",
-      "accent": "Klicks mit Betonung",
-      "noise": "Rauschen",
-      "hint": {
-        "clicks": "Ein Klick pro Sekunde: Verschiebe die Verzögerungen, bis der Klick jedes Lautsprechers als ein einziger klingt.",
-        "accent": "Jeder 4. Klick ist lauter und höher: zeigt, wenn ein Lautsprecher um Hunderte ms danebenliegt.",
-        "noise": "Für zwei Lautsprecher: Stell dich in die Mitte; bei Ausrichtung klingt das Rauschen mittig, sonst hohl und phasig."
-      }
-    },
-    "manual": {
-      "title": "Latenzkompensation",
-      "help": "Ein größerer Wert lässt einen Lautsprecher früher wiedergeben. Änderungen werden sofort angewendet und gespeichert, auch wenn du die Seite schließt. Änderungen verwerfen stellt die Anfangswerte wieder her; Abstimmung beenden stoppt die Klicks.",
-      "reset": "Verzögerungen vom Start wiederherstellen",
-      "resetDone": "Die Verzögerungen sind wieder auf dem Stand vom Beginn dieser Abstimmung.",
-      "minus": "−{n} ms (später)",
-      "plus": "+{n} ms (früher)",
-      "valueLabel": "Latenzkompensation von {name} in ms",
-      "departed": "Hat die Gruppe verlassen",
-      "startFailed": "Die manuelle Abstimmung konnte nicht gestartet werden ({code}).",
-      "busy": "Für diese Gruppe läuft eine Messung. Beende sie zuerst auf dem Tab Messen.",
-      "saveOnLeave": "Deine Verzögerungsänderungen behalten?",
-      "saveOnLeaveHelp": "Deine Verzögerungsänderungen sind bereits angewendet. Behalte sie oder stelle die Werte vom Beginn dieser Abstimmung wieder her.",
-      "saveConfirm": "Änderungen behalten",
-      "saveDecline": "Änderungen verwerfen",
-      "nudges": "{name} anpassen",
-      "writeForbidden": "Music Assistant hat die Änderung von {name} abgelehnt: Dieses Konto darf keine Player-Einstellungen ändern.",
-      "writeFailed": "{name} konnte nicht geändert werden ({code}). Die angezeigte Verzögerung ist der Stand in Music Assistant.",
-      "ended": "Diese Abstimmung ist beendet (Zeitüberschreitung oder auf einem anderen Gerät geschlossen). Die Verzögerungen bleiben wie sie sind. Drücke Klicks starten, um erneut abzustimmen.",
-      "measured": "Gemessen: {ms} ms ({change})",
-      "resetMeasured": "Auf Messwert zurücksetzen",
-      "resetMeasuredMember": "{name} auf die gemessene Verzögerung zurücksetzen",
-      "endedNotice": "Manuelle Abstimmung beendet: Die Klicks wurden gestoppt, alle stummgeschalteten Lautsprecher sind wieder hörbar und die Lautstärken sind zurück.",
-      "startHelp": "Der Start stoppt, was die Gruppe gerade abspielt, und spielt eine Klick-Spur darauf ab. Erst wenn du die Taste drückst, geht es los.",
-      "startClicks": "Klicks starten",
-      "volumes": "Lautstärke",
-      "needStart": "Drücke Klicks starten zum Anpassen.",
-      "save": "Abstimmung beenden",
-      "saved": "Abstimmung beendet",
-      "discard": "Änderungen verwerfen",
-      "unsaved": "Seit Abstimmungsbeginn geändert",
-      "listenOne": "Einen Lautsprecher hören / zwei vergleichen",
-      "stillRestoring": "Die Gruppe wird nach der letzten Abstimmung noch wiederhergestellt. Versuche es gleich noch einmal."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "Dieser Browser kann hier nicht aufnehmen. Das Mikrofon benötigt HTTPS (oder localhost) und einen aktuellen Browser.",
-        "permission": "Der Zugriff auf das Mikrofon wurde verweigert. Erlaube das Mikrofon für diese Seite in den Browsereinstellungen und versuche es erneut.",
-        "no_microphone": "Auf diesem Gerät wurde kein Mikrofon gefunden.",
-        "mic_busy": "Das Mikrofon wird von einer anderen App verwendet oder konnte nicht gestartet werden.",
-        "worklet": "Das Aufnahmemodul konnte nicht geladen werden. Lade die Seite neu und versuche es erneut.",
-        "not_open": "Das Mikrofon ist nicht offen.",
-        "busy": "Es läuft bereits eine Aufnahme.",
-        "interrupted": "Das Audio wurde unterbrochen (die Seite war im Hintergrund oder eine andere App hat das Audio übernommen). Tippe, um fortzufahren; die betroffenen Lautsprecher werden erneut gemessen.",
-        "timeout": "Die Aufnahme wurde nicht rechtzeitig abgeschlossen.",
-        "mic_lost": "Das Mikrofon wurde getrennt (ausgesteckt oder Zugriff entzogen). Öffne es erneut, um fortzufahren; die betroffenen Lautsprecher werden erneut gemessen.",
-        "failed": "Aufnahme fehlgeschlagen."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "Vorbereiten",
-        "measure": "Messen",
-        "tune": "Abstimmen",
-        "done": "Fertig"
-      },
-      "steps": {
-        "prepare": "Wo und wie",
-        "clicker": "Musik stoppen, Klicks starten",
-        "volume": "Lautstärke einstellen",
-        "members": "Lautsprecher für Lautsprecher",
-        "tune": "Hören und anpassen",
-        "done": "Abgeschlossen"
-      },
-      "notice": {
-        "title": "Während der Messung läuft nichts anderes.",
-        "help": "Die Klick-Spur läuft auf der Gruppe ab, sobald du die Klicks startest; wenn die Gruppe gerade wiedergibt, wird das zuerst gestoppt. Während ein Lautsprecher gemessen wird, sind die anderen stummgeschaltet. Wenn du fertig bist, werden alle Lautsprecher, die die Bridge stummgeschaltet hat, wieder hörbar, die Lautstärken gehen auf den vorherigen Wert zurück und die Klicks werden gestoppt.",
-        "queue": "Die Kalibrierung ersetzt die Warteschlange der Gruppe durch die Klick-Spur; starte deine Musik danach neu."
-      },
-      "point": {
-        "legend": "Wo willst du messen?",
-        "device": "An jedem Lautsprecher",
-        "deviceHelp": "Halte das Smartphone nacheinander nah an jeden Lautsprecher. 6 s pro Lautsprecher; richtet die Geräte selbst aneinander aus.",
-        "position": "Von der Hörposition",
-        "positionHelp": "Bleib, wo du normalerweise hörst. 12 s pro Lautsprecher; enthält den Weg des Schalls zu dir."
-      },
-      "micPermission": "Der Browser fragt nach dem Mikrofon. Aufnahmen bleiben im Speicher und werden nur an diese Bridge gesendet.",
-      "holdStill": "Tipp: Halte den Raum ruhig und das Smartphone still, während es aufnimmt.",
-      "estimate": "Dauert etwa {min} Minuten.",
-      "byEar": "Du kannst auch nach Gehör abstimmen:",
-      "start": "Mikrofon erlauben und starten",
-      "micDenied": "Das Mikrofon konnte nicht verwendet werden.",
-      "startFailed": "Die Messung konnte nicht gestartet werden ({code}).",
-      "level": {
-        "help": "Der Mikrofonpegel sollte bei jedem Klick springen.",
-        "meter": "Mikrofon",
-        "tooQuiet": "Zu leise: Dreh die Gruppe lauter oder geh näher heran.",
-        "tooLoud": "Zu laut: Dreh die Gruppe etwas leiser oder geh weiter weg.",
-        "fine": "Das Mikrofon hört die Klicks.",
-        "value": "{pct} %"
-      },
-      "members": {
-        "help": "Miss jeden Lautsprecher einzeln. Du kannst jeden Lautsprecher wiederholen.",
-        "order": "Die Reihenfolge dient nur deiner Bequemlichkeit (durch den Raum gehen); sie ändert das Ergebnis nicht.",
-        "moveUp": "{name} nach oben",
-        "moveDown": "{name} nach unten",
-        "notMeasured": "Nicht gemessen (nicht anpassbar): {names}",
-        "left": "Nimm jeden Lautsprecher auf oder überspringe ihn, um fortzufahren (noch {n}). | Nimm jeden Lautsprecher auf oder überspringe ihn, um fortzufahren (noch {n})."
-      },
-      "hint": {
-        "notHeard": "Nicht gehört: Dreh {name} lauter oder geh näher heran, dann Wiederholen – oder überspringen.",
-        "unstable": "Instabil: Halte den Raum ruhig und das Smartphone still, dann Wiederholen – oder überspringen.",
-        "reason": {
-          "clipped": "Die Aufnahme übersteuert: Das Smartphone war zu nah oder {name} zu laut. Geh weiter weg oder dreh {name} leiser, dann Wiederholen.",
-          "quiet": "Die Aufnahme ist fast still: Halte das Smartphone näher an {name}, dann Wiederholen.",
-          "lowSnr": "Die Klicks gingen im Raumgeräusch unter: Halte den Raum ruhig oder geh mit dem Smartphone näher an {name}, dann Wiederholen.",
-          "noClicks": "In der Aufnahme wurden keine Klicks von {name} gefunden: Prüfe, ob er die Klicks abspielt, und halte das Smartphone näher, dann Wiederholen.",
-          "tooFewClicks": "Von {name} wurden zu wenige Klicks gehört: Das Smartphone hat möglicherweise einen Teil des Zeitfensters verpasst – Wiederholen."
-        }
-      },
-      "holdNear": "Halte das Smartphone 30–50 cm von {name} entfernt",
-      "stayPut": "Bleib, wo du bist",
-      "record": "Aufnehmen",
-      "recordMember": "{name} aufnehmen",
-      "repeat": "Wiederholen",
-      "repeatMember": "{name} wiederholen",
-      "skip": "Überspringen",
-      "skipMember": "{name} überspringen",
-      "soloing": "{name} läuft allein…",
-      "recording": "{name} wird aufgenommen…",
-      "heard": "Gehört",
-      "notHeard": "Nicht gehört",
-      "unstable": "Instabil",
-      "skipped": "Übersprungen",
-      "departed": "Hat die Gruppe verlassen",
-      "confidence": "{pct} %",
-      "redo": "Erneut aufnehmen",
-      "result": "{name}: {result}",
-      "restartRound": "Die Mikrofonuhr wurde unterbrochen, daher nimm die mit „Erneut aufnehmen“ markierten Lautsprecher noch einmal auf.",
-      "tapToContinue": "Tippe, um fortzufahren",
-      "micLost": "Das Mikrofon wurde getrennt (ausgesteckt oder Zugriff entzogen).",
-      "reopen": "Mikrofon erneut öffnen",
-      "failed": "Das hat nicht funktioniert ({code}).",
-      "ended": "Die Messung wurde beendet (Zeitüberschreitung oder auf einem anderen Gerät geschlossen). Die dabei stummgeschalteten Lautsprecher sind wieder hörbar und die Klicks sind gestoppt.",
-      "next": "Weiter",
-      "back": "Zurück",
-      "cancel": "Abbrechen",
-      "toTune": "Gemessene Verzögerungen anwenden und hören",
-      "memberGone": "{name} hat die Gruppe verlassen; die Messung läuft ohne ihn weiter.",
-      "computing": "Verzögerungen werden berechnet…",
-      "proposalFailed": "Die Verzögerungen konnten nicht berechnet werden ({code}).",
-      "retry": "Erneut versuchen",
-      "applying": "Gemessene Verzögerungen werden angewendet…",
-      "applyFailed": "Die Verzögerungen konnten nicht angewendet werden ({code}).",
-      "capture": {
-        "legend": "Was nimmt auf?",
-        "device": "Mikrofon dieses Geräts",
-        "deviceHelp": "Trage dieses Gerät zu jedem Lautsprecher. Benötigt HTTPS (oder localhost) für das Mikrofon.",
-        "phone": "Ein Smartphone (QR-Code scannen)",
-        "phoneHelp": "Öffne die Aufnahmeseite auf einem Smartphone; sie nimmt alle Lautsprecher auf einmal auf und sendet die Aufnahme. Funktioniert auch über einfaches HTTP (mit dem Rekorder des Smartphones).",
-        "inputHelp": "Die Bridge nimmt die Klicks über „{name}“ auf; trage nichts mit dir herum und erteile keine Mikrofonfreigabe.",
-        "inputMissing": "Wähle ein Eingabegerät, von dem die Bridge aufnehmen kann.",
-        "usePhone": "Stattdessen mit einem Smartphone messen"
-      },
-      "startPhone": "Starten"
-    },
-    "verification": {
-      "start": "Mit einer neuen Aufnahme prüfen",
-      "help": "Nimm die Klicks erneut über den Bridge-Eingang oder das Telefon auf, um die verbleibende Abweichung nach dem Anwenden zu messen. Die Prüfung ändert die angewendeten Verzögerungen nicht.",
-      "predicted": "Vor dem Anwenden gemessen: {before} ms; vorhergesagte Restabweichung des ursprünglichen Vorschlags: {after} ms (nicht erneut gemessen).",
-      "measured": "Gemessene Restabweichung: {ms} ms.",
-      "passed": "Alle geprüften Lautsprecher liegen innerhalb der zulässigen Abweichung.",
-      "needsWork": "Die Prüfung ist unvollständig oder die Gruppe muss weiter abgestimmt werden.",
-      "changed": "Das Timing hat sich während der Prüfung geändert. Prüfe erneut; die angewendeten Verzögerungen wurden beibehalten."
-    },
-    "tune": {
-      "help": "Die gemessenen Verzögerungen werden angewendet und die Klicks laufen weiter. Höre jeden Lautsprecher einzeln oder vergleiche zwei, passe eine Verzögerung von Hand an und schließe dann ab.",
-      "kept": "Nicht gehört oder übersprungen, daher unverändert: {names}",
-      "ready": "Die gemessenen Verzögerungen sind angewendet. Höre zu und passe an.",
-      "finish": "Abschließen",
-      "finishSave": "Abschließen und als Profil speichern…",
-      "saveTitle": "Abschließen und als Profil speichern",
-      "saveConfirm": "Speichern und abschließen"
-    },
-    "air": {
-      "title": "Bluetooth-Latenz gemessen",
-      "help": "Wie lange jeder Bridge-Lautsprecher vom Empfang des Audios über Bluetooth bis zur Wiedergabe braucht, aus der Aufnahme des Smartphones. Sie wird mit einer Referenz verglichen, deren Ton im Takt ist, etwa einem Webplayer auf Kopfhörern oder einem kabelgebundenen Ausgang. Eine Referenz mit eigener Verzögerung (PC-Lautsprecher, Bluetooth-Headset) macht jeden Wert um genau diese Verzögerung falsch. Gespeicherte Werte nutzt die Bridge für sich; sie sind nicht die Verzögerungseinstellung des Lautsprechers.",
-      "reference": "Referenz",
-      "referencePick": "Referenz wählen…",
-      "referenceHint": "Wähle ein Headset, einen kabelgebundenen Ausgang oder eine andere Referenz, die im Takt wiedergibt. Sie wird auch die Referenz für die vorgeschlagenen Verzögerungen.",
-      "referenceFailed": "Die Referenz konnte nicht gesetzt werden ({code}).",
-      "value": "Bluetooth-Latenz gemessen: {ms} ms",
-      "hint": "der Lautsprecher meldet {ms} ms",
-      "save": "Diese Bluetooth-Latenz speichern",
-      "saveButton": "Speichern",
-      "saveFailed": "Speichern fehlgeschlagen ({code}).",
-      "outOfRange": "außerhalb von {min}–{max} ms, kann nicht gespeichert werden",
-      "reasons": {
-        "not_effective": "Der Luftsensor war für diesen Lautsprecher nicht an",
-        "no_reference": "Wähle zuerst eine Referenz",
-        "not_measured": "Dieser Lautsprecher oder die Referenz war nicht zu hören",
-        "not_sbc": "Der Lautsprecher spielt kein SBC",
-        "air_epoch_changed": "Sein Bluetooth-Stream wurde während seines Durchgangs neu gestartet",
-        "air_delay_changed": "Die Latenzkompensation des Lautsprechers wurde während der Aufnahme geändert.",
-        "no_air_clicks": "Seine Klicks wurden nicht über die Luft gefunden",
-        "no_written_clicks": "Seine Klicks wurden nicht in dem gefunden, was die Bridge geschrieben hat",
-        "fold_failed": "Die Luftmessung für diesen Lautsprecher konnte nicht abgeschlossen werden",
-        "no_air_frames": "Während seines Durchgangs wurde kein Bluetooth-Audio dieses Lautsprechers über die Luft gesehen"
-      },
-      "valueSaved": "Bluetooth-Latenz gemessen: {ms} ms, gespeichert"
-    },
-    "cancel": {
-      "title": "Messung stoppen?",
-      "message": "Bisherige Aufnahmen gehen verloren. Lautsprecher, die die Bridge stummgeschaltet hat, werden wieder hörbar, die Lautstärken werden zurückgesetzt und die Klicks gestoppt.",
-      "tuneTitle": "Stoppen und Verzögerungen zurücksetzen?",
-      "tuneMessage": "Die Verzögerungen gehen auf den Stand vor der Messung zurück. Von der Bridge stummgeschaltete Lautsprecher werden wieder eingeschaltet, Lautstärken zurückgesetzt und die Klicks gestoppt.",
-      "confirm": "Stoppen",
-      "keep": "Weitermachen",
-      "done": "Messung abgebrochen. Lautsprecher wieder hörbar, Lautstärken zurückgesetzt, Klicks gestoppt.",
-      "resetFailed": "Die Verzögerungen konnten nicht zurückgesetzt werden ({code}); die Abstimmung bleibt offen. Versuche es erneut."
-    },
-    "reloaded": {
-      "manual": "Die manuelle Abstimmung endete beim Neuladen der Seite. Die Verzögerungen bleiben wie sie waren.",
-      "measure": "Die Messung endete beim Neuladen der Seite."
-    },
-    "joinManual": {
-      "title": "Die manuelle Abstimmung ist auf einem anderen Gerät offen",
-      "help": "Tritt ihr bei, um von hier aus zuzuhören und anzupassen, oder beende sie. Das Verlassen dieser Seite beendet sie nie.",
-      "join": "Beitreten"
-    },
-    "readOnly": "Abstimmung auf einem anderen Gerät läuft",
-    "readOnlyHelp": "Diese Seite zeigt die Gruppe nur an, bis die Abstimmung dort endet.",
-    "restoreRetrying": "Music Assistant war nicht erreichbar ({code}), daher sind einige Lautsprecher möglicherweise noch stummgeschaltet oder spielen Klicks. Die Bridge versucht es weiter.",
-    "proposal": {
-      "name": "Profilname",
-      "nameRequired": "Gib einen Namen ein.",
-      "defaultName": "Gemessen {date}",
-      "warnings": "Warnungen",
-      "clampedWarning": "Einige Verzögerungen wurden auf 0–5000 ms begrenzt; der verbleibende Abstand beträgt etwa {ms} ms.",
-      "largeWarning": "Eine Verzögerung über 2000 ms erfordert, dass Music Assistant Audio weit im Voraus sendet; Lautsprecher mit kleinen Puffern können aussetzen.",
-      "forbidden": "Music Assistant hat die Änderung der Verzögerungen abgelehnt: Dieses Konto darf keine Player-Einstellungen ändern. Setze diese Werte von Hand in Music Assistant:",
-      "forbiddenHint": "Oder verbinde Music Assistant in den Bridge-Einstellungen erneut mit einem Administratorkonto und versuche es noch einmal.",
-      "copy": "Werte kopieren",
-      "copied": "Kopiert.",
-      "copyFailed": "Kopieren nicht möglich; markiere die Werte und kopiere sie von Hand."
-    },
-    "done": {
-      "restoring": "Gruppe wird wiederhergestellt…",
-      "restoringHelp": "Lautstärken werden zurückgesetzt, die Stummschaltung der Lautsprecher aufgehoben und die Klicks gestoppt. Die Verzögerungen bleiben wie du sie eingestellt hast.",
-      "restored": "Gruppe wiederhergestellt",
-      "restoredHelp": "Bei allen Lautsprechern ist die Stummschaltung aufgehoben, die Lautstärken sind zurück und die Klicks gestoppt. Die neuen Verzögerungen bleiben; starte deine Musik in Music Assistant neu.",
-      "saved": "Als Profil „{name}“ gespeichert.",
-      "saveFailed": "Die Verzögerungen bleiben, aber das Profil konnte nicht gespeichert werden ({code}).",
-      "listen": "Kurzes Reinhören",
-      "listenHelp": "Die Klicks laufen 10 s auf der ganzen Gruppe und stoppen dann.",
-      "listening": "Klicks laufen auf der ganzen Gruppe…",
-      "listenFailed": "Die Klicks konnten nicht abgespielt werden ({code}).",
-      "again": "Erneut messen",
-      "queue": "Die Warteschlange der Gruppe enthält jetzt nur die Klick-Spur: Starte deine Musik in Music Assistant neu."
-    },
-    "endForeign": "Diese Sitzung beenden",
-    "endForeignTitle": "Die Abstimmung auf dem anderen Gerät beenden?",
-    "endForeignMessage": "Die Klicks dort stoppen und die Gruppe wird wiederhergestellt. Bereits geschriebene Verzögerungen bleiben wie sie sind.",
-    "signal": {
-      "restarted": "Die Klicks haben neu begonnen: Nimm alle Lautsprecher noch einmal auf."
-    },
-    "prep": {
-      "failed": "Das hat nicht funktioniert ({code}).",
-      "group": {
-        "playing": "Wiedergabe",
-        "idle": "Gestoppt",
-        "paused": "Pausiert",
-        "unknown": "Unbekannt"
-      },
-      "clicker": {
-        "help": "Die Klick-Spur läuft 3 Minuten über Music Assistant auf jedem Lautsprecher der Gruppe. Wenn sie endet, starte sie erneut.",
-        "start": "Klicks starten",
-        "again": "Klicks erneut starten",
-        "playing": "Klicks laufen.",
-        "stopped": "Klicks laufen nicht.",
-        "groupPlaying": "Die Gruppe spielt etwas anderes: Stoppe das zuerst.",
-        "whyDisabled": "Starte die Klicks, um fortzufahren.",
-        "left": "Klicks: noch {time}",
-        "helpStop": "Die Gruppe spielt gerade etwas. Der Start stoppt das zuerst und spielt dann 3 Minuten lang die Klick-Spur auf jedem Lautsprecher der Gruppe.",
-        "groupState": "Gruppe:",
-        "stopAndStart": "Musik stoppen und Klicks starten",
-        "confirmTitle": "Die Musik der Gruppe stoppen?",
-        "confirmMessage": "Was die Gruppe abspielt, stoppt und ihre Warteschlange wird durch die Klick-Spur ersetzt. Starte deine Musik danach neu."
-      },
-      "volume": {
-        "help": "Stelle einen Pegel ein, bei dem die Klicks dort, wo du misst, klar hörbar sind.",
-        "noVolume": "Keine Lautstärkeregelung",
-        "silent": "Stumm: Dreh lauter, um zu messen",
-        "back": "Die Lautstärken gehen beim Abschließen auf den vorherigen Wert zurück."
-      },
-      "skip": "Überspringen"
-    },
-    "mute": {
-      "unsupported": "{name} kann nicht stummgeschaltet werden, daher können die anderen Lautsprecher nicht einzeln gemessen werden, solange er in der Gruppe ist. Überspringe sie oder stimme in der manuellen Abstimmung nach Gehör ab.",
-      "unsupportedManual": "{name} kann nicht stummgeschaltet werden, daher sind die anderen Lautsprecher nicht einzeln zu hören. „Alle“ und „Nur {name}“ funktionieren weiterhin."
-    },
-    "ready": {
-      "title": "Bevor du misst",
-      "unmutable": "{name} kann nicht stummgeschaltet werden. Solange er in der Gruppe ist, können die anderen Lautsprecher nicht einzeln gemessen werden. Du kannst {name} selbst weiterhin messen oder in der manuellen Abstimmung nach Gehör abstimmen.",
-      "unavailable": "{name} ist in Music Assistant nicht verfügbar (ausgeschaltet oder getrennt), daher kann er nicht gemessen werden.",
-      "silent": "{name} steht auf 0 %: Er wird nicht zu hören sein. Dreh ihn im Lautstärkeschritt lauter oder überspringe ihn.",
-      "muted": "{name} ist in Music Assistant stummgeschaltet. Die Bridge lässt ihn stumm, daher wird er nicht zu hören sein: Hebe die Stummschaltung auf oder überspringe ihn.",
-      "skip": "{name} beim Messen überspringen",
-      "skipped": "{name} wird übersprungen (tippen, um ihn zu messen)"
-    },
-    "badge": {
-      "unmutable": "Nicht stummschaltbar",
-      "unavailable": "Nicht verfügbar",
-      "silent": "Lautstärke 0 %",
-      "muted": "Stummgeschaltet"
-    },
-    "phone": {
-      "help": "Öffne die Aufnahmeseite auf einem Smartphone. Die Bridge spielt dann die Klicks auf jedem Lautsprecher einzeln nacheinander ab, während das Smartphone einmal aufnimmt.",
-      "qr": "QR-Code des Aufnahmelinks für das Smartphone",
-      "scan": "Mit der Kamera des Smartphones scannen oder den Link darauf öffnen",
-      "copy": "Link kopieren",
-      "newLink": "Neuer Link",
-      "linkFailed": "Link konnte nicht erstellt werden ({code}).",
-      "security": "Der Link erlaubt dem Smartphone nur zu sehen, welcher Lautsprecher spielt, und seine Aufnahme für diese Messung zu senden. Er gilt {min} Minuten und endet mit der Messung.",
-      "sameNetwork": "Das Smartphone muss im selben Netzwerk wie die Bridge sein.",
-      "step1": "Drücke auf dem Smartphone Start: Es nimmt auf und die Lautsprecher spielen nacheinander.",
-      "step2": "Oder drücke hier „Ablauf abspielen“, während das Smartphone aufnimmt.",
-      "step3": "Wenn der Ablauf beendet ist, sendet das Smartphone die Aufnahme; die Ergebnisse erscheinen hier.",
-      "play": "Ablauf abspielen ({n})",
-      "measureIt": "Messen",
-      "notYet": "Noch nicht gemessen",
-      "lead": "Start: Alle Lautsprecher sind einen Moment still…",
-      "now": "Jetzt: {name} allein ({n}/{total})",
-      "pause": "Pause: Zum nächsten Lautsprecher gehen…",
-      "measured": "Die Aufnahme des Smartphones wird ausgewertet.",
-      "waitingUpload": "Der Ablauf ist beendet: Warten auf die Aufnahme des Smartphones…",
-      "failed": "Der Ablauf wurde gestoppt ({code}).",
-      "certificate": "Dein Smartphone warnt einmal wegen des Zertifikats – akzeptiere es, um direkt im Browser aufzunehmen.",
-      "httpFallback": "Ohne das Zertifikat nutze den einfachen Link (der Rekorder des Smartphones):",
-      "keepsDelay": "Nicht gemessen, sie behalten ihre aktuelle Verzögerung: {names}"
-    },
-    "input": {
-      "help": "Die Bridge nimmt die Klicks über {name} auf, während jeder Lautsprecher der Reihe nach allein spielt, und misst alle damit aus dieser einen Aufnahme.",
-      "recording": "Die Bridge nimmt die Sequenz auf…",
-      "play": "Über die Bridge aufnehmen ({n})",
-      "measuring": "Aufnahme wird ausgewertet…",
-      "measured": "Die Aufnahme der Bridge ist ausgewertet.",
-      "unavailable": "Das Eingabegerät „{name}“ ist nicht mehr verfügbar. Miss stattdessen mit dem Telefon.",
-      "busy": "Das Eingabegerät „{name}“ wird gerade vom Quell-Feed belegt. Miss stattdessen mit dem Telefon.",
-      "latencyNote": "Hinweis: Die Eingangslatenz ist nicht kalibriert — eine konstante Verzögerung verschiebt alle Lautsprecher gleich, das relative Ergebnis bleibt also unberührt."
-    },
-    "tuneLink": "Mit deiner Gruppe abstimmen →",
-    "noGroupHelp": "{name} ist in keiner Sync-Gruppe. Um ihn mit anderen abzustimmen, erstelle unter Gruppen eine Sync-Gruppe und füge diesen Lautsprecher hinzu.",
-    "noGroupLink": "Gruppen öffnen →"
   },
   "server": {
     "action": {

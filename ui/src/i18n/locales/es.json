@@ -1510,9 +1510,9 @@
         "label": "Permitir el perfil de auricular (llamadas)",
         "help": "Desactivado mantiene el altavoz en A2DP para música y devuelve la tarjeta si el host restaura un perfil de auricular. Activado permite que otra aplicación use el micrófono del altavoz para llamadas; el sonido baja a 8 kHz mono mientras ese perfil está activo."
       },
-      "calibration_bed": {
-        "label": "Mantener este altavoz despierto durante el ajuste",
-        "help": "Algunos amplificadores no se desilencian para los breves clics de calibración tras el silencio y hacen que el ajuste no se oiga. Activado reproduce un ruido suave solo en este altavoz mientras se ejecuta una sesión de ajuste del grupo; los demás altavoces mantienen los clics limpios."
+      "warm_hold_seconds": {
+        "label": "Espera activa tras detener",
+        "help": "Segundos para mantener abierta la salida de audio entre pistas o barridos."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "Latencia del host",
         "sinkRate": "Frecuencia de la salida",
         "clockSlew": "Ajuste del reloj",
-        "warm": "Calentando"
+        "warm": "Calentando",
+        "warmHold": "Espera activa",
+        "measurementMode": "Modo de medición"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "Estado",
         "host": "Ubicación del host",
-        "air": "Error en el aire",
         "confidence": "Confianza",
         "psr": "Relación de pico (PSR)",
-        "lock": "Última confirmación",
-        "learnedTarget": "Objetivo en el aire"
+        "lock": "Última confirmación"
       },
-      "needsCalibration": "Necesita calibración",
       "agoSeconds": "hace {s} s",
       "reasons": {
         "needs_measure": "Necesita la sincronización de playout en el modo «Solo medir» o «Medir y corregir».",
@@ -1604,34 +1603,25 @@
         "codec": "El altavoz usa {codec}; solo se admite SBC.",
         "unknown": "Motivo: {reason}"
       },
-      "calibration": {
-        "title": "Calibraciones",
-        "line": "Latencia aire-sonido: {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "Olvidar",
-        "forgetTitle": "¿Olvidar esta calibración?",
-        "forgetConfirm": "{name} se notifica sin calibrar para {codec} {rate} kHz en {adapter} hasta que el asistente de sincronización lo vuelva a medir."
-      },
       "correction": {
-        "target": "Corrección en el aire: {target}",
-        "calibrated": "calibrado ({ms} ms)",
-        "learned": "aprendido ({n} inicios)",
-        "noData": "sin datos (aprendizaje: {n} de {need} inicios)",
-        "inactive": "inactivo: sin bloqueo",
         "bias": "Sesgo en el aire {value} ms",
         "corrections": "Correcciones en el aire {n}",
-        "trimEarly": "Ajuste de compensación {value} ms (objetivo {ms} ms antes)",
-        "trimLate": "Ajuste de compensación {value} ms (objetivo {ms} ms después)"
-      },
-      "learned": {
-        "title": "Latencias aprendidas",
-        "line": "Aprendido: {latency} ms con {delay} ms de compensación · {codec} · {adapter} · {starts} inicios",
-        "forget": "Olvidar",
-        "forgetTitle": "¿Olvidar esta latencia aprendida?",
-        "forgetConfirm": "{name} vuelve a aprender su latencia para {codec} {rate} kHz en {adapter}. También se olvida su calibración."
-      },
-      "learnedValue": "≈{ms} ms (aprendido)"
+        "state": "Sesgo aéreo: {state}",
+        "states": {
+          "none": "ninguno",
+          "seeded": "precargado",
+          "seeding": "calibrando",
+          "active": "activo",
+          "held": "en espera"
+        }
+      }
     },
-    "details": "Detalles técnicos"
+    "details": "Detalles técnicos",
+    "maSync": {
+      "label": "Calibración de sincronización",
+      "help": "La calibración acústica y la corrección de sala se realizan en Music Assistant (Ajustes -> Sendspin Sync).",
+      "open": "Calibrar en Music Assistant"
+    }
   },
   "system": {
     "bridge": "Puente",
@@ -1694,8 +1684,7 @@
     "diagnostics": "Diagnóstico",
     "diagnosticsShort": "Estado",
     "hardware": "Hardware",
-    "hardwareShort": "Hardware",
-    "sync": "Sincronización de grupo"
+    "hardwareShort": "Hardware"
   },
   "home": {
     "connected": "{n} de {total} conectados por Bluetooth",
@@ -1814,471 +1803,6 @@
     "removeMessage": "Su reproductor desaparece de Music Assistant y se elimina su emparejamiento Bluetooth. Para volver a usarlo, añádelo como altavoz nuevo.",
     "settings": "Ajustes",
     "repairTitle": "¿Emparejar {name} de nuevo?"
-  },
-  "sync": {
-    "open": "Sincronización",
-    "tuneGroup": "Ajustar todo el grupo",
-    "tuneGroupHelp": "Alinea a la vez todos los altavoces del grupo de Music Assistant de este reproductor.",
-    "backToGroups": "Volver a los grupos",
-    "tabs": {
-      "group": "Grupo",
-      "manual": "Manual",
-      "measure": "Medir"
-    },
-    "members": "Miembros",
-    "delay": "{ms} ms",
-    "delayHeading": "Compensación de latencia (más = antes)",
-    "sign": "+ suena antes · − suena después",
-    "noMembers": "Este grupo no tiene miembros.",
-    "loadError": "No se pudieron leer los miembros del grupo ({code}).",
-    "restoreFailed": "No se pudo restaurar el grupo",
-    "restoreFailedHelp": "El ajuste se interrumpió por un reinicio, así que algunos altavoces pueden seguir silenciados ({code}). El puente sigue intentándolo.",
-    "manualIntro": "Reproduce clics en el grupo y ajusta cada altavoz de oído.",
-    "measureIntro": "Mide cada altavoz con un micrófono y luego afina de oído.",
-    "switchToManual": "¿Sin micrófono? Ajusta de oído.",
-    "switchToMeasure": "¿Tienes un teléfono o un portátil con micrófono? Mide en su lugar.",
-    "state": {
-      "idle": "No hay ningún ajuste en curso",
-      "created": "Iniciando",
-      "measuring": "Midiendo",
-      "proposed": "Medido",
-      "applying": "Aplicando los retrasos",
-      "tuning": "Ajustando de oído",
-      "restoring": "Restaurando el grupo",
-      "done": "Hecho",
-      "cancelled": "Cancelado",
-      "failed": "Falló"
-    },
-    "status": {
-      "prepare": "Preparando el grupo",
-      "measure": "Midiendo",
-      "tune": "Ajustando de oído",
-      "done": "Hecho",
-      "elsewhere": "Ajustando en otro dispositivo"
-    },
-    "groupError": "No se pudo abrir este grupo ({code}). Comprueba que Music Assistant esté accesible y que el grupo siga existiendo.",
-    "origin": {
-      "other": "No se puede ajustar"
-    },
-    "measuredAgo": "Medido {age}",
-    "noDelay": "No se notificó latencia",
-    "actions": {
-      "title": "Ajustar",
-      "manual": "Ajuste manual",
-      "semi": "Medir con un micrófono",
-      "manualHelp": "No hace falta micrófono. Ideal para pequeños ajustes que puedes oír.",
-      "semiHelp": "Alrededor de un minuto por altavoz. Escuchas y ajustas los retrasos medidos antes de terminar."
-    },
-    "profiles": {
-      "title": "Perfiles",
-      "apply": "Aplicar",
-      "saveCurrent": "Guardar los actuales como…",
-      "rename": "Cambiar nombre",
-      "delete": "Eliminar",
-      "empty": "Aún no hay perfiles. Guarda los retrasos actuales para volver a ellos más tarde.",
-      "skipped": "{n} miembro omitido | {n} miembros omitidos",
-      "notInGroup": "No están en el grupo: {names}",
-      "name": "Nombre",
-      "notes": "Notas (opcional)",
-      "save": "Guardar",
-      "cancel": "Cancelar",
-      "applyTitle": "Aplicar «{name}»",
-      "confirmApply": "Aplicar estos retrasos",
-      "member": "Altavoz",
-      "change": "Actual → perfil",
-      "noChanges": "Ninguno de los altavoces del grupo está en este perfil.",
-      "unchanged": "sin cambios",
-      "applied": "Se aplicó «{name}».",
-      "saved": "Se guardó «{name}».",
-      "renamed": "Se renombró a «{name}».",
-      "deleted": "Se eliminó «{name}».",
-      "deleteTitle": "¿Eliminar «{name}»?",
-      "deleteMessage": "Los retrasos se quedan como están; solo se elimina el perfil guardado.",
-      "renameLabel": "Nuevo nombre para «{name}»",
-      "failed": "No funcionó ({code}).",
-      "kind": {
-        "device": "En los altavoces",
-        "position": "Desde una posición de escucha"
-      },
-      "playerId": "ID de reproductor {id}",
-      "nameRequired": "Introduce un nombre."
-    },
-    "listen": {
-      "title": "Escuchar",
-      "play": "Reproducir clics",
-      "stop": "Detener clics",
-      "solo": "Solo este altavoz",
-      "soloHelp": "Elige un altavoz para oírlo solo (los demás se silencian), o Todos.",
-      "soloMember": "Solo {name}",
-      "everyone": "Todos",
-      "ab": "Comparar dos",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "Dos altavoces se alternan cada cuatro segundos.",
-      "idle": "Clics detenidos.",
-      "playing": "Clics sonando en todos los altavoces.",
-      "soloed": "Clics sonando solo en {name}.",
-      "alternating": "Alternando {a} y {b}.",
-      "failed": "No funcionó ({code}).",
-      "needsClicks": "Reproduce los clics para oír altavoces solos o compararlos.",
-      "playHelp": "Reproduce la pista de clics en el grupo (3 minutos; vuelve a reproducirla cuando se detenga). Sustituye la cola del grupo. Detener clics detiene solo la pista de clics."
-    },
-    "sound": {
-      "label": "Sonido",
-      "clicks": "Clics",
-      "accent": "Clics con acento",
-      "noise": "Ruido",
-      "hint": {
-        "clicks": "Un clic por segundo: desplaza los retrasos hasta que el clic de todos los altavoces suene como uno solo.",
-        "accent": "Cada cuarto clic es más fuerte y más agudo: muestra cuándo un altavoz se desvía cientos de ms.",
-        "noise": "Para dos altavoces: colócate en el punto medio; alineados, el ruido suena centrado; si no, hueco y con efecto de fase."
-      }
-    },
-    "manual": {
-      "title": "Compensación de latencia",
-      "help": "Un valor mayor hace que un altavoz suene antes. Los cambios se aplican y guardan al instante, incluso si cierras esta página. Descartar cambios restaura los valores iniciales; Finalizar ajuste detiene los clics.",
-      "reset": "Restaurar los retrasos del inicio",
-      "resetDone": "Los retrasos vuelven a donde empezó este ajuste.",
-      "minus": "−{n} ms (después)",
-      "plus": "+{n} ms (antes)",
-      "valueLabel": "Compensación de latencia de {name} en ms",
-      "departed": "Salió del grupo",
-      "startFailed": "No se pudo iniciar el ajuste manual ({code}).",
-      "busy": "Hay una medición en curso para este grupo. Termínala primero en la pestaña Medir.",
-      "saveOnLeave": "¿Conservar los cambios de retraso?",
-      "saveOnLeaveHelp": "Tus cambios de retraso ya están aplicados. Consérvalos o restaura los valores del inicio de este ajuste.",
-      "saveConfirm": "Conservar cambios",
-      "saveDecline": "Descartar cambios",
-      "nudges": "Ajustar {name}",
-      "writeForbidden": "Music Assistant se negó a cambiar {name}: esta cuenta no tiene permiso para cambiar los ajustes del reproductor.",
-      "writeFailed": "No se pudo cambiar {name} ({code}). El retraso mostrado es el que tiene Music Assistant.",
-      "ended": "Este ajuste terminó (se agotó el tiempo o se cerró en otro dispositivo). Los retrasos se quedan como están. Pulsa Iniciar clics para ajustar de nuevo.",
-      "measured": "Medido: {ms} ms ({change})",
-      "resetMeasured": "Restablecer a lo medido",
-      "resetMeasuredMember": "Restablecer {name} al retraso medido",
-      "endedNotice": "El ajuste manual terminó: los clics se detuvieron, todos los altavoces tienen sonido y los volúmenes volvieron.",
-      "startHelp": "Al iniciar se detiene lo que esté reproduciendo el grupo y se reproduce una pista de clics. No empieza nada hasta que pulses el botón.",
-      "startClicks": "Iniciar clics",
-      "volumes": "Volumen",
-      "needStart": "Pulsa Iniciar clics para ajustar.",
-      "save": "Finalizar ajuste",
-      "saved": "Ajuste finalizado",
-      "discard": "Descartar cambios",
-      "unsaved": "Modificado desde el inicio del ajuste",
-      "listenOne": "Escuchar un altavoz / comparar dos",
-      "stillRestoring": "El grupo aún se está restaurando tras el último ajuste. Inténtalo de nuevo en un momento."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "Este navegador no puede grabar aquí. El micrófono necesita HTTPS (o localhost) y un navegador actual.",
-        "permission": "Se denegó el acceso al micrófono. Permite el micrófono para esta página en los ajustes del navegador y vuelve a intentarlo.",
-        "no_microphone": "No se encontró ningún micrófono en este dispositivo.",
-        "mic_busy": "Otra aplicación está usando el micrófono o no se pudo iniciar.",
-        "worklet": "No se pudo cargar el módulo de grabación. Recarga la página y vuelve a intentarlo.",
-        "not_open": "El micrófono no está abierto.",
-        "busy": "Ya hay una grabación en curso.",
-        "interrupted": "Se interrumpió el audio (la página estaba en segundo plano u otra aplicación tomó el audio). Toca para continuar; los altavoces afectados se medirán de nuevo.",
-        "timeout": "La grabación no terminó a tiempo.",
-        "mic_lost": "El micrófono se detuvo (desconectado o se retiró el acceso). Ábrelo de nuevo para continuar; los altavoces afectados se medirán de nuevo.",
-        "failed": "La grabación falló."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "Preparar",
-        "measure": "Medir",
-        "tune": "Ajustar",
-        "done": "Hecho"
-      },
-      "steps": {
-        "prepare": "Dónde y cómo",
-        "clicker": "Detén la música, inicia los clics",
-        "volume": "Ajusta el volumen",
-        "members": "Altavoz por altavoz",
-        "tune": "Escucha y ajusta",
-        "done": "Terminado"
-      },
-      "notice": {
-        "title": "No se reproduce nada más mientras mides.",
-        "help": "La pista de clics suena en el grupo cuando inicias los clics; si el grupo está reproduciendo, primero lo detiene. Mientras se mide un altavoz, los demás se silencian. Al terminar, todos los altavoces que el puente silenció recuperan el sonido, los volúmenes vuelven a como estaban y los clics se detienen.",
-        "queue": "La calibración sustituye la cola del grupo por la pista de clics; vuelve a reproducir tu música después."
-      },
-      "point": {
-        "legend": "¿Dónde vas a medir?",
-        "device": "En cada altavoz",
-        "deviceHelp": "Sostén el teléfono cerca de cada altavoz por turnos. 6 s por altavoz; alinea los propios dispositivos.",
-        "position": "Desde la posición de escucha",
-        "positionHelp": "Quédate donde sueles escuchar. 12 s por altavoz; incluye el recorrido del sonido hasta ti."
-      },
-      "micPermission": "El navegador pedirá el micrófono. Las grabaciones se quedan en memoria y solo se envían a este puente.",
-      "holdStill": "Consejo: mantén la sala en silencio y el teléfono quieto mientras graba.",
-      "estimate": "Tarda unos {min} minutos.",
-      "byEar": "Aún puedes ajustar de oído:",
-      "start": "Permitir micrófono e iniciar",
-      "micDenied": "No se pudo usar el micrófono.",
-      "startFailed": "No se pudo iniciar la medición ({code}).",
-      "level": {
-        "help": "El medidor del micrófono debería saltar con cada clic.",
-        "meter": "Micrófono",
-        "tooQuiet": "Demasiado bajo: sube el grupo o acércate.",
-        "tooLoud": "Demasiado alto: baja un poco el grupo o aléjate.",
-        "fine": "El micrófono oye los clics.",
-        "value": "{pct} %"
-      },
-      "members": {
-        "help": "Mide cada altavoz por separado. Puedes repetir cualquier altavoz.",
-        "order": "El orden es solo para tu comodidad (recorre la sala); no cambia el resultado.",
-        "moveUp": "Subir {name}",
-        "moveDown": "Bajar {name}",
-        "notMeasured": "Sin medir (no se puede ajustar): {names}",
-        "left": "Graba u omite todos los altavoces para continuar (quedan {n}). | Graba u omite todos los altavoces para continuar (quedan {n})."
-      },
-      "hint": {
-        "notHeard": "No se oyó: sube {name} o acércate y pulsa Repetir, o pulsa Omitir.",
-        "unstable": "Inestable: mantén la sala en silencio y el teléfono quieto y pulsa Repetir, o pulsa Omitir.",
-        "reason": {
-          "clipped": "La grabación está saturada: el teléfono estaba demasiado cerca o {name} demasiado alto. Aléjalo o baja {name} y pulsa Repetir.",
-          "quiet": "La grabación está casi en silencio: acerca el teléfono a {name} y pulsa Repetir.",
-          "lowSnr": "Los clics se perdieron entre el ruido de la sala: mantén la sala en silencio o acerca el teléfono a {name} y pulsa Repetir.",
-          "noClicks": "No se encontraron clics de {name} en la grabación: comprueba que reproduce los clics y acerca el teléfono, y pulsa Repetir.",
-          "tooFewClicks": "Se oyeron muy pocos clics de {name}: puede que el teléfono se perdiera parte de la ventana. Pulsa Repetir."
-        }
-      },
-      "holdNear": "Sostén el teléfono a 30–50 cm de {name}",
-      "stayPut": "Quédate donde estás",
-      "record": "Grabar",
-      "recordMember": "Grabar {name}",
-      "repeat": "Repetir",
-      "repeatMember": "Repetir {name}",
-      "skip": "Omitir",
-      "skipMember": "Omitir {name}",
-      "soloing": "Reproduciendo {name} solo…",
-      "recording": "Grabando {name}…",
-      "heard": "Oído",
-      "notHeard": "No oído",
-      "unstable": "Inestable",
-      "skipped": "Omitido",
-      "departed": "Salió del grupo",
-      "confidence": "{pct} %",
-      "redo": "Grabar de nuevo",
-      "result": "{name}: {result}",
-      "restartRound": "Se interrumpió el reloj del micrófono, así que graba otra vez los altavoces marcados como «Grabar de nuevo».",
-      "tapToContinue": "Toca para continuar",
-      "micLost": "El micrófono se detuvo (desconectado o se retiró el acceso).",
-      "reopen": "Abrir el micrófono de nuevo",
-      "failed": "No funcionó ({code}).",
-      "ended": "La medición terminó (se agotó el tiempo o se cerró en otro dispositivo). Los altavoces que silenció recuperan el sonido y sus clics se detuvieron.",
-      "next": "Siguiente",
-      "back": "Atrás",
-      "cancel": "Cancelar",
-      "toTune": "Aplicar los retrasos medidos y escuchar",
-      "memberGone": "{name} salió del grupo; la medición continúa sin él.",
-      "computing": "Calculando los retrasos…",
-      "proposalFailed": "No se pudieron calcular los retrasos ({code}).",
-      "retry": "Volver a intentarlo",
-      "applying": "Aplicando los retrasos medidos…",
-      "applyFailed": "No se pudieron aplicar los retrasos ({code}).",
-      "capture": {
-        "legend": "¿Qué va a grabar?",
-        "device": "El micrófono de este dispositivo",
-        "deviceHelp": "Lleva este dispositivo a cada altavoz. Necesita HTTPS (o localhost) para el micrófono.",
-        "phone": "Un teléfono (escanea un código QR)",
-        "phoneHelp": "Abre la página de captura en un teléfono; graba todos los altavoces de una vez y envía la grabación. También funciona por HTTP simple (con el grabador del teléfono).",
-        "inputHelp": "El puente graba los clics desde «{name}»; no hace falta llevar nada ni dar permiso al micrófono.",
-        "inputMissing": "Elige un dispositivo de escucha desde el que el puente pueda grabar.",
-        "usePhone": "Medir con un teléfono en su lugar"
-      },
-      "startPhone": "Iniciar"
-    },
-    "verification": {
-      "start": "Verificar con una nueva grabación",
-      "help": "Graba los clics de nuevo con la entrada del puente o el teléfono para medir la diferencia restante después de aplicar. Esta comprobación no cambia los retrasos aplicados.",
-      "predicted": "Medido antes de aplicar: {before} ms; diferencia restante prevista para la propuesta original: {after} ms (sin volver a medir).",
-      "measured": "Diferencia restante medida: {ms} ms.",
-      "passed": "Todos los altavoces comprobados están dentro de la diferencia permitida.",
-      "needsWork": "La verificación está incompleta o el grupo aún necesita ajustes.",
-      "changed": "La temporización cambió durante la comprobación. Verifica de nuevo; se conservaron los retrasos aplicados."
-    },
-    "tune": {
-      "help": "Se aplican los retrasos medidos y los clics siguen sonando. Escucha cada altavoz solo o compara dos, ajusta cualquier retraso a mano y termina.",
-      "kept": "No oídos u omitidos, así que su retraso no cambia: {names}",
-      "ready": "Se aplicaron los retrasos medidos. Escucha y ajusta.",
-      "finish": "Terminar",
-      "finishSave": "Terminar y guardar como perfil…",
-      "saveTitle": "Terminar y guardar como perfil",
-      "saveConfirm": "Guardar y terminar"
-    },
-    "air": {
-      "title": "Latencia Bluetooth medida",
-      "help": "Cuánto tarda cada altavoz del puente desde que recibe el audio por Bluetooth hasta que lo reproduce, según la grabación del teléfono. Se compara con una referencia cuyo sonido va a tiempo, como un reproductor web con auriculares o una salida con cable. Una referencia con su propio retraso (altavoces de PC, auriculares Bluetooth) desvía todos los valores en esa misma cantidad. El puente usa los valores guardados por su cuenta; no son el ajuste de retraso del altavoz.",
-      "reference": "Referencia",
-      "referencePick": "Elige una referencia…",
-      "referenceHint": "Elige unos auriculares, una salida con cable u otra referencia que suene a tiempo. También se convierte en la referencia de los retrasos propuestos.",
-      "referenceFailed": "No se pudo establecer la referencia ({code}).",
-      "value": "Latencia Bluetooth medida: {ms} ms",
-      "hint": "el altavoz notifica {ms} ms",
-      "save": "Guardar esta latencia Bluetooth",
-      "saveButton": "Guardar",
-      "saveFailed": "No se pudo guardar ({code}).",
-      "outOfRange": "fuera de {min}–{max} ms, no se puede guardar",
-      "reasons": {
-        "not_effective": "El sensor de aire no estaba activo para este altavoz",
-        "no_reference": "Elige primero una referencia",
-        "not_measured": "No se oyó este altavoz ni la referencia",
-        "not_sbc": "El altavoz no reproduce SBC",
-        "air_epoch_changed": "Su flujo Bluetooth se reinició durante su turno",
-        "air_delay_changed": "La compensación de latencia del altavoz cambió durante la grabación.",
-        "no_air_clicks": "No se encontraron sus clics en el aire",
-        "no_written_clicks": "No se encontraron sus clics en lo que escribió el puente",
-        "fold_failed": "No se pudo completar la medición en el aire para este altavoz",
-        "no_air_frames": "No se vio audio Bluetooth de este altavoz en el aire durante su turno"
-      },
-      "valueSaved": "Latencia Bluetooth medida: {ms} ms, guardada"
-    },
-    "cancel": {
-      "title": "¿Detener la medición?",
-      "message": "Las grabaciones hechas hasta ahora se perderán. Los altavoces que el puente silenció recuperan el sonido, los volúmenes vuelven y los clics se detienen.",
-      "tuneTitle": "¿Detener y restaurar los retrasos?",
-      "tuneMessage": "Los retrasos vuelven a como estaban antes de medir. Los altavoces que el puente silenció recuperan el sonido, los volúmenes vuelven y los clics se detienen.",
-      "confirm": "Detener",
-      "keep": "Seguir",
-      "done": "Medición cancelada. Altavoces con sonido, volúmenes restaurados, clics detenidos.",
-      "resetFailed": "No se pudieron restaurar los retrasos ({code}); el ajuste sigue abierto. Vuelve a intentarlo."
-    },
-    "reloaded": {
-      "manual": "El ajuste manual terminó al recargar la página. Los retrasos se quedan como estaban.",
-      "measure": "La medición terminó al recargar la página."
-    },
-    "joinManual": {
-      "title": "El ajuste manual está abierto en otro dispositivo",
-      "help": "Únelo para escuchar y ajustar desde aquí, o termínalo. Salir de esta página nunca lo termina.",
-      "join": "Unirse"
-    },
-    "readOnly": "Ajuste en curso en otro dispositivo",
-    "readOnlyHelp": "Esta página solo muestra el grupo hasta que termine ese ajuste.",
-    "restoreRetrying": "No se pudo contactar con Music Assistant ({code}), así que algunos altavoces pueden seguir silenciados o reproduciendo clics. El puente sigue intentándolo.",
-    "proposal": {
-      "name": "Nombre del perfil",
-      "nameRequired": "Introduce un nombre.",
-      "defaultName": "Medido {date}",
-      "warnings": "Advertencias",
-      "clampedWarning": "Algunos retrasos se limitaron a 0–5000 ms; la diferencia restante es de unos {ms} ms.",
-      "largeWarning": "Un retraso superior a 2000 ms exige que Music Assistant envíe el audio con mucha antelación; los altavoces con búferes pequeños pueden cortarse.",
-      "forbidden": "Music Assistant se negó a cambiar los retrasos: esta cuenta no puede cambiar los ajustes de los reproductores. Introduce estos valores a mano en Music Assistant:",
-      "forbiddenHint": "O vuelve a conectar Music Assistant con una cuenta de administrador en los ajustes del puente y reinténtalo.",
-      "copy": "Copiar valores",
-      "copied": "Copiado.",
-      "copyFailed": "No se pudo copiar; selecciona los valores y cópialos a mano."
-    },
-    "done": {
-      "restoring": "Restaurando el grupo…",
-      "restoringHelp": "Devolviendo los volúmenes, reactivando el sonido de los altavoces y deteniendo los clics. Los retrasos se quedan como los dejaste.",
-      "restored": "Grupo restaurado",
-      "restoredHelp": "Todos los altavoces tienen sonido, los volúmenes vuelven y los clics se detuvieron. Los nuevos retrasos se mantienen; vuelve a reproducir tu música en Music Assistant.",
-      "saved": "Guardado como perfil «{name}».",
-      "saveFailed": "Los retrasos se mantienen, pero no se pudo guardar el perfil ({code}).",
-      "listen": "Escucha rápida",
-      "listenHelp": "Los clics suenan en todo el grupo durante 10 s y luego se detienen.",
-      "listening": "Clics sonando en todo el grupo…",
-      "listenFailed": "No se pudieron reproducir los clics ({code}).",
-      "again": "Medir de nuevo",
-      "queue": "La cola del grupo ahora solo contiene la pista de clics: vuelve a reproducir tu música en Music Assistant."
-    },
-    "endForeign": "Terminar esa sesión",
-    "endForeignTitle": "¿Terminar el ajuste en el otro dispositivo?",
-    "endForeignMessage": "Sus clics se detienen y el grupo se restaura. Los retrasos ya escritos se quedan como están.",
-    "signal": {
-      "restarted": "Los clics volvieron a empezar: graba de nuevo cada altavoz."
-    },
-    "prep": {
-      "failed": "No funcionó ({code}).",
-      "group": {
-        "playing": "Reproduciendo",
-        "idle": "Detenido",
-        "paused": "En pausa",
-        "unknown": "Desconocido"
-      },
-      "clicker": {
-        "help": "La pista de clics suena en todos los altavoces del grupo a través de Music Assistant durante 3 minutos. Si se detiene, vuelve a iniciarla.",
-        "start": "Iniciar los clics",
-        "again": "Iniciar los clics de nuevo",
-        "playing": "Los clics están sonando.",
-        "stopped": "Los clics no están sonando.",
-        "groupPlaying": "El grupo reproduce otra cosa: deténlo primero.",
-        "whyDisabled": "Inicia los clics para continuar.",
-        "left": "Clics: quedan {time}",
-        "helpStop": "El grupo está reproduciendo algo. Al iniciar los clics se detiene primero y luego suena la pista de clics en todos los altavoces del grupo durante 3 minutos.",
-        "groupState": "Grupo:",
-        "stopAndStart": "Detener la música e iniciar los clics",
-        "confirmTitle": "¿Detener la música del grupo?",
-        "confirmMessage": "Lo que reproduce el grupo se detiene y su cola se sustituye por la pista de clics. Vuelve a reproducir tu música después."
-      },
-      "volume": {
-        "help": "Ajusta un nivel en el que los clics se oigan claramente donde mides.",
-        "noVolume": "Sin control de volumen",
-        "silent": "En silencio: súbelo para medirlo",
-        "back": "Los volúmenes vuelven a como estaban al terminar."
-      },
-      "skip": "Omitir"
-    },
-    "mute": {
-      "unsupported": "{name} no se puede silenciar, así que los demás altavoces no se pueden medir de uno en uno mientras esté en el grupo. Omítelos o ajusta de oído en el ajuste manual.",
-      "unsupportedManual": "{name} no se puede silenciar, así que los demás altavoces no se pueden oír solos. Todos y solo {name} siguen funcionando."
-    },
-    "ready": {
-      "title": "Antes de medir",
-      "unmutable": "{name} no se puede silenciar. Mientras esté en el grupo, los demás altavoces no se pueden medir de uno en uno. Aún puedes medir {name} o ajustar de oído en el ajuste manual.",
-      "unavailable": "{name} no está disponible en Music Assistant (apagado o desconectado), así que no se puede medir.",
-      "silent": "{name} está al 0 %: no se oirá. Súbelo en el paso de volumen u omítelo.",
-      "muted": "{name} está silenciado en Music Assistant. El puente lo deja silenciado, así que no se oirá: reactívalo u omítelo.",
-      "skip": "Omitir {name} al medir",
-      "skipped": "{name} se omitirá (toca para medirlo)"
-    },
-    "badge": {
-      "unmutable": "No se puede silenciar",
-      "unavailable": "No disponible",
-      "silent": "Volumen 0 %",
-      "muted": "Silenciado"
-    },
-    "phone": {
-      "help": "Abre la página de captura en un teléfono. El puente reproduce los clics en cada altavoz solo, uno tras otro, mientras el teléfono graba una vez.",
-      "qr": "Código QR del enlace de captura del teléfono",
-      "scan": "Escanea con la cámara del teléfono o abre el enlace en él",
-      "copy": "Copiar enlace",
-      "newLink": "Nuevo enlace",
-      "linkFailed": "No se pudo crear un enlace ({code}).",
-      "security": "El enlace solo permite al teléfono ver qué altavoz suena y enviar su grabación para esta medición. Funciona durante {min} minutos y se detiene cuando termina la medición.",
-      "sameNetwork": "El teléfono debe estar en la misma red que el puente.",
-      "step1": "En el teléfono, pulsa Iniciar: graba y los altavoces suenan uno a uno.",
-      "step2": "O pulsa «Reproducir la secuencia» aquí mientras el teléfono graba.",
-      "step3": "Cuando termine la secuencia, el teléfono envía la grabación; los resultados aparecen aquí.",
-      "play": "Reproducir la secuencia ({n})",
-      "measureIt": "Medirlo",
-      "notYet": "Aún sin medir",
-      "lead": "Iniciando: todos los altavoces se callan un momento…",
-      "now": "Ahora: {name} solo ({n}/{total})",
-      "pause": "Pausa: pasa al siguiente altavoz…",
-      "measured": "Se mide la grabación del teléfono.",
-      "waitingUpload": "La secuencia ha terminado: esperando la grabación del teléfono…",
-      "failed": "La secuencia se detuvo ({code}).",
-      "certificate": "Tu teléfono avisará una vez sobre el certificado; acéptalo para grabar directamente en el navegador.",
-      "httpFallback": "Sin el certificado, usa el enlace simple (el grabador del teléfono):",
-      "keepsDelay": "Sin medir, estos mantienen su retraso actual: {names}"
-    },
-    "input": {
-      "help": "El puente graba los clics desde {name} mientras cada altavoz suena solo por turno, y luego mide todos con esa única grabación.",
-      "recording": "El puente está grabando la secuencia…",
-      "play": "Grabar desde el puente ({n})",
-      "measuring": "Midiendo la grabación…",
-      "measured": "La grabación del puente está medida.",
-      "unavailable": "El dispositivo de escucha «{name}» ya no está disponible. Mide con el teléfono.",
-      "busy": "El dispositivo de escucha «{name}» está ocupado por la fuente. Mide con el teléfono.",
-      "latencyNote": "Nota: la latencia de entrada no está calibrada: un retardo constante desplaza todos los altavoces por igual, así que el resultado relativo no cambia."
-    },
-    "tuneLink": "Ajustar con tu grupo →",
-    "noGroupHelp": "{name} no está en un grupo de sincronización. Para ajustarlo con otros, crea un grupo de sincronización en Grupos y añade este altavoz.",
-    "noGroupLink": "Abrir Grupos →"
   },
   "server": {
     "action": {

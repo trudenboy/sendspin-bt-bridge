@@ -64,11 +64,74 @@ def _registered_bridge_version(device_info: dict) -> str | None:
 
 
 _STALE_RETRIGGER_POLL_INTERVAL = 10.0
+_MEASUREMENT_MODE_TTL_S = 600.0
+_TERMINAL_SESSION_STATES = frozenset(
+    {"idle", "completed", "cancelled", "canceled", "failed", "error", "stopped", "ended", "finished"}
+)
 
 
 def _active_bridge_clients() -> list:
     """Return the current active bridge clients from the registry snapshot."""
     return get_device_registry_snapshot().active_clients
+
+
+def _client_ma_identities(client) -> set[str]:
+    ids: set[str] = set()
+    for attr in ("player_id", "ma_player_id", "sendspin_client_id", "config_id"):
+        val = str(getattr(client, attr, "") or "").strip()
+        if val:
+            ids.add(val)
+    player_id = str(getattr(client, "player_id", "") or "").strip()
+    if player_id:
+        mapped = _state.get_ma_player_id(player_id)
+        if mapped:
+            ids.add(str(mapped).strip())
+    return ids
+
+
+def _matching_clients_for_ma_ids(target_ids: set[str]) -> list:
+    if not target_ids:
+        return []
+    return [client for client in _active_bridge_clients() if _client_ma_identities(client) & target_ids]
+
+
+def _extract_session_player_ids(payload: dict) -> set[str]:
+    ids: set[str] = set()
+    obj_id = payload.get("object_id")
+    if isinstance(obj_id, str) and obj_id.strip():
+        ids.add(obj_id.strip())
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return ids
+    for key in ("player_id", "syncgroup_id", "group_id"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            ids.add(val.strip())
+    for key in ("player_ids", "members", "players"):
+        items = data.get(key)
+        if isinstance(items, (list, tuple, set)):
+            for item in items:
+                if isinstance(item, str) and item.strip():
+                    ids.add(item.strip())
+                elif isinstance(item, dict):
+                    for subkey in ("player_id", "id"):
+                        subval = item.get(subkey)
+                        if isinstance(subval, str) and subval.strip():
+                            ids.add(subval.strip())
+    return ids
+
+
+def _session_is_active(data: object) -> bool:
+    if not isinstance(data, dict) or not data:
+        return False
+    active_flag = data.get("active")
+    if isinstance(active_flag, bool) and not active_flag:
+        return False
+    for key in ("state", "status", "phase"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip().lower() in _TERMINAL_SESSION_STATES:
+            return False
+    return True
 
 
 # MA queue ``state`` strings → MPRIS PlaybackStatus.  Speakers (Bose,
@@ -405,6 +468,7 @@ class MaMonitor:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._pending_queue_refresh = False
         self._pending_groups_refresh = False
+        self._pending_room_correction_events: list[dict] = []
         self._wake_event = asyncio.Event()
         # Set when new credentials arrive: cuts the reconnect backoff short.
         self._credentials_changed = asyncio.Event()
@@ -545,8 +609,49 @@ class MaMonitor:
         elif event == "player_updated":
             self._pending_groups_refresh = True
 
+    def _defer_incoming_event_message(self, message: dict) -> None:
+        """Queue interleaved event payloads that carry session state."""
+        if message.get("event") == "room_correction_session_updated":
+            self._pending_room_correction_events.append(message)
+
+    async def _handle_room_correction_event(self, msg: dict) -> None:
+        """Freeze or thaw playout loops while an MA Room Correction session runs."""
+        active = _session_is_active(msg.get("data"))
+        target_ids = _extract_session_player_ids(msg)
+        if target_ids:
+            clients = _matching_clients_for_ma_ids(target_ids)
+        elif not active:
+            clients = [c for c in _active_bridge_clients() if getattr(c, "measurement_mode", False)]
+        else:
+            clients = []
+        for client in clients:
+            setter = getattr(client, "set_measurement_mode", None)
+            if not callable(setter):
+                continue
+            with contextlib.suppress(Exception):
+                if active:
+                    await setter(True, ttl_s=_MEASUREMENT_MODE_TTL_S)
+                else:
+                    await setter(False)
+
+    async def _clear_measurement_modes(self) -> None:
+        """Exit measurement mode on any active bridge clients after MA disconnect."""
+        for client in _active_bridge_clients():
+            if not getattr(client, "measurement_mode", False):
+                continue
+            setter = getattr(client, "set_measurement_mode", None)
+            if callable(setter):
+                with contextlib.suppress(Exception):
+                    await setter(False)
+
     async def _flush_deferred_updates(self, ws) -> None:
         """Process interleaved events after the current command round-trip finishes."""
+        pending_rc = getattr(self, "_pending_room_correction_events", None)
+        if pending_rc:
+            events = list(pending_rc)
+            pending_rc.clear()
+            for evt in events:
+                await self._handle_room_correction_event(evt)
         if self._pending_queue_refresh:
             self._pending_queue_refresh = False
             logger.debug("MA monitor: flushing deferred queue refresh")
@@ -641,6 +746,7 @@ class MaMonitor:
         dispatcher = MessageDispatcher(
             lambda: _recv(ws, timeout=timeout),
             on_event=self._defer_incoming_event,
+            on_event_message=self._defer_incoming_event_message,
         )
         mid = self._next_id()
         try:
@@ -1032,6 +1138,8 @@ class MaMonitor:
                         self._defer_incoming_event(event)
                         await self._flush_deferred_updates(ws)
                         _groups_deadline = time.monotonic() + _GROUPS_REFRESH_INTERVAL
+                    elif event == "room_correction_session_updated":
+                        await self._handle_room_correction_event(data)
 
                 if wake_task in done:
                     self._wake_event.clear()
@@ -1094,6 +1202,7 @@ class MaMonitor:
             self._cancel_pending_cmd_futures()
             _state.set_ma_connected(False)
             _state.mark_ma_now_playing_stale(disconnect_error)
+            await self._clear_measurement_modes()
             for client in _active_bridge_clients():
                 player_id = str(getattr(client, "player_id", "") or "").strip()
                 if player_id:
@@ -1318,6 +1427,37 @@ async def send_queue_cmd(
         logger.warning("MA queue cmd %s failed via monitor: %s", action, exc)
         return {"accepted": False, "queue_id": queue_id, "error": str(exc)}
     return {"accepted": False, "queue_id": queue_id, "error": last_error}
+
+
+async def is_sendspin_calibration_active(player_id: str | None = None, *, timeout_s: float = 2.0) -> bool:
+    """Return True when Music Assistant reports an active Sendspin calibration session."""
+    mon = _monitor_instance
+    if mon is None or not mon.is_connected():
+        return False
+    try:
+        resp = await asyncio.wait_for(mon.execute_cmd("sendspin/calibration/session", {}), timeout=timeout_s)
+    except Exception:
+        return False
+    if not isinstance(resp, dict) or resp.get("error") is not None or resp.get("error_code") is not None:
+        return False
+    result = resp.get("result")
+    if not _session_is_active(result):
+        return False
+    if player_id is None:
+        return True
+    session_ids = _extract_session_player_ids({"data": result})
+    if not session_ids:
+        return True
+    candidates = {player_id}
+    ma_id = _state.get_ma_player_id(player_id)
+    if ma_id:
+        candidates.add(ma_id)
+    group = _state.get_ma_group_for_player_id(ma_id or player_id)
+    if group is None and ma_id and ma_id != player_id:
+        group = _state.get_ma_group_for_player_id(player_id)
+    if isinstance(group, dict) and group.get("id"):
+        candidates.add(str(group["id"]))
+    return bool(session_ids & candidates)
 
 
 async def request_queue_refresh(syncgroup_id: str | None = None) -> bool:

@@ -22,8 +22,6 @@ const locked = {
   reason: null,
   host_placement_ms: 12.4,
   jitter_ms: 0.8,
-  air_error_ms: -3.1,
-  calibrated: true,
   confidence: 0.87,
   psr: 1.31,
   last_confirmed_at: new Date(Date.now() - 3000).toISOString(),
@@ -44,11 +42,10 @@ describe('DeviceTimingPanel air sensor block', () => {
     expect(block(mountPanel(null)).exists()).toBe(false)
   })
 
-  it('shows the locked state with signed values, confidence and PSR', () => {
+  it('shows the locked state with signed host placement, confidence and PSR', () => {
     const text = block(mountPanel(locked)).text()
     expect(text).toContain('Locked')
     expect(text).toContain('+12.4 ms (±0.8)')
-    expect(text).toContain('−3.1 ms')
     expect(text).toContain('87 %')
     expect(text).toContain('1.31')
     expect(text).toContain('3 s ago')
@@ -64,12 +61,6 @@ describe('DeviceTimingPanel air sensor block', () => {
       await vi.advanceTimersByTimeAsync(30_000)
       expect(block(w).text()).toContain('33 s ago')
     })
-  })
-
-  it('asks for calibration when the air error is not calibrated', () => {
-    const text = block(mountPanel({ ...locked, calibrated: false, air_error_ms: null })).text()
-    expect(text).toContain('Needs calibration')
-    expect(text).not.toContain('−3.1')
   })
 
   it('explains an unavailable sensor with the reason', () => {
@@ -127,29 +118,16 @@ describe('DeviceTimingPanel air sensor reasons match their producers', () => {
 })
 
 const ADAPTER = 'C0:FB:F9:62:D7:D6'
-const learnedEntry = (samples = 6) => ({
-  codec: 'sbc',
-  rate: 44100,
-  adapter: ADAPTER,
-  source: 'learned',
-  samples_ms: Array.from({ length: Math.min(samples, 8) }, () => 219.4),
-  d_out_ms: Array.from({ length: Math.min(samples, 8) }, () => 184),
-  latency_ms: 219.4,
-  d_ref_ms: 184,
-  starts: samples,
-  measured_at: '2026-10-28T09:00:00+00:00',
-})
 
 function mountLoop(
   playout: Record<string, unknown>,
-  opts: { air?: Record<string, unknown> | null; learned?: unknown[]; locale?: 'en' | 'ru' } = {},
+  opts: { air?: Record<string, unknown> | null; locale?: 'en' | 'ru' } = {},
 ) {
   const device = makeDevice({
     timing: {
       playout: { mode: 'loop', ...playout },
       air_sensor: opts.air === undefined ? { state: 'locked', codec: 'sbc', rate: 44100, adapter: ADAPTER } : opts.air,
     } as never,
-    audio: { air_learned_latency: opts.learned ?? [] } as never,
     bluetooth: { adapter: { mac: ADAPTER, hci: 'hci1', name: null } } as never,
   })
   return mount(DeviceTimingPanel, {
@@ -162,73 +140,26 @@ const correction = (w: ReturnType<typeof mountLoop>) => w.find('[data-testid="ai
 describe('DeviceTimingPanel air correction', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('names a calibrated target', () => {
-    const w = mountLoop({ air_bias_state: 'active', air_target: 'calibrated', air_target_ms: 228.7, air_bias_ms: 1 })
-    expect(correction(w).text()).toContain('Air correction: calibrated (228.7 ms)')
+  it('shows the air bias state when active', () => {
+    const w = mountLoop({ air_bias_state: 'active', air_bias_ms: -28.4 })
+    expect(correction(w).text()).toContain('Air bias: active')
+    expect(correction(w).text()).toContain('Air bias −28.4 ms')
   })
 
-  it('shows the learned target instead of asking for a calibration', () => {
-    const air = { ...locked, calibrated: false, air_error_ms: null }
-    const w = mountLoop({ air_target: 'learned', air_target_ms: 219.4, air_bias_state: 'active' }, { air })
-    const text = block(w).text()
-    expect(text).toContain('Air target')
-    expect(text).toContain('≈219 ms (learned)')
-    expect(text).not.toContain('Needs calibration')
-  })
-
-  it('still asks for calibration when nothing is learned', () => {
-    const air = { ...locked, calibrated: false, air_error_ms: null }
-    const w = mountLoop({ air_bias_state: 'none', air_bias_reason: 'no_target' }, { air })
-    expect(block(w).text()).toContain('Needs calibration')
-  })
-
-  it('names a learned target with its starts', () => {
-    const w = mountLoop({ air_bias_state: 'active', air_target: 'learned', air_learned_starts: 6, air_bias_ms: 1 })
-    expect(correction(w).text()).toContain('Air correction: learned (6 starts)')
-  })
-
-  it('shows learning progress without a target', () => {
-    const w = mountLoop({ air_bias_state: 'none', air_bias_reason: 'no_target' }, { learned: [learnedEntry(1)] })
-    expect(correction(w).text()).toContain('Air correction: no data (learning: 1 of 2 starts)')
-  })
-
-  it('counts zero learned starts without an entry', () => {
-    const w = mountLoop({ air_bias_state: 'none', air_bias_reason: 'no_target' })
-    expect(correction(w).text()).toContain('(learning: 0 of 2 starts)')
-  })
-
-  it('says it is inactive while the sensor is not locked', () => {
-    const w = mountLoop(
-      { air_bias_state: 'seeding', air_target: 'calibrated', air_target_ms: 228.7, air_bias_ms: null },
-      { air: { state: 'acquiring' } },
-    )
-    expect(correction(w).text()).toContain('inactive: not locked')
-  })
-
-  it('is not inactive when the sensor is locked', () => {
-    const w = mountLoop({ air_bias_state: 'seeding', air_target: 'calibrated', air_target_ms: 228.7, air_bias_ms: null })
-    expect(correction(w).text()).not.toContain('inactive')
+  it('shows pre-seeded and held states', () => {
+    expect(correction(mountLoop({ air_bias_state: 'seeded', air_bias_ms: -25.0 })).text()).toContain('Air bias: pre-seeded')
+    expect(correction(mountLoop({ air_bias_state: 'held', air_bias_ms: -25.0 })).text()).toContain('Air bias: held')
   })
 
   it('shows the signed bias and the correction count', () => {
-    const w = mountLoop({ air_bias_state: 'active', air_target: 'calibrated', air_target_ms: 228.7, air_bias_ms: 12.3, air_corrections: 1 })
+    const w = mountLoop({ air_bias_state: 'active', air_bias_ms: 12.3, air_corrections: 1 })
     expect(correction(w).text()).toContain('Air bias +12.3 ms')
     expect(correction(w).text()).toContain('Air corrections 1')
   })
 
   it('hides the correction count at zero', () => {
-    const w = mountLoop({ air_bias_state: 'active', air_target: 'calibrated', air_target_ms: 1, air_bias_ms: 1, air_corrections: 0 })
+    const w = mountLoop({ air_bias_state: 'active', air_bias_ms: 1, air_corrections: 0 })
     expect(correction(w).text()).not.toContain('Air corrections')
-  })
-
-  it('shows the delay trim as an earlier placement', () => {
-    const w = mountLoop({ air_bias_state: 'active', air_target: 'calibrated', air_target_ms: 1, air_bias_ms: 1, air_trim_ms: 30 })
-    expect(correction(w).text()).toContain('Compensation trim −30.0 ms (target 30.0 ms early)')
-  })
-
-  it('has no trim row at zero', () => {
-    const w = mountLoop({ air_bias_state: 'active', air_target: 'calibrated', air_target_ms: 1, air_bias_ms: 1, air_trim_ms: 0 })
-    expect(correction(w).text()).not.toContain('Compensation trim')
   })
 
   it('shows nothing in measure mode', () => {
@@ -238,18 +169,13 @@ describe('DeviceTimingPanel air correction', () => {
 
   it('has Russian text for every line', () => {
     const w = mountLoop(
-      { air_bias_state: 'seeding', air_target: 'learned', air_learned_starts: 6, air_bias_ms: null, air_corrections: 2, air_trim_ms: 30 },
-      { locale: 'ru', air: { state: 'acquiring' } },
+      { air_bias_state: 'seeding', air_bias_ms: -12.0, air_corrections: 2 },
+      { locale: 'ru' },
     )
     const text = correction(w).text()
     expect(text).not.toMatch(/timing\.air/)
-    expect(text).toContain('Коррекция по эфиру')
-    expect(text).toContain('не захвачен')
-  })
-
-  it('has Russian text for the learning line', () => {
-    const w = mountLoop({ air_bias_state: 'none', air_bias_reason: 'no_target' }, { locale: 'ru' })
-    expect(correction(w).text()).not.toMatch(/timing\.air/)
-    expect(correction(w).text()).toContain('нет данных')
+    expect(text).toContain('Смещение по эфиру: определение')
+    expect(text).toContain('Смещение эфира −12.0 мс')
+    expect(text).toContain('Коррекций по эфиру: 2')
   })
 })

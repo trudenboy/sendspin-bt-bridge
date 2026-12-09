@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import logging
-import math
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -387,88 +386,50 @@ def _player_backend_is_valid(entry: dict) -> bool:
     return True
 
 
-def _fill_air_d_ref(entry: dict, calibrations: list[dict]) -> bool:
-    """Give stage A calibrations (no reference delay) the player's static delay; True when any was filled."""
-    fallback = entry.get("static_delay_ms")
-    fallback_ms = float(fallback) if isinstance(fallback, (int, float)) and not isinstance(fallback, bool) else 0.0
-    fallback_ms = min(5000.0, max(0.0, fallback_ms)) if math.isfinite(fallback_ms) else 0.0
-    filled = False
-    for calibration in calibrations:
-        if calibration.get("d_ref_ms") is None:
-            calibration["d_ref_ms"] = fallback_ms
-            filled = True
-            logger.info(
-                "Player %s: air calibration %s/%s/%s had no d_ref_ms; set it to %s ms",
-                entry.get("id"),
-                calibration.get("codec"),
-                calibration.get("rate"),
-                calibration.get("adapter"),
-                fallback_ms,
-            )
-    return filled
-
-
-def _persist_air_d_ref_backfill(config: dict) -> bool:
-    """Backfill missing calibration reference delays in ``players`` so a later delay change can't move them."""
+def _strip_removed_calibration_keys(config: dict) -> bool:
+    """Drop beta-removed sync/calibration keys so older files validate cleanly."""
+    changed = "SYNC_PROFILES" in config
+    config.pop("SYNC_PROFILES", None)
     players = config.get("players")
-    if not isinstance(players, list):
-        return False
-    changed = False
-    for entry in players:
-        calibrations = entry.get("air_to_sound_latency") if isinstance(entry, dict) else None
-        if isinstance(calibrations, list) and _fill_air_d_ref(entry, [c for c in calibrations if isinstance(c, dict)]):
-            changed = True
+    if isinstance(players, list):
+        for entry in players:
+            if not isinstance(entry, dict):
+                continue
+            for removed in ("air_to_sound_latency", "air_learned_latency", "calibration_bed"):
+                if removed in entry:
+                    entry.pop(removed, None)
+                    changed = True
     return changed
 
 
-def _clean_air_latency(entry: dict) -> None:
-    """Drop invalid air-to-sound calibrations one by one (never the player); keep the newest 8."""
-    from sendspin_bridge.config.players import valid_air_latency_entries
-
-    raw = entry.get("air_to_sound_latency")
-    if raw is None:
+def _clamp_warm_hold_seconds(device: dict) -> None:
+    """Keep ``warm_hold_seconds`` within 0-300; drop a non-numeric value."""
+    raw = device.get("warm_hold_seconds")
+    if raw is None or isinstance(raw, bool):
         return
-    clean = valid_air_latency_entries(raw)
-    if not isinstance(raw, list) or len(clean) != len(raw):
-        logger.warning(
-            "Player %s: dropped %s invalid or surplus air-to-sound calibration(s)",
-            entry.get("id"),
-            len(raw) - len(clean) if isinstance(raw, list) else "all",
-        )
-    _fill_air_d_ref(entry, clean)
-    entry["air_to_sound_latency"] = clean
-
-
-def _clean_air_learned(entry: dict) -> None:
-    """Drop invalid learned air latencies one by one (never the player); keep the newest 8."""
-    from sendspin_bridge.config.players import valid_air_learned_entries
-
-    raw = entry.get("air_learned_latency")
-    if raw is None:
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        device.pop("warm_hold_seconds", None)
         return
-    clean = valid_air_learned_entries(raw)
-    if not isinstance(raw, list) or len(clean) != len(raw):
-        logger.warning(
-            "Player %s: dropped %s invalid or surplus learned air latency entr(ies)",
-            entry.get("id"),
-            len(raw) - len(clean) if isinstance(raw, list) else "all",
-        )
-    entry["air_learned_latency"] = clean
+    clamped = max(0, min(300, value))
+    if clamped != raw:
+        device["warm_hold_seconds"] = clamped
 
 
 def _normalize_players(config: dict) -> None:
     from pydantic import ValidationError
 
-    from sendspin_bridge.config.players import Player, PlayerState
+    from sendspin_bridge.config.players import Player, PlayerState, valid_air_host_offset_map
 
+    _strip_removed_calibration_keys(config)
     raw_players = config.get("players")
     kept: list[dict] = []
     if isinstance(raw_players, list):
         for entry in raw_players:
             if isinstance(entry, dict):
                 _clamp_power_save_delay(entry)
-                _clean_air_latency(entry)
-                _clean_air_learned(entry)
+                _clamp_warm_hold_seconds(entry)
             try:
                 kept.append(Player.model_validate(entry).model_dump(mode="json", exclude_unset=True))
                 continue
@@ -506,6 +467,12 @@ def _normalize_players(config: dict) -> None:
                 and 0 <= clean["volume"] <= 100
             ):
                 logger.warning("Ignoring invalid saved volume %r for player %s", clean.pop("volume"), pid)
+            if "air_host_offset" in clean:
+                valid_offsets = valid_air_host_offset_map(clean["air_host_offset"])
+                if valid_offsets:
+                    clean["air_host_offset"] = valid_offsets
+                else:
+                    clean.pop("air_host_offset", None)
             if clean:
                 pruned[pid] = clean
     config["PLAYER_STATE"] = pruned
@@ -927,7 +894,7 @@ def migrate_config_payload(config: dict[str, Any], *, allowed_keys: frozenset[st
         for key in LEGACY_V5_KEYS:
             normalized.pop(key, None)
 
-    if _persist_air_d_ref_backfill(normalized):
+    if _strip_removed_calibration_keys(normalized):
         needs_persist = True
 
     # Detection-only check for malformed SENDSPIN_SERVER values written before

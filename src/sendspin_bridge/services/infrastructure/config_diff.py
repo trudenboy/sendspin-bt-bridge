@@ -33,6 +33,7 @@ _DEVICE_HOT_FIELDS: frozenset[str] = frozenset(
         "required_lead_time_ms",
         "min_buffer_ms",
         "idle_mode",
+        "warm_hold_seconds",
         "start_in_standby",
         "idle_disconnect_minutes",
         "power_save_delay_minutes",
@@ -42,9 +43,6 @@ _DEVICE_HOT_FIELDS: frozenset[str] = frozenset(
         "room_name",
         # Read by the headset profile service on its next microphone use.
         "allow_call_mode",
-        # Air sensor calibrations: the matching entry is resent to the running daemon.
-        "air_to_sound_latency",
-        "air_learned_latency",
     }
 )
 

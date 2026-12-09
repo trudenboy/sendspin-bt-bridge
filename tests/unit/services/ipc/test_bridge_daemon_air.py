@@ -15,13 +15,13 @@ from sendspin_bridge.services.audio.playout.engine import PlayoutSettings
 from sendspin_bridge.services.audio.playout.gst_output import PlayoutPlayer
 from sendspin_bridge.services.ipc import daemon_process
 from sendspin_bridge.services.ipc.bridge_daemon import BridgeDaemon, DaemonArgs
-from sendspin_bridge.services.ipc.commands import AirFold, SetAirCalibration
+from sendspin_bridge.services.ipc.commands import AirFold, SetAirHostOffset
 from tests.unit.services.audio.playout.test_gst_output import PCM_S16_STEREO_48K, _player, requires_gst
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-ON = {"enabled": True, "latency_ms": None}
+ON = {"enabled": True, "host_offset_ms": None}
 
 
 @pytest.fixture(autouse=True)
@@ -97,7 +97,7 @@ def test_a_disabled_param_builds_nothing(make_daemon):
 
 def test_switch_off_daemon_takes_no_air_commands(make_daemon):
     d = make_daemon(playout_mode="measure")
-    daemon_process._dispatch_air_command(d, {"cmd": "set_air_calibration", "v": 1, "latency_ms": 10.0})
+    daemon_process._dispatch_air_command(d, {"cmd": "set_air_host_offset", "v": 1, "offset_ms": 10.0})
     assert d.air_counters["accepted"] == 0 and d.air_counters["ignored"] == 1
 
 
@@ -109,32 +109,20 @@ def test_the_legacy_player_never_gets_a_tap(make_daemon):
     assert not hasattr(d._player, "_air_tap")
 
 
-# -- calibration, output delay, fold ------------------------------------------------------
+# -- host offset, output delay, fold ------------------------------------------------------
 
 
-def test_calibration_reaches_the_sensor(make_daemon):
-    d = make_daemon(playout_mode="measure", air_sensor=ON)
-    d.air_intake(SetAirCalibration(latency_ms=203.0))
-    snap = d.air_snapshot()
-    assert snap["air_to_sound_ms"] == 203.0 and snap["calibrated"] is True
+def test_host_offset_reaches_the_feed(make_daemon):
+    d = make_daemon(playout_mode="loop", air_sensor=ON)
+    d.air_intake(SetAirHostOffset(offset_ms=23.5))
+    assert d._air_feed is not None
+    assert d._air_feed.take().host_offset_ms == 23.5
 
 
-def test_the_spawn_calibration_is_applied_at_build(make_daemon):
-    d = make_daemon(playout_mode="measure", air_sensor={"enabled": True, "latency_ms": 180.5})
-    assert d.air_snapshot()["air_to_sound_ms"] == 180.5
-
-
-def test_output_delay_follows_the_player_delay(make_daemon):
-    d = make_daemon(playout_mode="measure", air_sensor=ON, static_delay_ms=150.0)
-    assert d._air_sensor._output_delay_ms() == 150.0
-    d._player_delay_ms = 90.0  # the delay the queued audio is timed with, once the client runs
-    assert d._air_sensor._output_delay_ms() == 90.0
-
-
-def test_the_tap_gets_the_output_delay_in_microseconds(make_daemon):
-    d = make_daemon(playout_mode="measure", air_sensor=ON, static_delay_ms=150.0)
-    player = d._make_player("bluez_sink.X")
-    assert player._output_delay_us() == 150_000.0
+def test_the_spawn_host_offset_is_applied_at_build(make_daemon):
+    d = make_daemon(playout_mode="loop", air_sensor={"enabled": True, "host_offset_ms": -18.5})
+    assert d._air_feed is not None
+    assert d._air_feed.take().host_offset_ms == -18.5
 
 
 @pytest.mark.asyncio
@@ -162,7 +150,7 @@ def test_fallback_marks_unavailable_and_withdraws_accepts(make_daemon):
     s = d.air_snapshot()
     assert (s["state"], s["reason"], s["accepts"]) == ("unavailable", "playout_fallback", [])
     assert d.air_accepts() == []
-    d.air_intake(SetAirCalibration(latency_ms=10.0))
+    d.air_intake(SetAirHostOffset(offset_ms=10.0))
     assert d.air_counters["ignored"] == 1
 
 
@@ -525,13 +513,13 @@ async def test_the_fallback_snapshot_is_published_in_the_same_tick(make_daemon):
         (None, None),
         ({"enabled": False}, None),
         ("yes", None),
-        ({"enabled": True}, {"enabled": True, "latency_ms": None}),
-        ({"enabled": True, "latency_ms": 203.4}, {"enabled": True, "latency_ms": 203.4}),
-        ({"enabled": True, "latency_ms": 9000}, {"enabled": True, "latency_ms": 2000.0}),
-        ({"enabled": True, "latency_ms": -5}, {"enabled": True, "latency_ms": 0.0}),
-        ({"enabled": True, "latency_ms": "x"}, {"enabled": True, "latency_ms": None}),
-        ({"enabled": True, "latency_ms": True}, {"enabled": True, "latency_ms": None}),
-        ({"enabled": True, "latency_ms": float("nan")}, {"enabled": True, "latency_ms": None}),
+        ({"enabled": True}, {"enabled": True, "host_offset_ms": None}),
+        ({"enabled": True, "host_offset_ms": 23.4}, {"enabled": True, "host_offset_ms": 23.4}),
+        ({"enabled": True, "host_offset_ms": 301.0}, {"enabled": True, "host_offset_ms": None}),
+        ({"enabled": True, "host_offset_ms": -301.0}, {"enabled": True, "host_offset_ms": None}),
+        ({"enabled": True, "host_offset_ms": "x"}, {"enabled": True, "host_offset_ms": None}),
+        ({"enabled": True, "host_offset_ms": True}, {"enabled": True, "host_offset_ms": None}),
+        ({"enabled": True, "host_offset_ms": float("nan")}, {"enabled": True, "host_offset_ms": None}),
     ],
 )
 def test_the_spawn_param_is_validated(raw, expected):
@@ -564,10 +552,10 @@ async def test_run_passes_the_air_sensor_param_into_daemon_args(monkeypatch):
                 "client_id": "test",
                 "listen_port": 8927,
                 "playout": {"mode": "measure"},
-                "air_sensor": {"enabled": True, "latency_ms": 12.0},
+                "air_sensor": {"enabled": True, "host_offset_ms": 12.0},
             }
         )
-    assert captured["air_sensor"] == {"enabled": True, "latency_ms": 12.0}
+    assert captured["air_sensor"] == {"enabled": True, "host_offset_ms": 12.0}
 
 
 def test_air_sensor_is_built_from_daemon_args_only(make_daemon):
@@ -612,14 +600,14 @@ async def _spawned(monkeypatch, config: dict) -> dict:
 async def test_an_effective_sensor_is_asked_for_at_spawn(monkeypatch):
     config = {"PLAYOUT_SYNC": "measure", "EXPERIMENTAL_AIR_SENSOR": True, "players": [_BT_PLAYER]}
     params = await _spawned(monkeypatch, config)
-    assert params["air_sensor"] == {"enabled": True, "latency_ms": None}
+    assert params["air_sensor"] == {"enabled": True, "host_offset_ms": None}
 
 
 @pytest.mark.asyncio
 async def test_loop_mode_asks_for_the_sensor_at_spawn(monkeypatch):
     config = {"PLAYOUT_SYNC": "loop", "EXPERIMENTAL_AIR_SENSOR": True, "players": [_BT_PLAYER]}
     params = await _spawned(monkeypatch, config)
-    assert params["air_sensor"] == {"enabled": True, "latency_ms": None}
+    assert params["air_sensor"] == {"enabled": True, "host_offset_ms": None}
 
 
 @pytest.mark.asyncio
@@ -763,9 +751,9 @@ def test_the_raw_clock_is_public_and_shared():
     assert bridge_daemon.raw_now_us is gst_output.raw_now_us
 
 
-# -- stage B: the air feed in loop mode ---------------------------------------------------
+# -- air feed in loop mode (H -> 0) ---------------------------------------------------------
 
-LEARNED = {"enabled": True, "latency_ms": None, "learned_ms": 226.0, "learned_d_ref_ms": 184.0, "learned_starts": 2}
+SEEDED = {"enabled": True, "host_offset_ms": -24.5}
 
 
 def _spawned_daemon(make_daemon, raw, mode="loop", **overrides):
@@ -773,60 +761,20 @@ def _spawned_daemon(make_daemon, raw, mode="loop", **overrides):
     return make_daemon(playout_mode=mode, air_sensor=daemon_process._air_sensor_args(raw), **overrides)
 
 
-@pytest.mark.parametrize(
-    ("raw", "kept"),
-    [
-        (LEARNED, True),
-        ({**LEARNED, "learned_starts": 1}, False),
-        ({**LEARNED, "learned_starts": True}, False),
-        ({**LEARNED, "learned_d_ref_ms": 6000.0}, False),
-        ({**LEARNED, "learned_ms": 1300.0, "learned_d_ref_ms": 100.0}, False),
-        ({"enabled": True, "latency_ms": None, "learned_ms": 226.0}, False),
-    ],
-)
-def test_air_sensor_args_keeps_or_drops_the_learned_three(raw, kept):
-    out = daemon_process._air_sensor_args(raw)
-    assert out is not None and out["enabled"] is True
-    assert ("learned_ms" in out) is kept
-    if kept:
-        assert (out["learned_ms"], out["learned_d_ref_ms"], out["learned_starts"]) == (226.0, 184.0, 2)
-    else:
-        assert not {"learned_ms", "learned_d_ref_ms", "learned_starts"} & out.keys()
-
-
-def test_air_sensor_args_passes_d_ref_and_drops_a_bad_one():
-    assert daemon_process._air_sensor_args({"enabled": True, "latency_ms": 200.0, "d_ref_ms": 184.0}) == {
-        "enabled": True,
-        "latency_ms": 200.0,
-        "d_ref_ms": 184.0,
-    }
-    assert daemon_process._air_sensor_args({"enabled": True, "latency_ms": 200.0, "d_ref_ms": 6000.0}) == {
-        "enabled": True,
-        "latency_ms": 200.0,
-    }
-
-
-def test_loop_daemon_feeds_the_learned_target(make_daemon):
-    d = _spawned_daemon(make_daemon, LEARNED, static_delay_ms=150.0)
-    view = d._air_feed.take()
-    assert (view.target.source, view.target.latency_ms, view.target.d_ref_ms) == ("learned", 226.0, 184.0)
-    assert view.d_out_ms == 150.0
-
-
-def test_loop_daemon_feeds_a_calibrated_target(make_daemon):
-    d = _spawned_daemon(make_daemon, {"enabled": True, "latency_ms": 200.0, "d_ref_ms": 180.0})
-    target = d._air_feed.take().target
-    assert (target.source, target.latency_ms, target.d_ref_ms) == ("calibrated", 200.0, 180.0)
+def test_loop_daemon_feeds_the_host_offset_seed(make_daemon):
+    d = _spawned_daemon(make_daemon, SEEDED)
+    assert d._air_feed is not None
+    assert d._air_feed.take().host_offset_ms == -24.5
 
 
 def test_measure_daemon_has_no_feed(make_daemon):
-    d = _spawned_daemon(make_daemon, LEARNED, mode="measure")
+    d = _spawned_daemon(make_daemon, SEEDED, mode="measure")
     assert d._air_feed is None
     assert d._make_player("bluez_sink.X")._air_feed is None
 
 
 def test_every_player_of_a_loop_daemon_gets_the_same_feed(make_daemon):
-    d = _spawned_daemon(make_daemon, LEARNED)
+    d = _spawned_daemon(make_daemon, SEEDED)
     assert d._make_player("a")._air_feed is d._air_feed is d._make_player("b")._air_feed
     assert d._air_feed is not None
 
@@ -834,41 +782,35 @@ def test_every_player_of_a_loop_daemon_gets_the_same_feed(make_daemon):
 def test_an_accepted_window_reaches_the_feed_as_a_sample(make_daemon):
     from sendspin_bridge.services.audio.playout.air_sensor import AirWindow
 
-    d = _spawned_daemon(make_daemon, LEARNED)
+    d = _spawned_daemon(make_daemon, SEEDED)
+    assert d._air_feed is not None
     d._air_feed.take()
-    win = AirWindow(
-        at_us=5e6, lag=3.0, h_us=-1500.0, d_out_us=150_000.0, psr=9.0, s_mid=1.0, x_lo_ns=1e9, x_hi_ns=2e9, gen=0
-    )
+    win = AirWindow(at_us=5e6, lag=3.0, h_us=-1500.0, psr=9.0, s_mid=1.0, x_lo_ns=1e9, x_hi_ns=2e9, gen=0)
+    assert d._air_sensor is not None
     d._air_sensor._accept(win)
     (sample,) = d._air_feed.take().samples
     assert (sample.x_lo_ns, sample.x_hi_ns, sample.tap_gen) == (1e9, 2e9, 0)
-    assert (sample.h_us, sample.d_out_us, sample.at_us) == (-1500.0, 150_000.0, 5e6)
+    assert (sample.h_us, sample.at_us) == (-1500.0, 5e6)
     assert 0.0 <= sample.confidence <= 1.0
 
 
-def test_set_air_calibration_reaches_sensor_and_feed(make_daemon):
-    d = _spawned_daemon(make_daemon, {"enabled": True, "latency_ms": None})
+def test_set_air_host_offset_reaches_feed_live(make_daemon):
+    d = _spawned_daemon(make_daemon, {"enabled": True, "host_offset_ms": None})
     daemon_process._dispatch_air_command(
-        d, {"cmd": "set_air_calibration", "v": 1, "latency_ms": 228.7, "d_ref_ms": 184}
+        d,
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": 28.7, "codec": "sbc", "rate": 44100},
     )
-    target = d._air_feed.take().target
-    assert (target.source, target.latency_ms, target.d_ref_ms) == ("calibrated", 228.7, 184.0)
-    assert d._air_sensor._latency_ms == 228.7
-
-
-def test_a_learned_only_calibration_command_sets_a_learned_target(make_daemon):
-    d = _spawned_daemon(make_daemon, {"enabled": True, "latency_ms": 100.0, "d_ref_ms": 90.0})
-    d.air_intake(SetAirCalibration(None, None, 226.0, 184.0, 3))
-    target = d._air_feed.take().target
-    assert (target.source, target.latency_ms) == ("learned", 226.0)
-    assert d._air_sensor._latency_ms is None
+    assert d._air_feed is not None
+    assert d._air_feed.take().host_offset_ms == 28.7
+    d.air_intake(SetAirHostOffset(offset_ms=None))
+    assert d._air_feed.take().host_offset_ms is None
 
 
 @pytest.mark.asyncio
 async def test_air_step_publishes_lock_and_key_to_the_feed(make_daemon):
     from sendspin_bridge.services.ipc.commands import AirSource
 
-    d = _spawned_daemon(make_daemon, LEARNED)
+    d = _spawned_daemon(make_daemon, SEEDED)
     d.air_intake(
         AirSource(
             state="streaming",
@@ -883,23 +825,8 @@ async def test_air_step_publishes_lock_and_key_to_the_feed(make_daemon):
         )
     )
     await d.air_step()
+    assert d._air_feed is not None and d._air_sensor is not None
     view = d._air_feed.take()
     assert view.lock == d._air_sensor.lock_state()
     assert view.key == d._air_sensor.key()
     assert view.key[0] == "sbc" and view.key[2] == "C0:FB:F9:62:D6:9D"
-
-
-def test_a_delay_change_sets_the_feeds_output_delay(make_daemon):
-    d = _spawned_daemon(make_daemon, LEARNED, static_delay_ms=150.0)
-    d._player_delay_ms = 150.0
-    d._target_delay_ms = 90.0
-    d._apply_output_delay()
-    assert d._air_feed.take().d_out_ms == 90.0
-
-
-@pytest.mark.asyncio
-async def test_a_client_built_with_a_differing_output_delay_updates_the_feed(make_daemon):
-    d = _spawned_daemon(make_daemon, LEARNED, static_delay_ms=150.0)
-    await d._load_identity_and_pairing_store()
-    d._create_client(300.0)
-    assert d._air_feed.take().d_out_ms == 300.0

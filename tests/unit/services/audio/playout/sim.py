@@ -345,7 +345,6 @@ class SimAir:
         self._lock_lost_sent = False
         self.first_audio_x_ns: int | None = None
         self.windows_sent = 0
-        self._feed.set_output_delay(d_out_us / 1000.0)
 
     # -- recording ------------------------------------------------------------------------
 
@@ -381,7 +380,6 @@ class SimAir:
 
     def set_d_out(self, d_out_us: float) -> None:
         self._d_out_us = d_out_us
-        self._feed.set_output_delay(d_out_us / 1000.0)
 
     # -- the sensor -----------------------------------------------------------------------
 
@@ -444,11 +442,10 @@ class SimAir:
         if x_mid is None:
             return
         s = self.s_at(x_mid)
-        d_out = self.d_out_at(x_mid)
-        if s is None or d_out is None:
+        if s is None:
             return
         h = t_mid - s + self._rng.gauss(0.0, self._sigma)
-        self._feed.push(AirSample(self._gen, x_lo, x_hi, t_mid, h, d_out, self._confidence))
+        self._feed.push(AirSample(self._gen, x_lo, x_hi, t_mid, h, self._confidence))
         self._feed.set_lock("locked", self._confidence)
         self.windows_sent += 1
 

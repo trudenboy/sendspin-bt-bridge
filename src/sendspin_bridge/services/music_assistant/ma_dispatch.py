@@ -36,10 +36,12 @@ class MessageDispatcher:
         recv: Callable[[], Awaitable[Any]],
         *,
         on_event: Callable[[str], None],
+        on_event_message: Callable[[dict], None] | None = None,
         on_unclaimed: Callable[[dict], None] | None = None,
     ):
         self._recv = recv
         self._on_event = on_event
+        self._on_event_message = on_event_message
         self._on_unclaimed = on_unclaimed
         self._waiting: dict[str, asyncio.Future] = {}
 
@@ -92,6 +94,8 @@ class MessageDispatcher:
         event = message.get("event")
         if event:
             self._on_event(str(event))
+            if self._on_event_message is not None:
+                self._on_event_message(message)
             return
         if self._on_unclaimed is not None:
             self._on_unclaimed(message)

@@ -34,7 +34,7 @@ The sidebar (a bottom bar on a phone) has four pages.
 | Page | What it is for |
 |---|---|
 | **Speakers** | Every speaker and audio output with its live state, the speaker panel, bulk actions and adding a speaker. |
-| **Groups** | The Music Assistant sync groups, with **Group sync** for tuning a group together. |
+| **Groups** | The Music Assistant sync groups, with links to Music Assistant's Sendspin calibration settings. |
 | **Settings** | One page of sections: General, Music Assistant, Audio, Bluetooth, Home Assistant, Security, Updates, Guidance and Backup. |
 | **Diagnostics** (**Health** on a phone) | Overview, Logs and System tabs, with the recovery guidance and the event timeline. |
 
@@ -81,12 +81,12 @@ The panel has four tabs that fit a phone:
 
 - **Overview** - the states, the one main action, the **Audio path** from Music Assistant to the speaker and the latest events with a link to **History**. Recovery tools sit in the **Troubleshoot** menu (**Reconnect**, **Pair again**, **Let Music Assistant pair**, **Unmute the audio output**). The bonded devices and a summary of their Bluetooth state (connected, bonded, battery and signal) are on **Hardware**.
 - **Settings** - name, adapter, listen port, **Speaker latency compensation**, idle behaviour and room. Each field saves as you change it and shows **Saved** with **Undo**. Adapter power and reboot are in **Settings → Bluetooth**.
-- **Timing** - the one **Speaker latency compensation** value and **Tune with your group →**. The speaker's **Reported latency** (what it says about itself over Bluetooth) is advisory, and a **Bluetooth latency measured** result appears only after a calibration. Playout, air sensor and sync-error details are folded under **Technical details**.
+- **Timing** - the one **Speaker latency compensation** value and **Calibrate in Music Assistant**. The speaker's **Reported latency** (what it says about itself over Bluetooth) is advisory. Playout, air sensor and sync-error details are folded under **Technical details**.
 - **History** - the speaker's recent events.
 
 ## Groups and sync tuning
 
-The **Groups** page lists the Music Assistant sync groups with their members and now playing. The **Group sync** page (`/sync/<group id>`) is the one place to line a group up: **Tune by ear** (adjust while listening) or **Measure** (record with the phone microphone, which needs HTTPS or `localhost`), with profiles to keep the results. A speaker that is in no sync group is told how to make one. See [Group sync tuning](/sendspin-bt-bridge/group-sync-tuning/).
+The **Groups** page lists the Music Assistant sync groups with their members and now playing, and offers a direct link (**Calibrate in Music Assistant**) to Music Assistant's Sendspin Sync settings (`/#/settings/sendspin/sync`) for acoustic calibration and room correction.
 
 ## Show technical details
 

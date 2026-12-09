@@ -54,16 +54,11 @@ _NO_AIR_SNAPSHOT: dict[str, object] = {
     "air_bias_state": None,
     "air_bias_ms": None,
     "air_bias_reason": None,
-    "air_target": None,
-    "air_target_ms": None,
-    "air_d_ref_ms": None,
-    "air_trim_ms": None,
-    "air_learned_starts": None,
     "air_corrections": 0,
     "air_last_correction_ms": None,
     "air_bias_gated": 0,
     "air_bias_skipped": 0,
-    "air_learned": None,
+    "air_host_offset": None,
 }
 
 # Ruling R5: a forward step of (a - t) larger than this between consecutive readings is a PA step.
@@ -80,7 +75,7 @@ AIR_JUMP_MIN_US = 10_000.0
 
 
 def air_vetoes_steady_jump(air_error_us: float | None, jump_us: float) -> bool:
-    """Is a steady jump refused because the air sensor says the speaker is in time?
+    """Is a steady jump refused because the air sensor disagrees or says it is small?
 
     The raw pulsesink reading can carry a clock artifact (a +-25 ms square wave on a shared adapter,
     #562) that the loop's own reading cannot tell from a real error; the air-domain error can. With
@@ -88,6 +83,8 @@ def air_vetoes_steady_jump(air_error_us: float | None, jump_us: float) -> bool:
     """
     if air_error_us is None:
         return False
+    if air_error_us * jump_us <= 0.0:
+        return True
     return abs(air_error_us) < AIR_JUMP_MIN_US
 
 
@@ -223,6 +220,7 @@ class PlayoutEngine:
         # Stage B2: the controller's current rate correction (s/s, + drops frames), applied by the
         # scheduler at the write head on every block.
         self._rate = 0.0
+        self._measurement_mode = False
         if settings.mode == "loop" and air_feed is not None:
             self._bias = AirBias(air_feed)
             self._history = EHistory()
@@ -238,10 +236,17 @@ class PlayoutEngine:
     def submit(self, play_time_us: int, pcm: bytes) -> None:
         self._sched.submit(play_time_us, pcm)
 
-    def clear(self) -> int:
-        """Drop queued program audio; returns ``x_end``, the write head at the clear (ns)."""
-        x_end = self._sched.clear()
-        self._request_placement("clear")
+    def set_measurement_mode(self, enabled: bool) -> None:
+        """Freeze rate/jump actuation while MA room correction sweeps are running."""
+        self._measurement_mode = bool(enabled)
+        if self._measurement_mode:
+            self._rate = 0.0
+
+    def clear(self, from_play_us: float | None = None) -> int:
+        """Drop queued program audio (or from ``from_play_us`` onward); returns ``x_end`` (ns)."""
+        x_end = self._sched.clear(from_play_us=from_play_us)
+        if from_play_us is None or not self._sched.queued or self._sched.placement_pending:
+            self._request_placement("clear")
         return x_end
 
     def resync(self, shift_us: int) -> bool:
@@ -249,19 +254,16 @@ class PlayoutEngine:
 
         ``shift_us != 0`` (Ruling S-23): the queued play times move by ``shift_us`` without a
         placement; unless a placement is pending, a jump of ``−shift_us`` (reason ``delay``, not
-        clamped) is executed at the write head when program is queued. It replaces a decided
-        steady jump that is not yet rendered. The schedule stays continuous, so the residual
-        is kept and every later frame is heard exactly ``ΔD`` earlier. ``shift_us == 0``: an
-        engine-requested ``delay`` placement.
+        clamped) is executed at the write head when program is queued. Two changes before a render
+        add up, preserving any pending jump. ``shift_us == 0``: an engine-requested ``delay``
+        placement.
         """
         if shift_us == 0:
             playing = self._sched.shift(0)
             self._request_placement("delay")
             return playing
         playing = self._sched.shift_queue(shift_us)
-        self._air_call(lambda bias: bias.on_delay(-float(shift_us), float(self._sched.x_w_ns)))
         if playing and self._pending_place is None and not self._sched.placement_pending:
-            # Two changes before a render add up; a decided steady jump is replaced.
             owed = self._pending_jump_us if self._pending_jump_reason == "delay" else None
             total = (owed or 0.0) - shift_us
             self._pending_jump_us = total or None
@@ -445,6 +447,7 @@ class PlayoutEngine:
         self._check_warnings(now_us / 1e6)
 
     def _sense(self, now_us: float, delivered_ns: int) -> None:
+        self._rate = 0.0
         sample = self._port.read()
         if sample is None:
             self._stats.rejected()
@@ -507,6 +510,8 @@ class PlayoutEngine:
         if r.stalled or self._in_underrun:
             return  # controller frozen
         if not self._started:
+            # Allow any pre-seeded host_offset_ms to populate _b_dom before the start placement.
+            self._air_step(r, None, t_s)
             # The first usable reading re-places what the open-time guess scheduled.
             self._started = True
             self._request_placement("start")
@@ -545,7 +550,7 @@ class PlayoutEngine:
             return  # the readings broke; the controller waits for the bias to be seeded again
         d = self._controller.update(t_s, e_rel)
         # Stage B2: a slow rate correction replaces the small steady jumps inside the threshold.
-        self._rate = d.rate if self._settings.rate else 0.0
+        self._rate = d.rate if (self._settings.rate and not self._measurement_mode) else 0.0
         if d.rejected:
             self._stats.rejected()
         if d.degraded:
@@ -555,7 +560,7 @@ class PlayoutEngine:
                 "playout: error %.1f ms persists but a steady jump is refused (one per 10 s)",
                 e_rel / 1000.0,
             )
-        if d.jump_us is not None:
+        if d.jump_us is not None and not self._measurement_mode:
             wanted = d.jump_us if d.clamped_from_us is None else d.clamped_from_us
             raw_error = wanted + self._baseline_us
             if self._baseline_us and abs(raw_error) <= JUMP_US[self._settings.mode]:
@@ -570,6 +575,7 @@ class PlayoutEngine:
                 self._baseline_samples = []
                 self._baseline_medians = []
                 self._baseline_reason = "re-measure"
+                self._controller.placed(t_s)
                 self._error_ema_us = None if d.error_us is None else d.error_us + self._baseline_us
                 return
             if d.clamped_from_us is not None:
@@ -591,9 +597,12 @@ class PlayoutEngine:
                 self._error_ema_us = None if d.error_us is None else d.error_us + self._baseline_us
                 self._update_warm(r.t_us)
                 return
+            self._controller.commit_jump(t_s, clamped=d.clamped_from_us is not None)
             self._pending_jump_us = d.jump_us
             self._pending_jump_reason = "steady"
-        self._error_ema_us = None if d.error_us is None else d.error_us + self._baseline_us
+            self._error_ema_us = self._baseline_us
+        else:
+            self._error_ema_us = None if d.error_us is None else d.error_us + self._baseline_us
         self._update_warm(r.t_us)
 
     # -- warm-up --------------------------------------------------------------------------
@@ -662,7 +671,13 @@ class PlayoutEngine:
         if s_port is not None:
             hist.add(r.t_us, float(r.x_port_ns), r.t_us - s_port, usable=True)
         prev_state = bias.state
-        action = bias.update(t_s, hist, beta_us=self._baseline_us)
+        action = bias.update(
+            t_s,
+            hist,
+            beta_us=self._baseline_us,
+            measurement_mode=self._measurement_mode,
+            soft_corr=self._settings.rate,
+        )
         return prev_state, bias.state, bias.value_us, bias.seeded_now, bias.resume_beta(), action
 
     def _air_step(self, r: PortReading, s_port: float | None, t_s: float) -> None:
@@ -706,7 +721,7 @@ class PlayoutEngine:
             self._baseline_us = 0.0
             if action is None and self._error_ema_us is not None:
                 residual = self._error_ema_us + (b_eff or 0.0) - value
-                self._controller.placed(t_s, residual, quiet_wait=True)
+                self._controller.placed(t_s, residual, quiet_wait=True, rate_ref_us=0.0)
                 self._error_ema_us = residual
         self._b_dom = value
 
@@ -859,6 +874,7 @@ class PlayoutEngine:
             "hold_left_s": None,
             "late_start_ms": None if self._late_start_us is None else round(self._late_start_us / 1000.0, 3),
             "trim_us": self._settings.trim_us,
+            "measurement_mode": self._measurement_mode,
             "fallback_reason": self._fallback_reason,
         }
         snap.update(self._air_snapshot())

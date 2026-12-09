@@ -1,4 +1,4 @@
-"""Calibration tone and metronome must work on local audio outputs.
+"""Calibration tone playback must work on local audio outputs.
 
 A ``pulse_sink`` player is never "Bluetooth connected"; it has an output
 that is either present or reported missing.
@@ -70,32 +70,8 @@ async def test_tone_refused_when_local_output_is_missing():
 
 
 @pytest.mark.asyncio
-async def test_metronome_starts_on_a_present_local_output(monkeypatch):
-    client = _local_client(sink_missing=False)
-    real = client._metronome_for_current_sink
-
-    async def _spawn(_args):
-        return _FakeProc()
-
-    async def _injected():
-        metronome = await real()
-        metronome._spawn = _spawn
-        return metronome
-
-    monkeypatch.setattr(client, "_metronome_for_current_sink", _injected)
-    assert await client.start_calibration_metronome() is True
-    await client.stop_calibration_metronome()
-
-
-@pytest.mark.asyncio
-async def test_metronome_refused_when_local_output_is_missing():
-    assert await _local_client(sink_missing=True).start_calibration_metronome() is False
-
-
-@pytest.mark.asyncio
 async def test_bluetooth_still_requires_a_connection():
     client = SendspinClient("BT", "localhost", 9000)
     client.bluetooth_sink_name = "bluez_sink.AA.a2dp_sink"
     client.status["bluetooth_connected"] = False
     assert await client.play_calibration_tone() is False
-    assert await client.start_calibration_metronome() is False

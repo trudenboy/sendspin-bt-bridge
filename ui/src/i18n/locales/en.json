@@ -1510,9 +1510,9 @@
         "label": "Allow the headset profile (calls)",
         "help": "Off keeps the speaker on A2DP for music and switches the card back if the host restores a headset profile. On lets another app use the speaker's microphone for calls; sound drops to 8 kHz mono while that profile is active."
       },
-      "calibration_bed": {
-        "label": "Keep this speaker awake during tuning",
-        "help": "Some amplifiers never un-mute for the short calibration clicks after silence and make the tuning sound inaudible. On plays a soft noise into this speaker only while a group tuning session runs; other speakers keep the clean clicks."
+      "warm_hold_seconds": {
+        "label": "Warm hold after stop",
+        "help": "Seconds to keep the audio sink open between tracks or sweeps so the next stream starts seamlessly."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "Host latency",
         "sinkRate": "Sink rate",
         "clockSlew": "Clock slew",
-        "warm": "Warm"
+        "warm": "Warm",
+        "warmHold": "Warm hold",
+        "measurementMode": "Measurement mode"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "State",
         "host": "Host placement",
-        "air": "Air error",
         "confidence": "Confidence",
         "psr": "Peak ratio (PSR)",
-        "lock": "Last confirmed",
-        "learnedTarget": "Air target"
+        "lock": "Last confirmed"
       },
-      "needsCalibration": "Needs calibration",
       "agoSeconds": "{s} s ago",
       "reasons": {
         "needs_measure": "Needs playout sync in measure or loop mode.",
@@ -1604,34 +1603,25 @@
         "codec": "The speaker uses {codec}; only SBC is supported.",
         "unknown": "Reason: {reason}"
       },
-      "calibration": {
-        "title": "Calibrations",
-        "line": "Air-to-sound latency: {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "Forget",
-        "forgetTitle": "Forget this calibration?",
-        "forgetConfirm": "{name} is reported uncalibrated for {codec} {rate} kHz on {adapter} until the sync wizard measures it again."
-      },
       "correction": {
-        "target": "Air correction: {target}",
-        "calibrated": "calibrated ({ms} ms)",
-        "learned": "learned ({n} starts)",
-        "noData": "no data (learning: {n} of {need} starts)",
-        "inactive": "inactive: not locked",
         "bias": "Air bias {value} ms",
         "corrections": "Air corrections {n}",
-        "trimEarly": "Compensation trim {value} ms (target {ms} ms early)",
-        "trimLate": "Compensation trim {value} ms (target {ms} ms late)"
-      },
-      "learned": {
-        "title": "Learned latencies",
-        "line": "Learned: {latency} ms at {delay} ms compensation · {codec} · {adapter} · {starts} starts",
-        "forget": "Forget",
-        "forgetTitle": "Forget this learned latency?",
-        "forgetConfirm": "{name} starts learning its latency for {codec} {rate} kHz on {adapter} again. A calibration for it is forgotten too."
-      },
-      "learnedValue": "≈{ms} ms (learned)"
+        "state": "Air bias: {state}",
+        "states": {
+          "none": "none",
+          "seeded": "pre-seeded",
+          "seeding": "seeding",
+          "active": "active",
+          "held": "held"
+        }
+      }
     },
-    "details": "Technical details"
+    "details": "Technical details",
+    "maSync": {
+      "label": "Group sync calibration",
+      "help": "Speaker acoustic delay calibration and room correction run in Music Assistant under Settings -> Sendspin Sync.",
+      "open": "Calibrate in Music Assistant"
+    }
   },
   "system": {
     "bridge": "Bridge",
@@ -1694,8 +1684,7 @@
     "diagnostics": "Diagnostics",
     "diagnosticsShort": "Health",
     "hardware": "Hardware",
-    "hardwareShort": "Hardware",
-    "sync": "Group sync"
+    "hardwareShort": "Hardware"
   },
   "home": {
     "connected": "{n} of {total} Bluetooth connected",
@@ -1814,471 +1803,6 @@
     "removeMessage": "Its player disappears from Music Assistant and its Bluetooth pairing is removed. To use it again, add it as a new speaker.",
     "settings": "Settings",
     "repairTitle": "Pair {name} again?"
-  },
-  "sync": {
-    "open": "Sync",
-    "tuneGroup": "Tune the whole group",
-    "tuneGroupHelp": "Line up every speaker of this player's Music Assistant group at once.",
-    "backToGroups": "Back to groups",
-    "tabs": {
-      "group": "Group",
-      "manual": "Manual",
-      "measure": "Measure"
-    },
-    "members": "Members",
-    "delay": "{ms} ms",
-    "delayHeading": "Latency compensation (larger = earlier)",
-    "sign": "+ plays earlier · − plays later",
-    "noMembers": "This group has no members.",
-    "loadError": "Could not read the group members ({code}).",
-    "restoreFailed": "Could not restore the group",
-    "restoreFailedHelp": "Tuning was interrupted by a restart, so some speakers may still be muted ({code}). The bridge keeps trying.",
-    "manualIntro": "Play clicks on the group and adjust each speaker by ear.",
-    "measureIntro": "Measure each speaker with a microphone, then fine-tune by ear.",
-    "switchToManual": "No microphone? Tune by ear instead.",
-    "switchToMeasure": "Have a phone or laptop with a microphone? Measure instead.",
-    "state": {
-      "idle": "No tuning in progress",
-      "created": "Starting",
-      "measuring": "Measuring",
-      "proposed": "Measured",
-      "applying": "Applying the delays",
-      "tuning": "Tuning by ear",
-      "restoring": "Restoring the group",
-      "done": "Done",
-      "cancelled": "Cancelled",
-      "failed": "Failed"
-    },
-    "status": {
-      "prepare": "Getting the group ready",
-      "measure": "Measuring",
-      "tune": "Tuning by ear",
-      "done": "Done",
-      "elsewhere": "Tuning on another device"
-    },
-    "groupError": "Could not open this group ({code}). Check that Music Assistant is reachable and the group still exists.",
-    "origin": {
-      "other": "Cannot be adjusted"
-    },
-    "measuredAgo": "Measured {age}",
-    "noDelay": "No latency reported",
-    "actions": {
-      "title": "Tune",
-      "manual": "Manual tuning",
-      "semi": "Measure with a microphone",
-      "manualHelp": "No microphone needed. Best for small fixes you can hear.",
-      "semiHelp": "About a minute per speaker. You hear and adjust the measured delays before you finish."
-    },
-    "profiles": {
-      "title": "Profiles",
-      "apply": "Apply",
-      "saveCurrent": "Save current as…",
-      "rename": "Rename",
-      "delete": "Delete",
-      "empty": "No profiles yet. Save the current delays to come back to them later.",
-      "skipped": "{n} member skipped | {n} members skipped",
-      "notInGroup": "Not in the group: {names}",
-      "name": "Name",
-      "notes": "Notes (optional)",
-      "save": "Save",
-      "cancel": "Cancel",
-      "applyTitle": "Apply “{name}”",
-      "confirmApply": "Apply these delays",
-      "member": "Speaker",
-      "change": "Current → profile",
-      "noChanges": "None of the group's speakers are in this profile.",
-      "unchanged": "unchanged",
-      "applied": "Applied “{name}”.",
-      "saved": "Saved “{name}”.",
-      "renamed": "Renamed to “{name}”.",
-      "deleted": "Deleted “{name}”.",
-      "deleteTitle": "Delete “{name}”?",
-      "deleteMessage": "The delays stay as they are; only the saved profile is removed.",
-      "renameLabel": "New name for “{name}”",
-      "failed": "That did not work ({code}).",
-      "kind": {
-        "device": "At the speakers",
-        "position": "From a listening position"
-      },
-      "playerId": "player ID {id}",
-      "nameRequired": "Enter a name."
-    },
-    "listen": {
-      "title": "Listen",
-      "play": "Play clicks",
-      "stop": "Stop clicks",
-      "solo": "Only this speaker",
-      "soloHelp": "Pick a speaker to hear it alone (the others are muted), or Everyone.",
-      "soloMember": "Only {name}",
-      "everyone": "Everyone",
-      "ab": "Compare two",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "Two speakers take turns every four seconds.",
-      "idle": "Clicks stopped.",
-      "playing": "Clicks playing on every speaker.",
-      "soloed": "Clicks playing on {name} only.",
-      "alternating": "Alternating {a} and {b}.",
-      "failed": "That did not work ({code}).",
-      "needsClicks": "Play the clicks to hear speakers alone or compare them.",
-      "playHelp": "Plays the click track on the group (3 minutes; play it again whenever it stops). It replaces the group’s queue. Stop clicks stops only the click track."
-    },
-    "sound": {
-      "label": "Sound",
-      "clicks": "Clicks",
-      "accent": "Clicks with accent",
-      "noise": "Noise",
-      "hint": {
-        "clicks": "One click a second: shift the delays until every speaker’s click sounds as one.",
-        "accent": "Every 4th click is louder and higher: shows when a speaker is hundreds of ms off.",
-        "noise": "For two speakers: stand midway; aligned, the noise sounds centred, otherwise hollow and phasey."
-      }
-    },
-    "manual": {
-      "title": "Latency compensation",
-      "help": "A larger value makes a speaker play earlier. Changes are applied and saved live, even if you close this page. Discard changes puts back the starting values; Finish tuning stops the clicks.",
-      "reset": "Put back the delays from the start",
-      "resetDone": "Delays are back to where this tuning started.",
-      "minus": "−{n} ms (later)",
-      "plus": "+{n} ms (earlier)",
-      "valueLabel": "Latency compensation of {name} in ms",
-      "departed": "Left the group",
-      "startFailed": "Could not start manual tuning ({code}).",
-      "busy": "A measurement is running for this group. Finish it on the Measure tab first.",
-      "saveOnLeave": "Keep your delay changes?",
-      "saveOnLeaveHelp": "Your delay changes are already applied. Keep them, or put back the values from the start of this tuning.",
-      "saveConfirm": "Keep changes",
-      "saveDecline": "Discard changes",
-      "nudges": "Adjust {name}",
-      "writeForbidden": "Music Assistant refused to change {name}: this account has no permission to change player settings.",
-      "writeFailed": "Could not change {name} ({code}). The delay shown is what Music Assistant holds.",
-      "ended": "This tuning ended (it timed out, or was closed on another device). The delays stay as they are. Press Start clicks to tune again.",
-      "measured": "Measured: {ms} ms ({change})",
-      "resetMeasured": "Reset to measured",
-      "resetMeasuredMember": "Reset {name} to the measured delay",
-      "endedNotice": "Manual tuning ended: the clicks stopped, every speaker is unmuted and the volumes are back.",
-      "startHelp": "Starting stops whatever the group is playing and plays a click track on it. Nothing starts until you press the button.",
-      "startClicks": "Start clicks",
-      "volumes": "Volume",
-      "needStart": "Press Start clicks to adjust.",
-      "save": "Finish tuning",
-      "saved": "Tuning finished",
-      "discard": "Discard changes",
-      "unsaved": "Changed since tuning started",
-      "listenOne": "Listen to one speaker / compare two",
-      "stillRestoring": "The group is still being restored after the last tuning. Try again in a moment."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "This browser cannot record here. The microphone needs HTTPS (or localhost) and a current browser.",
-        "permission": "Microphone access was denied. Allow the microphone for this page in the browser settings and try again.",
-        "no_microphone": "No microphone was found on this device.",
-        "mic_busy": "The microphone is in use by another app or could not be started.",
-        "worklet": "The recording module could not be loaded. Reload the page and try again.",
-        "not_open": "The microphone is not open.",
-        "busy": "A recording is already running.",
-        "interrupted": "Audio was interrupted (the page was in the background or another app took the audio). Tap to continue; the affected speakers are measured again.",
-        "timeout": "The recording did not finish in time.",
-        "mic_lost": "The microphone stopped (unplugged, or access was withdrawn). Open it again to continue; the affected speakers are measured again.",
-        "failed": "Recording failed."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "Prepare",
-        "measure": "Measure",
-        "tune": "Tune",
-        "done": "Done"
-      },
-      "steps": {
-        "prepare": "Where and how",
-        "clicker": "Stop the music, start the clicks",
-        "volume": "Set the volume",
-        "members": "Speaker by speaker",
-        "tune": "Listen and adjust",
-        "done": "Finished"
-      },
-      "notice": {
-        "title": "Nothing else plays while you measure.",
-        "help": "The click track plays on the group once you start the clicks; if the group is playing, that stops it first. While a speaker is measured, the others are muted. When you finish, every speaker the bridge muted is unmuted, the volumes go back to what they were and the clicks stop.",
-        "queue": "Calibration replaces the group’s queue with the click track; start your music again afterwards."
-      },
-      "point": {
-        "legend": "Where will you measure?",
-        "device": "At each speaker",
-        "deviceHelp": "Hold the phone near each speaker in turn. 6 s per speaker; lines up the devices themselves.",
-        "position": "From the listening position",
-        "positionHelp": "Stay where you usually listen. 12 s per speaker; includes the sound's travel to you."
-      },
-      "micPermission": "The browser will ask for the microphone. Recordings stay in memory and are only sent to this bridge.",
-      "holdStill": "Tip: keep the room quiet and hold the phone still while it records.",
-      "estimate": "Takes about {min} minutes.",
-      "byEar": "You can still tune by ear:",
-      "start": "Allow microphone and start",
-      "micDenied": "Could not use the microphone.",
-      "startFailed": "Could not start the measurement ({code}).",
-      "level": {
-        "help": "The microphone meter should jump with each click.",
-        "meter": "Microphone",
-        "tooQuiet": "Too quiet: turn the group up or move closer.",
-        "tooLoud": "Too loud: turn the group down a little or move away.",
-        "fine": "The microphone hears the clicks.",
-        "value": "{pct} %"
-      },
-      "members": {
-        "help": "Measure each speaker on its own. You can repeat any speaker.",
-        "order": "The order is only for your convenience (walk the room); it does not change the result.",
-        "moveUp": "Move {name} up",
-        "moveDown": "Move {name} down",
-        "notMeasured": "Not measured (cannot be adjusted): {names}",
-        "left": "Record or skip every speaker to continue ({n} left). | Record or skip every speaker to continue ({n} left)."
-      },
-      "hint": {
-        "notHeard": "Not heard: turn {name} up or move closer, then Repeat — or Skip it.",
-        "unstable": "Unstable: keep the room quiet and the phone still, then Repeat — or Skip it.",
-        "reason": {
-          "clipped": "The recording is clipped: the phone was too close or {name} too loud. Move it back or turn {name} down, then Repeat.",
-          "quiet": "The recording is almost silent: hold the phone closer to {name}, then Repeat.",
-          "lowSnr": "The clicks were lost in the room's noise: keep the room quiet or move the phone closer to {name}, then Repeat.",
-          "noClicks": "No clicks of {name} were found in the recording: check that it plays the clicks and hold the phone closer, then Repeat.",
-          "tooFewClicks": "Too few clicks of {name} were heard: the phone may have missed part of the window — Repeat."
-        }
-      },
-      "holdNear": "Hold the phone 30–50 cm from {name}",
-      "stayPut": "Stay where you are",
-      "record": "Record",
-      "recordMember": "Record {name}",
-      "repeat": "Repeat",
-      "repeatMember": "Repeat {name}",
-      "skip": "Skip",
-      "skipMember": "Skip {name}",
-      "soloing": "Playing {name} alone…",
-      "recording": "Recording {name}…",
-      "heard": "Heard",
-      "notHeard": "Not heard",
-      "unstable": "Unstable",
-      "skipped": "Skipped",
-      "departed": "Left the group",
-      "confidence": "{pct} %",
-      "redo": "Record again",
-      "result": "{name}: {result}",
-      "restartRound": "The microphone clock was interrupted, so record the speakers marked “Record again” once more.",
-      "tapToContinue": "Tap to continue",
-      "micLost": "The microphone stopped (unplugged, or access was withdrawn).",
-      "reopen": "Open the microphone again",
-      "failed": "That did not work ({code}).",
-      "ended": "The measurement ended (it timed out, or was closed on another device). The speakers it muted are unmuted and its clicks stopped.",
-      "next": "Next",
-      "back": "Back",
-      "cancel": "Cancel",
-      "toTune": "Apply the measured delays and listen",
-      "memberGone": "{name} left the group; the measurement goes on without it.",
-      "computing": "Working out the delays…",
-      "proposalFailed": "Could not work out the delays ({code}).",
-      "retry": "Try again",
-      "applying": "Applying the measured delays…",
-      "applyFailed": "Could not apply the delays ({code}).",
-      "capture": {
-        "legend": "What will record?",
-        "device": "This device’s microphone",
-        "deviceHelp": "Carry this device to each speaker. Needs HTTPS (or localhost) for the microphone.",
-        "phone": "A phone (scan a QR code)",
-        "phoneHelp": "Open the capture page on a phone; it records every speaker in one go and sends the recording. Works over plain HTTP too (with the phone’s recorder).",
-        "inputHelp": "The bridge records the clicks from “{name}”; carry nothing and grant no microphone permission.",
-        "inputMissing": "Choose a listening device the bridge can record from.",
-        "usePhone": "Measure with a phone instead"
-      },
-      "startPhone": "Start"
-    },
-    "verification": {
-      "start": "Verify with a new recording",
-      "help": "Record fresh clicks with the bridge input or the phone to measure the residual after Apply. This check does not change the applied delays.",
-      "predicted": "{before} ms measured before Apply; predicted residual {after} ms for the original proposal (not re-measured).",
-      "measured": "Measured residual: {ms} ms.",
-      "passed": "Every checked speaker is within the allowed spread.",
-      "needsWork": "Verification is incomplete or the group still needs adjustment.",
-      "changed": "Timing changed during this check. Verify again; the applied delays were kept."
-    },
-    "tune": {
-      "help": "The measured delays are applied and the clicks keep playing. Listen to each speaker alone or compare two, adjust any delay by hand, then finish.",
-      "kept": "Not heard or skipped, so their delay is unchanged: {names}",
-      "ready": "The measured delays are applied. Listen and adjust.",
-      "finish": "Finish",
-      "finishSave": "Finish and save as profile…",
-      "saveTitle": "Finish and save as profile",
-      "saveConfirm": "Save and finish"
-    },
-    "air": {
-      "title": "Bluetooth latency measured",
-      "help": "How long each bridge speaker takes from receiving the audio over Bluetooth to playing it, from the phone's recording. It is compared with a reference whose sound is on schedule, such as a web player on headphones or a wired output. A reference with its own delay (PC speakers, a Bluetooth headset) makes every value wrong by that much. Saved values are used by the bridge on its own; they are not the speaker's delay setting.",
-      "reference": "Reference",
-      "referencePick": "Choose a reference…",
-      "referenceHint": "Pick a headset, wired output or another reference that plays on schedule. It also becomes the reference for the proposed delays.",
-      "referenceFailed": "Could not set the reference ({code}).",
-      "value": "Bluetooth latency measured: {ms} ms",
-      "hint": "the speaker reports {ms} ms",
-      "save": "Save this Bluetooth latency",
-      "saveButton": "Save",
-      "saveFailed": "Could not save ({code}).",
-      "outOfRange": "outside {min}–{max} ms, cannot be saved",
-      "reasons": {
-        "not_effective": "The air sensor was not on for this speaker",
-        "no_reference": "Choose a reference first",
-        "not_measured": "This speaker or the reference was not heard",
-        "not_sbc": "The speaker does not play SBC",
-        "air_epoch_changed": "Its Bluetooth stream restarted during its turn",
-        "air_delay_changed": "The speaker's latency compensation changed during the recording.",
-        "no_air_clicks": "Its clicks were not found on the air",
-        "no_written_clicks": "Its clicks were not found in what the bridge wrote",
-        "fold_failed": "The air measurement for this speaker could not be completed",
-        "no_air_frames": "No Bluetooth audio from this speaker was seen on the air during its turn"
-      },
-      "valueSaved": "Bluetooth latency measured: {ms} ms, saved"
-    },
-    "cancel": {
-      "title": "Stop measuring?",
-      "message": "Recordings so far will be lost. Speakers the bridge muted are unmuted, volumes go back and the clicks stop.",
-      "tuneTitle": "Stop and put the delays back?",
-      "tuneMessage": "The delays go back to what they were before you measured. Speakers the bridge muted are unmuted, volumes go back and the clicks stop.",
-      "confirm": "Stop",
-      "keep": "Keep going",
-      "done": "Measurement cancelled. Speakers unmuted, volumes put back, clicks stopped.",
-      "resetFailed": "The delays could not be put back ({code}); the tuning stays open. Try again."
-    },
-    "reloaded": {
-      "manual": "Manual tuning ended when the page was reloaded. The delays stay as they were.",
-      "measure": "The measurement ended when the page was reloaded."
-    },
-    "joinManual": {
-      "title": "Manual tuning is open on another device",
-      "help": "Join it to listen and adjust from here, or end it. Leaving this page never ends it.",
-      "join": "Join"
-    },
-    "readOnly": "Tuning in progress on another device",
-    "readOnlyHelp": "This page only shows the group until that tuning ends.",
-    "restoreRetrying": "Music Assistant could not be reached ({code}), so some speakers may still be muted or playing clicks. The bridge keeps trying.",
-    "proposal": {
-      "name": "Profile name",
-      "nameRequired": "Enter a name.",
-      "defaultName": "Measured {date}",
-      "warnings": "Warnings",
-      "clampedWarning": "Some delays were clamped to 0–5000 ms; the gap that remains is about {ms} ms.",
-      "largeWarning": "A delay above 2000 ms needs Music Assistant to send audio far ahead; speakers with small buffers may drop out.",
-      "forbidden": "Music Assistant refused to change the delays: this account may not change player settings. Set these values by hand in Music Assistant:",
-      "forbiddenHint": "Or reconnect Music Assistant with an administrator account in the bridge settings and try again.",
-      "copy": "Copy values",
-      "copied": "Copied.",
-      "copyFailed": "Could not copy; select the values and copy them by hand."
-    },
-    "done": {
-      "restoring": "Restoring the group…",
-      "restoringHelp": "Putting the volumes back, unmuting the speakers and stopping the clicks. The delays stay as you left them.",
-      "restored": "Group restored",
-      "restoredHelp": "Every speaker is unmuted, the volumes are back and the clicks stopped. The new delays stay; start your music again in Music Assistant.",
-      "saved": "Saved as profile “{name}”.",
-      "saveFailed": "The delays are kept, but the profile could not be saved ({code}).",
-      "listen": "Quick listen",
-      "listenHelp": "Clicks play on the whole group for 10 s, then stop.",
-      "listening": "Clicks playing on the whole group…",
-      "listenFailed": "Could not play the clicks ({code}).",
-      "again": "Measure again",
-      "queue": "The group’s queue now holds only the click track: start your music again in Music Assistant."
-    },
-    "endForeign": "End that session",
-    "endForeignTitle": "End the tuning on the other device?",
-    "endForeignMessage": "Its clicks stop and the group is restored. Delays already written stay as they are.",
-    "signal": {
-      "restarted": "The clicks started again: record every speaker once more."
-    },
-    "prep": {
-      "failed": "That did not work ({code}).",
-      "group": {
-        "playing": "Playing",
-        "idle": "Stopped",
-        "paused": "Paused",
-        "unknown": "Unknown"
-      },
-      "clicker": {
-        "help": "The click track plays on every speaker of the group through Music Assistant for 3 minutes. If it stops, start it again.",
-        "start": "Start the clicks",
-        "again": "Start the clicks again",
-        "playing": "Clicks are playing.",
-        "stopped": "Clicks are not playing.",
-        "groupPlaying": "The group plays something else: stop it first.",
-        "whyDisabled": "Start the clicks to go on.",
-        "left": "Clicks: {time} left",
-        "helpStop": "The group is playing something. Starting the clicks stops it first, then plays the click track on every speaker of the group for 3 minutes.",
-        "groupState": "Group:",
-        "stopAndStart": "Stop the music and start the clicks",
-        "confirmTitle": "Stop the group's music?",
-        "confirmMessage": "What the group is playing stops and its queue is replaced by the click track. Start your music again afterwards."
-      },
-      "volume": {
-        "help": "Set a level where the clicks are clearly audible where you measure.",
-        "noVolume": "No volume control",
-        "silent": "Silent: turn it up to measure it",
-        "back": "Volumes go back to what they were when you finish."
-      },
-      "skip": "Skip"
-    },
-    "mute": {
-      "unsupported": "{name} cannot be muted, so the other speakers cannot be measured one at a time while it is in the group. Skip them, or tune by ear in Manual tuning.",
-      "unsupportedManual": "{name} cannot be muted, so the other speakers cannot be heard alone. Everyone and {name} alone still work."
-    },
-    "ready": {
-      "title": "Before you measure",
-      "unmutable": "{name} cannot be muted. While it is in the group, the other speakers cannot be measured one at a time. You can still measure {name} itself, or tune by ear in Manual tuning.",
-      "unavailable": "{name} is unavailable in Music Assistant (switched off or disconnected), so it cannot be measured.",
-      "silent": "{name} is at 0 %: it will not be heard. Turn it up on the volume step, or skip it.",
-      "muted": "{name} is muted in Music Assistant. The bridge leaves it muted, so it will not be heard: unmute it, or skip it.",
-      "skip": "Skip {name} when measuring",
-      "skipped": "{name} will be skipped (tap to measure it)"
-    },
-    "badge": {
-      "unmutable": "Cannot be muted",
-      "unavailable": "Unavailable",
-      "silent": "Volume 0 %",
-      "muted": "Muted"
-    },
-    "phone": {
-      "help": "Open the capture page on a phone. The bridge then plays the clicks on each speaker alone, one after the other, while the phone records once.",
-      "qr": "QR code of the phone capture link",
-      "scan": "Scan with the phone’s camera, or open the link on it",
-      "copy": "Copy link",
-      "newLink": "New link",
-      "linkFailed": "Could not make a link ({code}).",
-      "security": "The link only lets the phone see which speaker plays and send its recording for this measurement. It works for {min} minutes and stops when the measurement ends.",
-      "sameNetwork": "The phone must be on the same network as the bridge.",
-      "step1": "On the phone, press Start: it records and the speakers play one by one.",
-      "step2": "Or press “Play the sequence” here while the phone records.",
-      "step3": "When the sequence has finished, the phone sends the recording; the results appear here.",
-      "play": "Play the sequence ({n})",
-      "measureIt": "Measure it",
-      "notYet": "Not measured yet",
-      "lead": "Starting: every speaker is quiet for a moment…",
-      "now": "Now: {name} alone ({n}/{total})",
-      "pause": "Pause: move to the next speaker…",
-      "measured": "The phone’s recording is measured.",
-      "waitingUpload": "The sequence has finished: waiting for the phone’s recording…",
-      "failed": "The sequence stopped ({code}).",
-      "certificate": "Your phone will warn about the certificate once — accept it to record directly in the browser.",
-      "httpFallback": "Without the certificate, use the plain link (the phone’s recorder):",
-      "keepsDelay": "Not measured, these keep their current delay: {names}"
-    },
-    "input": {
-      "help": "The bridge records the clicks from {name} while every speaker plays alone in turn, then measures all of them from that one recording.",
-      "recording": "The bridge is recording the sequence…",
-      "play": "Record from the bridge ({n})",
-      "measuring": "Measuring the recording…",
-      "measured": "The bridge’s recording is measured.",
-      "unavailable": "The listening device “{name}” is no longer available. Measure with the phone instead.",
-      "busy": "The listening device “{name}” is busy with the source feed. Measure with the phone instead.",
-      "latencyNote": "Note: input latency is not calibrated — a constant delay shifts every speaker equally, so the relative result is unaffected."
-    },
-    "tuneLink": "Tune with your group →",
-    "noGroupHelp": "{name} is not in a sync group. To tune it with others, create a sync group in Groups and add this speaker to it.",
-    "noGroupLink": "Open Groups →"
   },
   "server": {
     "action": {

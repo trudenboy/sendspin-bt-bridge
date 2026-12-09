@@ -186,7 +186,8 @@ def test_jump_is_never_passed_while_a_placement_is_pending(monkeypatch, event):
             fired.append(decisions[-1].jump_us)
             if event.startswith("delay"):
                 eng.resync(0)  # engine-requested placement
-            else:  # the scheduler's own placement: a new format, then audio in it
+            else:  # clear old-format queue then switch format -> immediate format placement
+                eng.clear()
                 eng.set_format(InputFormat(sample_rate=44100))
                 eng.submit(int(raw.t_us + 1e6), TONE_FRAME * 44100 * 5)
 
@@ -196,7 +197,8 @@ def test_jump_is_never_passed_while_a_placement_is_pending(monkeypatch, event):
     assert fired and fired[0] == pytest.approx(25_000.0, abs=500.0)
     assert not [j for pending, j in renders if pending and j]
     assert not [j for _, j in renders if j]  # the placement re-aligned; the jump was dropped
-    assert snap["jumps"] == before["jumps"] + 1 and snap["last_jump_reason"] == event.split()[0]
+    expected_reason = event.split()[0]
+    assert snap["jumps"] == before["jumps"] + 1 and snap["last_jump_reason"] == expected_reason
     assert snap["dropped"] == 0 and snap["inserted"] == 0
     assert abs(snap["error_ms"]) < 1.0
 

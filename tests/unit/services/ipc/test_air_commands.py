@@ -19,7 +19,9 @@ from sendspin_bridge.services.ipc.commands import (
     AirFold,
     AirSource,
     InvalidCommand,
-    SetAirCalibration,
+    SetAirHostOffset,
+    SetMeasurementMode,
+    SetWarmHoldSeconds,
     air_envelope_from_batch,
     decode_command,
     encode_command,
@@ -103,17 +105,17 @@ def test_envelope_rejects_out_of_range(key, value):
         dec({**GOOD, key: value})
 
 
-def test_source_and_calibration_and_fold():
+def test_source_and_host_offset_and_fold():
     s = dec(SOURCE)
     assert isinstance(s, AirSource) and s.reason == "codec:aac"
-    assert dec({"cmd": "set_air_calibration", "v": 1, "latency_ms": 9999}) == SetAirCalibration(latency_ms=2000.0)
-    assert encode_command(SetAirCalibration(latency_ms=203.0)) == {
-        "cmd": "set_air_calibration",
+    assert dec({"cmd": "set_air_host_offset", "v": 1, "offset_ms": 25.0}) == SetAirHostOffset(offset_ms=25.0)
+    assert encode_command(SetAirHostOffset(offset_ms=25.0)) == {
+        "cmd": "set_air_host_offset",
         "v": 1,
-        "latency_ms": 203.0,
+        "offset_ms": 25.0,
         "protocol_version": 2,
     }
-    assert dec({"cmd": "set_air_calibration", "v": 1, "latency_ms": None}) == SetAirCalibration(latency_ms=None)
+    assert dec({"cmd": "set_air_host_offset", "v": 1, "offset_ms": None}) == SetAirHostOffset(offset_ms=None)
     with pytest.raises(InvalidCommand):
         dec({"cmd": "air_fold", "v": 1, "id": "a", "from_us": 0.0, "to_us": 31e6})  # > 30 s span
     assert isinstance(dec({"cmd": "air_fold", "v": 1, "id": "a" * 8, "from_us": 0.0, "to_us": 10e6}), AirFold)
@@ -170,11 +172,31 @@ def test_fold_encodes_the_full_wire_message_and_round_trips():
     assert dec(wire) == cmd
 
 
-def test_null_calibration_encodes_null():
-    assert encode_command(SetAirCalibration(latency_ms=None)) == {
-        "cmd": "set_air_calibration",
+def test_null_host_offset_encodes_null():
+    assert encode_command(SetAirHostOffset(offset_ms=None)) == {
+        "cmd": "set_air_host_offset",
         "v": 1,
-        "latency_ms": None,
+        "offset_ms": None,
+        "protocol_version": 2,
+    }
+
+
+def test_warm_hold_and_measurement_mode_commands():
+    assert dec({"cmd": "set_warm_hold_seconds", "value": 999}) == SetWarmHoldSeconds(value=300)
+    assert dec({"cmd": "set_warm_hold_seconds", "value": -5}) == SetWarmHoldSeconds(value=0)
+    with pytest.raises(InvalidCommand):
+        dec({"cmd": "set_warm_hold_seconds", "value": "bad"})
+    assert encode_command(SetWarmHoldSeconds(value=45)) == {
+        "cmd": "set_warm_hold_seconds",
+        "value": 45,
+        "protocol_version": 2,
+    }
+    assert dec({"cmd": "set_measurement_mode", "enabled": True}) == SetMeasurementMode(enabled=True)
+    with pytest.raises(InvalidCommand):
+        dec({"cmd": "set_measurement_mode", "enabled": "yes"})
+    assert encode_command(SetMeasurementMode(enabled=False)) == {
+        "cmd": "set_measurement_mode",
+        "enabled": False,
         "protocol_version": 2,
     }
 
@@ -265,9 +287,9 @@ def test_other_commands_ignore_the_clock():
     def _boom():
         raise AssertionError("clock read for a non-envelope command")
 
-    assert decode_command(
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": 1}, now_raw_us=_boom
-    ) == SetAirCalibration(1.0)
+    assert decode_command({"cmd": "set_air_host_offset", "v": 1, "offset_ms": 1}, now_raw_us=_boom) == SetAirHostOffset(
+        offset_ms=1.0
+    )
 
 
 @pytest.mark.parametrize(
@@ -323,20 +345,33 @@ def test_source_accepts_nulls_where_allowed():
 @pytest.mark.parametrize(
     "msg",
     [
-        {"cmd": "set_air_calibration", "v": 1},
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": "200"},
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": True},
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": float("nan")},
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": float("inf")},
+        {"cmd": "set_air_host_offset", "v": 1},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": "20"},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": True},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": float("nan")},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": float("inf")},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": 301.0},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": -301.0},
     ],
 )
-def test_calibration_rejects_bad_values(msg):
+def test_host_offset_rejects_bad_values(msg):
     with pytest.raises(InvalidCommand):
         dec(msg)
 
 
-def test_calibration_clamps_negative_to_zero():
-    assert dec({"cmd": "set_air_calibration", "v": 1, "latency_ms": -5}) == SetAirCalibration(latency_ms=0.0)
+def test_host_offset_optional_key_fields_round_trip():
+    cmd = SetAirHostOffset(offset_ms=-12.5, codec="sbc", rate=44100, adapter="C0:FB:F9:62:D7:D6")
+    wire = encode_command(cmd)
+    assert wire == {
+        "cmd": "set_air_host_offset",
+        "v": 1,
+        "offset_ms": -12.5,
+        "codec": "sbc",
+        "rate": 44100,
+        "adapter": "C0:FB:F9:62:D7:D6",
+        "protocol_version": 2,
+    }
+    assert decode_command(wire) == cmd
 
 
 @pytest.mark.parametrize(
@@ -463,10 +498,10 @@ async def test_daemon_hands_valid_commands_to_the_sink(daemon_stdin_harness):
     await h.send(
         _envelope_now(),
         SOURCE,
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": 203.4},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": 23.4},
         {"cmd": "air_fold", "v": 1, "id": "c1f3", "from_us": 0.0, "to_us": 12e6},
     )
-    assert [type(c) for c in sink.received] == [AirEnvelope, AirSource, SetAirCalibration, AirFold]
+    assert [type(c) for c in sink.received] == [AirEnvelope, AirSource, SetAirHostOffset, AirFold]
     assert h.daemon.air_counters["accepted"] == 4 and h.daemon.air_counters["ignored"] == 0
     assert h.errors == []
 
@@ -551,14 +586,14 @@ async def test_air_commands_with_a_foreign_protocol_version_log_nothing_raw(daem
 @pytest.mark.parametrize(
     "msg",
     [
-        {"cmd": "set_air_calibration", "latency_ms": 200.0},  # v missing
-        {"cmd": "set_air_calibration", "v": 2, "latency_ms": 200.0},
-        {"cmd": "set_air_calibration", "v": True, "latency_ms": 200.0},
+        {"cmd": "set_air_host_offset", "offset_ms": 20.0},  # v missing
+        {"cmd": "set_air_host_offset", "v": 2, "offset_ms": 20.0},
+        {"cmd": "set_air_host_offset", "v": True, "offset_ms": 20.0},
         {"cmd": "air_fold", "id": "a", "from_us": 0.0, "to_us": 1e6},  # v missing
         {"cmd": "air_fold", "v": 2, "id": "a", "from_us": 0.0, "to_us": 1e6},
     ],
 )
-def test_calibration_and_fold_check_the_payload_version(msg):
+def test_host_offset_and_fold_check_the_payload_version(msg):
     with pytest.raises(InvalidCommand):
         dec(msg)
 
@@ -569,7 +604,7 @@ HUGE = 10**400
 @pytest.mark.parametrize(
     "msg",
     [
-        {"cmd": "set_air_calibration", "v": 1, "latency_ms": HUGE},
+        {"cmd": "set_air_host_offset", "v": 1, "offset_ms": HUGE},
         {"cmd": "air_fold", "v": 1, "id": "a", "from_us": 0.0, "to_us": HUGE},
         {"cmd": "air_fold", "v": 1, "id": "a", "from_us": HUGE, "to_us": 1e6},
         {**GOOD, "t0_us": HUGE},
@@ -687,55 +722,3 @@ async def test_an_overlong_line_split_across_reads_is_dropped_whole_and_counted_
     )
     assert [c.kwargs["volume"] for c in daemon.apply_bridge_volume.call_args_list] == [30]
     assert daemon_process.stdin_drop_counters["overlong"] == before + 1
-
-
-# ── Stage B: reference delay and learned target on set_air_calibration ───────
-
-
-def _cal(**extra):
-    return {"cmd": "set_air_calibration", "v": 1, **extra}
-
-
-def test_calibration_takes_a_reference_delay():
-    assert dec(_cal(latency_ms=228.7, d_ref_ms=184.0)) == SetAirCalibration(228.7, 184.0)
-
-
-def test_calibration_takes_a_learned_target_without_a_latency():
-    cmd = dec(_cal(latency_ms=None, learned_ms=226.0, learned_d_ref_ms=184.0, learned_starts=3))
-    assert cmd == SetAirCalibration(None, None, 226.0, 184.0, 3)
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        {"latency_ms": 1.0, "d_ref_ms": 6000},
-        {"latency_ms": 1.0, "d_ref_ms": -1},
-        {"latency_ms": 1.0, "d_ref_ms": "5"},
-        {"latency_ms": None, "learned_ms": 1300.0, "learned_d_ref_ms": 100.0, "learned_starts": 3},
-        {"latency_ms": None, "learned_ms": 1.0, "learned_d_ref_ms": 1100.0, "learned_starts": 3},
-        {"latency_ms": None, "learned_ms": 226.0, "learned_d_ref_ms": 184.0, "learned_starts": 1},
-        {"latency_ms": None, "learned_ms": 226.0, "learned_d_ref_ms": 184.0, "learned_starts": "3"},
-        {"latency_ms": None, "learned_ms": 226.0, "learned_d_ref_ms": 184.0, "learned_starts": True},
-        {"latency_ms": None, "learned_ms": 226.0},
-        {"latency_ms": None, "learned_d_ref_ms": 184.0, "learned_starts": 3},
-        {"latency_ms": None, "learned_ms": 226.0, "learned_starts": 3},
-    ],
-)
-def test_calibration_rejects_bad_new_fields(extra):
-    with pytest.raises(InvalidCommand):
-        dec(_cal(**extra))
-
-
-def test_calibration_encoder_sends_new_fields_only_when_known():
-    assert encode_command(SetAirCalibration(203.0)) == {
-        "cmd": "set_air_calibration",
-        "v": 1,
-        "latency_ms": 203.0,
-        "protocol_version": 2,
-    }
-    cmd = SetAirCalibration(None, None, 226.0, 184.0, 3)
-    wire = encode_command(cmd)
-    assert wire["learned_ms"] == 226.0 and wire["learned_starts"] == 3 and "d_ref_ms" not in wire
-    assert wire["v"] == AIR_ENVELOPE_VERSION == 1
-    assert decode_command(wire) == cmd
-    assert decode_command(encode_command(SetAirCalibration(228.7, 184.0))) == SetAirCalibration(228.7, 184.0)

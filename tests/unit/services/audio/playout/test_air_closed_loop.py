@@ -22,7 +22,6 @@ from dataclasses import dataclass, field
 import pytest
 
 from sendspin_bridge.services.audio.playout.air_bias import AirFeed
-from sendspin_bridge.services.audio.playout.air_learned import learned_reference
 from sendspin_bridge.services.audio.playout.engine import PlayoutEngine, PlayoutSettings
 from sendspin_bridge.services.audio.playout.scheduler import InputFormat
 from tests.unit.services.audio.playout.sim import FakeRaw, SimAir, SimulatedPort, drive
@@ -31,8 +30,8 @@ FS = 48000
 TONE = b"\x10\x00\x10\x00"  # one non-zero S16LE stereo frame
 L_TRUE_MS = 228.7
 L_AS_MS = 228.7
-D_REF_MS = 184.0
-D_OUT_US = 184_000.0
+D_REF_MS = 228.7
+D_OUT_US = 228_700.0
 NOISE_US = 4000.0
 STEP_MS = 2.0
 H0_MS = (9, 16, 23, 30, 38, 45, 52, 60)
@@ -120,19 +119,21 @@ def start(
     feed: AirFeed | None = None,
     tone_s: float = 40.0,
     noise_us: float = NOISE_US,
-    target: dict[str, float | int | None] | None = None,
+    host_offset_ms: float | None = None,
+    rate: bool = False,
 ) -> Start:
-    """``target`` replaces the calibration (``AirFeed.set_target`` kwargs, e.g. a learned one)."""
+    """Build a simulated loop-mode start targeting ``H -> 0``."""
     raw = FakeRaw(1_000_000.0)
     port = SimulatedPort(raw, buffer_ms=buffer_ms, noise_us=noise_us, seed=seed)
     feed = feed if feed is not None else AirFeed()
     if tap_gen > 1:
         feed.reopen(tap_gen)
     feed.set_key(*KEY)
-    feed.set_target(**(target if target is not None else {"latency_ms": L_AS_MS, "d_ref_ms": D_REF_MS}))
+    if host_offset_ms is not None:
+        feed.set_host_offset(host_offset_ms)
     sim = SimAir(feed, port, None, h0_us=h0_ms * 1000.0, seed=seed + 100, d_out_us=d_out_us, tap_gen=tap_gen)  # type: ignore[arg-type]
     eng = PlayoutEngine(
-        settings=PlayoutSettings(mode=mode),  # type: ignore[arg-type]
+        settings=PlayoutSettings(mode=mode, rate=rate),  # type: ignore[arg-type]
         port=port,
         air_feed=feed if mode == "loop" else None,
     )
@@ -215,7 +216,6 @@ def test_delay_change_moves_the_sound_in_active():
         assert [r for r, _ in jumps] == ["delay"], jumps  # one delay jump, no air jump in the next 20 s
         assert abs(soon["air_bias_ms"] - before["air_bias_ms"]) <= 0.2
         assert abs(after["air_bias_ms"] - before["air_bias_ms"]) <= 1.0  # plus tracking noise over 20 s
-        assert after["air_trim_ms"] == 30.0
         # Truth: the heard error of audio written well after the change, against audio well before it.
         st.t0_us = first_audio_us(st)
         x_end = st.sim._x_w
@@ -234,14 +234,13 @@ def test_delay_change_moves_the_sound_in_active():
     finally:
         st.close()
 
-    # A new start at D_out = 214 lands at -30 ms.
-    st2 = start(30.0, seed=4, d_out_us=214_000.0)
+    # A new start at D_out = 258.7 (D_out + 30 ms) lands at -30 ms.
+    st2 = start(30.0, seed=4, d_out_us=D_OUT_US + 30_000.0)
     try:
         run_to_measure(st2)
         err = st2.heard_median_ms(20.0, 30.0)
-        print("new start at D_out=214: heard error", round(err, 3), "ms")
+        print("new start at D_out=+30ms: heard error", round(err, 3), "ms")
         assert abs(err - (-30.0)) <= 1.0
-        assert st2.eng.snapshot()["air_trim_ms"] == 30.0
     finally:
         st2.close()
 
@@ -338,92 +337,25 @@ def _run_with_start_transient(st: Start, seconds: float) -> None:
     st.run(seconds - 1.5)
 
 
-def _no_target_settled_h_ms(h0: float, seed: int, d_out_us: float) -> float:
-    """The oracle: H the same start (same hidden path, port seed, transient) settles at with no target."""
-    st = start(h0, seed=seed, d_out_us=d_out_us, target={"latency_ms": None}, feed=AirFeed())
-    try:
-        _run_with_start_transient(st, 30.0)
-        return _h_median_ms(st, 18.0, 26.0)
-    finally:
-        st.close()
-
-
 @pytest.mark.slow
-def test_learned_target_from_the_third_start():
-    feed = AirFeed()
-    xs: list[float] = []
-    ds: list[float] = []
-    plain_refs: list[float] = []  # H_ref the plain median of Q7 would have used
-    robust_refs: list[float] = []
-    placed: list[float] = []  # heard error median per start
-    heard_h: list[float] = []
-    oracle_xs: list[float] = []  # X = D_out - H the uncorrected loop settles at, start by start (independent runs)
-    oracle_ds: list[float] = []
-    for n in range(1, 9):
-        d_out_us = 214_000.0 if n == 5 else D_OUT_US  # +30 ms delay after start 4
-        h0 = STAGE_A_H_MS[n - 1] - H_OFFSET_MS  # hidden path of this start
-        oracle_h = _no_target_settled_h_ms(h0, n, d_out_us)
-        oracle_xs.append(d_out_us / 1000.0 - oracle_h)
-        oracle_ds.append(d_out_us / 1000.0)
-        if n >= 3:
-            lat, dref = learned_reference(xs, ds)
-            target: dict[str, float | int | None] = {
-                "latency_ms": None,
-                "learned_ms": lat,
-                "learned_d_ref_ms": dref,
-                "learned_starts": n - 1,
-            }
-            h_ref = -(lat - dref)
-            offs = [x - d for x, d in zip(xs, ds, strict=True)]
-            plain_refs.append(-statistics.median(offs))
-            robust_refs.append(h_ref)
-        else:
-            target = {"latency_ms": None}
-            h_ref = None
-        st = start(h0, seed=n, feed=feed, tap_gen=n, d_out_us=d_out_us, target=target)
+def test_host_offset_cache_drives_h_to_zero():
+    """Cached host offset seeds b = -P immediately, then refines on live windows."""
+    offsets: list[float] = []
+    for n in range(1, 5):
+        d_out_us = 214_000.0 if n == 4 else D_OUT_US
+        h0 = STAGE_A_H_MS[n - 1] - H_OFFSET_MS
+        cached = statistics.median(offsets) if len(offsets) >= 3 else None
+        st = start(h0, seed=n, feed=AirFeed(), tap_gen=n, d_out_us=d_out_us, host_offset_ms=cached)
         try:
             _run_with_start_transient(st, 30.0)
             st.t0_us = first_audio_us(st)
             snap = st.eng.snapshot()
-            corrections = snap["air_corrections"]
-            learned = snap["air_learned"]
-            assert learned is not None, f"start {n}: no learned sample; {snap}"
-            xs.append(learned["x_ms"])
-            ds.append(learned["d_out_ms"])
-            h_after = _h_median_ms(st, 18.0, 26.0)
-            heard_h.append(h_after)
-            placed.append(st.heard_median_ms(18.0, 26.0))
-            if n <= 2:
-                assert corrections == 0, f"start {n}: {st.reasons()}"
-            else:
-                assert corrections == 1, f"start {n}: corrections {corrections} {st.reasons()}"
-                assert h_ref is not None
-                assert abs(h_after - h_ref) <= 1.0, f"start {n}: H {h_after:.2f} vs H_ref {h_ref:.2f}"
-                # independent oracle: the estimator fed the placements the uncorrected loop settles at
-                # (no target, same hidden paths), not the probe start's own raw reading
-                lat_o, dref_o = learned_reference(oracle_xs[: n - 1][-8:], oracle_ds[: n - 1][-8:])
-                oracle_ref = -(lat_o - dref_o)
-                # starts 3-4 rest on 2-3 samples that each carry up to ~8 ms of window noise
-                tol = 6.0 if n <= 4 else 3.0
-                assert abs(h_ref - oracle_ref) <= tol, f"start {n}: H_ref {h_ref:.2f} vs oracle {oracle_ref:.2f}"
-                assert abs(h_after - oracle_ref) <= tol + 1.0, f"start {n}: H {h_after:.2f} vs oracle {oracle_ref:.2f}"
+            sample = snap["air_host_offset"]
+            assert sample is not None, f"start {n}: no air_host_offset; {snap}"
+            offsets.append(sample["offset_ms"])
+            assert abs(_h_median_ms(st, 18.0, 26.0)) <= 1.5
         finally:
             st.close()
-    sd_robust = statistics.stdev(robust_refs[1:])  # starts 4-8
-    sd_plain = statistics.stdev(plain_refs[1:])
-    print(
-        "learned: H_ref at starts 3-8 robust",
-        [round(v, 2) for v in robust_refs],
-        "plain median",
-        [round(v, 2) for v in plain_refs],
-    )
-    print("learned: sd of starts 4-8 robust mean", round(sd_robust, 3), "plain median", round(sd_plain, 3))
-    print("learned: heard error per start (ms)", [round(v, 2) for v in placed])
-    assert sd_robust <= 2.0
-    # start 5 ran with D_out = 214: the sound sits 30 ms earlier than start 4's (H_ref differs by the estimator's move)
-    move = (placed[4] - placed[3]) - (robust_refs[2] - robust_refs[1])
-    print("learned: start 5 vs 4 delay move", round(move, 2), "ms")
-    assert abs(move - (-30.0)) <= 1.0
 
 
 @pytest.mark.slow
@@ -487,13 +419,13 @@ def test_format_change_reseeds():
         assert st.eng.snapshot()["air_bias_state"] == "active"
         n = len(st.jumps.rows)
         _new_format(st)
-        st.sim.h0_us += 5_000.0
+        st.sim.h0_us += 15_000.0
         st.run(24.0)
         rows = st.jumps.rows[n:]
         seeds = [r for r in rows if r[1] == "air_seed"]
-        print("format change +5 ms:", rows, st.eng.snapshot()["air_bias_state"])
+        print("format change +15 ms:", rows, st.eng.snapshot()["air_bias_state"])
         assert len(seeds) == 1, rows
-        assert abs(abs(seeds[0][2]) - 5.0) <= 0.5
+        assert abs(abs(seeds[0][2]) - 15.0) <= 0.5
     finally:
         st.close()
 
@@ -547,24 +479,15 @@ def test_underrun_with_a_hidden_change_reseeds(caplog):
 
 
 @pytest.mark.slow
-def test_calibration_set_mid_stream():
-    lat, dref = 228.7, 184.0
-    st = start(
-        30.0,
-        seed=12,
-        tone_s=60.0,
-        target={"latency_ms": None, "learned_ms": lat, "learned_d_ref_ms": dref, "learned_starts": 3},
-    )
+def test_host_offset_pre_seed_starts_without_air_seed_jump():
+    st = start(30.0, seed=12, tone_s=60.0, host_offset_ms=30.0, rate=True)
     try:
-        st.run(16.0)
-        assert st.eng.snapshot()["air_bias_state"] == "active"
-        n = len(st.jumps.rows)
-        st.feed.set_target(latency_ms=lat + 20.0, d_ref_ms=dref)
-        st.run(10.0)
-        rows = [r for r in st.jumps.rows[n:]]
-        print("calibration +20 ms:", rows)
-        assert [r[1] for r in rows] == ["air_target"], rows
-        assert abs(rows[0][2] - 20.0) <= 0.5
+        st.run(50.0)
+        st.t0_us = first_audio_us(st)
+        snap = st.eng.snapshot()
+        assert snap["air_bias_state"] == "active"
+        assert _seeds(st) == []
+        assert abs(st.heard_median_ms(38.0, 48.0)) <= 1.5
     finally:
         st.close()
 
@@ -617,6 +540,7 @@ def test_a_steady_jump_is_refused_when_the_air_says_the_speaker_is_in_time():
     assert air_vetoes_steady_jump(25_000.0, 25_000.0) is False
     # No eligible air window (or no bias): the reading is all there is.
     assert air_vetoes_steady_jump(None, 25_000.0) is False
-    # Inside the tolerance either way.
+    # Inside the tolerance or opposite sign: vetoed; matching sign >= 10 ms: allowed.
     assert air_vetoes_steady_jump(-9_000.0, -20_000.0) is True
-    assert air_vetoes_steady_jump(11_000.0, -20_000.0) is False
+    assert air_vetoes_steady_jump(11_000.0, -20_000.0) is True
+    assert air_vetoes_steady_jump(-11_000.0, -20_000.0) is False

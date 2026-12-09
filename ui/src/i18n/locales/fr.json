@@ -1510,9 +1510,9 @@
         "label": "Autoriser le profil casque (appels)",
         "help": "Désactivé : garde l’enceinte en A2DP pour la musique et rebascule la carte si l’hôte rétablit un profil casque. Activé : permet à une autre application d’utiliser le micro de l’enceinte pour les appels ; le son passe en 8 kHz mono tant que ce profil est actif."
       },
-      "calibration_bed": {
-        "label": "Maintenir cette enceinte éveillée pendant le réglage",
-        "help": "Certains amplificateurs ne rétablissent jamais le son pour les brefs clics d’étalonnage après le silence, ce qui rend le réglage inaudible. Activé : émet un bruit doux vers cette enceinte uniquement pendant une session de réglage de groupe ; les autres enceintes conservent les clics nets."
+      "warm_hold_seconds": {
+        "label": "Maintien actif après arrêt",
+        "help": "Secondes pendant lesquelles la sortie audio reste ouverte entre les pistes ou balayages."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "Latence de l’hôte",
         "sinkRate": "Fréquence de la sortie",
         "clockSlew": "Dérive d’horloge",
-        "warm": "Préchauffage"
+        "warm": "Préchauffage",
+        "warmHold": "Maintien actif",
+        "measurementMode": "Mode mesure"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "État",
         "host": "Placement hôte",
-        "air": "Erreur radio",
         "confidence": "Confiance",
         "psr": "Rapport de crête (PSR)",
-        "lock": "Dernière confirmation",
-        "learnedTarget": "Cible radio"
+        "lock": "Dernière confirmation"
       },
-      "needsCalibration": "Étalonnage nécessaire",
       "agoSeconds": "il y a {s} s",
       "reasons": {
         "needs_measure": "Nécessite la synchronisation de restitution en mode mesure ou boucle.",
@@ -1604,34 +1603,25 @@
         "codec": "L’enceinte utilise {codec} ; seul SBC est pris en charge.",
         "unknown": "Raison : {reason}"
       },
-      "calibration": {
-        "title": "Étalonnages",
-        "line": "Latence air-son : {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "Oublier",
-        "forgetTitle": "Oublier cet étalonnage ?",
-        "forgetConfirm": "{name} est signalée comme non étalonnée pour {codec} {rate} kHz sur {adapter} jusqu’à ce que l’assistant de synchronisation la mesure à nouveau."
-      },
       "correction": {
-        "target": "Correction radio : {target}",
-        "calibrated": "étalonné ({ms} ms)",
-        "learned": "appris ({n} démarrages)",
-        "noData": "aucune donnée (apprentissage : {n} sur {need} démarrages)",
-        "inactive": "inactif : non verrouillé",
         "bias": "Biais radio {value} ms",
         "corrections": "Corrections radio {n}",
-        "trimEarly": "Ajustement de compensation {value} ms (cible {ms} ms en avance)",
-        "trimLate": "Ajustement de compensation {value} ms (cible {ms} ms en retard)"
-      },
-      "learned": {
-        "title": "Latences apprises",
-        "line": "Apprise : {latency} ms avec {delay} ms de compensation · {codec} · {adapter} · {starts} démarrages",
-        "forget": "Oublier",
-        "forgetTitle": "Oublier cette latence apprise ?",
-        "forgetConfirm": "{name} recommence l’apprentissage de sa latence pour {codec} {rate} kHz sur {adapter}. Un étalonnage associé est également oublié."
-      },
-      "learnedValue": "≈{ms} ms (apprise)"
+        "state": "Biais aérien : {state}",
+        "states": {
+          "none": "aucun",
+          "seeded": "préchargé",
+          "seeding": "amorçage",
+          "active": "actif",
+          "held": "maintenu"
+        }
+      }
     },
-    "details": "Détails techniques"
+    "details": "Détails techniques",
+    "maSync": {
+      "label": "Calibration de synchronisation",
+      "help": "La calibration acoustique et la correction de pièce s'effectuent dans Music Assistant (Paramètres -> Sendspin Sync).",
+      "open": "Calibrer dans Music Assistant"
+    }
   },
   "system": {
     "bridge": "Pont",
@@ -1694,8 +1684,7 @@
     "diagnostics": "Diagnostic",
     "diagnosticsShort": "Santé",
     "hardware": "Matériel",
-    "hardwareShort": "Matériel",
-    "sync": "Synchro du groupe"
+    "hardwareShort": "Matériel"
   },
   "home": {
     "connected": "{n} sur {total} connectées en Bluetooth",
@@ -1814,471 +1803,6 @@
     "removeMessage": "Son lecteur disparaît de Music Assistant et son appairage Bluetooth est supprimé. Pour la réutiliser, ajoutez-la comme nouvelle enceinte.",
     "settings": "Paramètres",
     "repairTitle": "Réappairer {name} ?"
-  },
-  "sync": {
-    "open": "Synchro",
-    "tuneGroup": "Accorder tout le groupe",
-    "tuneGroupHelp": "Aligne d’un coup toutes les enceintes du groupe Music Assistant de ce lecteur.",
-    "backToGroups": "Retour aux groupes",
-    "tabs": {
-      "group": "Groupe",
-      "manual": "Manuel",
-      "measure": "Mesure"
-    },
-    "members": "Membres",
-    "delay": "{ms} ms",
-    "delayHeading": "Compensation de latence (plus grand = plus tôt)",
-    "sign": "+ joue plus tôt · − joue plus tard",
-    "noMembers": "Ce groupe n’a aucun membre.",
-    "loadError": "Impossible de lire les membres du groupe ({code}).",
-    "restoreFailed": "Impossible de restaurer le groupe",
-    "restoreFailedHelp": "Le réglage a été interrompu par un redémarrage ; certaines enceintes peuvent encore être en muet ({code}). Le pont continue d’essayer.",
-    "manualIntro": "Jouez des clics sur le groupe et ajustez chaque enceinte à l’oreille.",
-    "measureIntro": "Mesurez chaque enceinte avec un microphone, puis affinez à l’oreille.",
-    "switchToManual": "Pas de microphone ? Accordez à l’oreille.",
-    "switchToMeasure": "Vous avez un téléphone ou un ordinateur portable avec microphone ? Mesurez plutôt.",
-    "state": {
-      "idle": "Aucun réglage en cours",
-      "created": "Démarrage",
-      "measuring": "Mesure",
-      "proposed": "Mesuré",
-      "applying": "Application des délais",
-      "tuning": "Réglage à l’oreille",
-      "restoring": "Restauration du groupe",
-      "done": "Terminé",
-      "cancelled": "Annulé",
-      "failed": "Échec"
-    },
-    "status": {
-      "prepare": "Préparation du groupe",
-      "measure": "Mesure",
-      "tune": "Réglage à l’oreille",
-      "done": "Terminé",
-      "elsewhere": "Réglage sur un autre appareil"
-    },
-    "groupError": "Impossible d’ouvrir ce groupe ({code}). Vérifiez que Music Assistant est joignable et que le groupe existe toujours.",
-    "origin": {
-      "other": "Non ajustable"
-    },
-    "measuredAgo": "Mesuré {age}",
-    "noDelay": "Aucune latence signalée",
-    "actions": {
-      "title": "Accorder",
-      "manual": "Réglage manuel",
-      "semi": "Mesurer avec un microphone",
-      "manualHelp": "Aucun microphone nécessaire. Idéal pour les petits écarts audibles.",
-      "semiHelp": "Environ une minute par enceinte. Vous entendez et ajustez les délais mesurés avant de terminer."
-    },
-    "profiles": {
-      "title": "Profils",
-      "apply": "Appliquer",
-      "saveCurrent": "Enregistrer l’état actuel sous…",
-      "rename": "Renommer",
-      "delete": "Supprimer",
-      "empty": "Aucun profil pour l’instant. Enregistrez les délais actuels pour y revenir plus tard.",
-      "skipped": "{n} membre ignoré | {n} membres ignorés",
-      "notInGroup": "Absents du groupe : {names}",
-      "name": "Nom",
-      "notes": "Notes (facultatif)",
-      "save": "Enregistrer",
-      "cancel": "Annuler",
-      "applyTitle": "Appliquer « {name} »",
-      "confirmApply": "Appliquer ces délais",
-      "member": "Enceinte",
-      "change": "Actuel → profil",
-      "noChanges": "Aucune enceinte du groupe ne figure dans ce profil.",
-      "unchanged": "inchangé",
-      "applied": "« {name} » appliqué.",
-      "saved": "« {name} » enregistré.",
-      "renamed": "Renommé en « {name} ».",
-      "deleted": "« {name} » supprimé.",
-      "deleteTitle": "Supprimer « {name} » ?",
-      "deleteMessage": "Les délais restent tels quels ; seul le profil enregistré est supprimé.",
-      "renameLabel": "Nouveau nom pour « {name} »",
-      "failed": "Cela n’a pas fonctionné ({code}).",
-      "kind": {
-        "device": "Sur les enceintes",
-        "position": "Depuis une position d’écoute"
-      },
-      "playerId": "ID du lecteur {id}",
-      "nameRequired": "Saisissez un nom."
-    },
-    "listen": {
-      "title": "Écoute",
-      "play": "Lire les clics",
-      "stop": "Arrêter les clics",
-      "solo": "Seulement cette enceinte",
-      "soloHelp": "Choisissez une enceinte pour l’entendre seule (les autres sont en muet), ou Tout le monde.",
-      "soloMember": "Seulement {name}",
-      "everyone": "Tout le monde",
-      "ab": "Comparer deux",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "Deux enceintes alternent toutes les quatre secondes.",
-      "idle": "Clics arrêtés.",
-      "playing": "Clics lus sur toutes les enceintes.",
-      "soloed": "Clics lus sur {name} uniquement.",
-      "alternating": "Alternance entre {a} et {b}.",
-      "failed": "Cela n’a pas fonctionné ({code}).",
-      "needsClicks": "Lancez les clics pour entendre une enceinte seule ou en comparer deux.",
-      "playHelp": "Lit la piste de clics sur le groupe (3 minutes ; relancez-la quand elle s’arrête). Elle remplace la file d’attente du groupe. Arrêter les clics n’arrête que la piste de clics."
-    },
-    "sound": {
-      "label": "Son",
-      "clicks": "Clics",
-      "accent": "Clics avec accent",
-      "noise": "Bruit",
-      "hint": {
-        "clicks": "Un clic par seconde : décalez les délais jusqu’à ce que le clic de chaque enceinte sonne comme un seul.",
-        "accent": "Un clic sur quatre est plus fort et plus aigu : indique qu’une enceinte est décalée de plusieurs centaines de ms.",
-        "noise": "Pour deux enceintes : placez-vous à mi-chemin ; alignées, le bruit semble centré, sinon creux et déphasé."
-      }
-    },
-    "manual": {
-      "title": "Compensation de latence",
-      "help": "Une valeur plus grande fait jouer une enceinte plus tôt. Les changements sont appliqués et enregistrés immédiatement, même si vous fermez la page. Ignorer les modifications rétablit les valeurs initiales ; Terminer le réglage arrête les clics.",
-      "reset": "Rétablir les délais du début",
-      "resetDone": "Les délais sont revenus à l’état du début de ce réglage.",
-      "minus": "−{n} ms (plus tard)",
-      "plus": "+{n} ms (plus tôt)",
-      "valueLabel": "Compensation de latence de {name} en ms",
-      "departed": "A quitté le groupe",
-      "startFailed": "Impossible de démarrer le réglage manuel ({code}).",
-      "busy": "Une mesure est en cours pour ce groupe. Terminez-la d’abord dans l’onglet Mesure.",
-      "saveOnLeave": "Conserver vos modifications de délai ?",
-      "saveOnLeaveHelp": "Vos modifications de délai sont déjà appliquées. Conservez-les ou rétablissez les valeurs du début de ce réglage.",
-      "saveConfirm": "Conserver les modifications",
-      "saveDecline": "Ignorer les modifications",
-      "nudges": "Ajuster {name}",
-      "writeForbidden": "Music Assistant a refusé de modifier {name} : ce compte n’a pas l’autorisation de changer les paramètres des lecteurs.",
-      "writeFailed": "Impossible de modifier {name} ({code}). Le délai affiché est celui que Music Assistant détient.",
-      "ended": "Ce réglage est terminé (expiration ou fermeture sur un autre appareil). Les délais restent tels quels. Appuyez sur Lancer les clics pour régler à nouveau.",
-      "measured": "Mesuré : {ms} ms ({change})",
-      "resetMeasured": "Revenir au délai mesuré",
-      "resetMeasuredMember": "Rétablir {name} sur le délai mesuré",
-      "endedNotice": "Le réglage manuel est terminé : les clics se sont arrêtés, toutes les enceintes sont rétablies et les volumes sont revenus.",
-      "startHelp": "Le démarrage arrête ce que joue le groupe et y lance une piste de clics. Rien ne démarre avant que vous appuyiez sur le bouton.",
-      "startClicks": "Lancer les clics",
-      "volumes": "Volume",
-      "needStart": "Appuyez sur Lancer les clics pour ajuster.",
-      "save": "Terminer le réglage",
-      "saved": "Réglage terminé",
-      "discard": "Ignorer les modifications",
-      "unsaved": "Modifié depuis le début du réglage",
-      "listenOne": "Écouter une enceinte / en comparer deux",
-      "stillRestoring": "Le groupe est encore en cours de restauration après le dernier réglage. Réessayez dans un instant."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "Ce navigateur ne peut pas enregistrer ici. Le microphone nécessite HTTPS (ou localhost) et un navigateur à jour.",
-        "permission": "L’accès au microphone a été refusé. Autorisez le microphone pour cette page dans les paramètres du navigateur, puis réessayez.",
-        "no_microphone": "Aucun microphone n’a été trouvé sur cet appareil.",
-        "mic_busy": "Le microphone est utilisé par une autre application ou n’a pas pu démarrer.",
-        "worklet": "Le module d’enregistrement n’a pas pu être chargé. Rechargez la page et réessayez.",
-        "not_open": "Le microphone n’est pas ouvert.",
-        "busy": "Un enregistrement est déjà en cours.",
-        "interrupted": "L’audio a été interrompu (page en arrière-plan ou autre application ayant pris l’audio). Touchez pour continuer ; les enceintes concernées sont mesurées à nouveau.",
-        "timeout": "L’enregistrement ne s’est pas terminé à temps.",
-        "mic_lost": "Le microphone s’est arrêté (débranché ou accès retiré). Ouvrez-le à nouveau pour continuer ; les enceintes concernées sont mesurées à nouveau.",
-        "failed": "Échec de l’enregistrement."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "Préparer",
-        "measure": "Mesurer",
-        "tune": "Accorder",
-        "done": "Terminé"
-      },
-      "steps": {
-        "prepare": "Où et comment",
-        "clicker": "Arrêter la musique, lancer les clics",
-        "volume": "Régler le volume",
-        "members": "Enceinte par enceinte",
-        "tune": "Écouter et ajuster",
-        "done": "Terminé"
-      },
-      "notice": {
-        "title": "Rien d’autre ne joue pendant la mesure.",
-        "help": "La piste de clics est lue sur le groupe dès que vous lancez les clics ; si le groupe joue, cela l’arrête d’abord. Pendant la mesure d’une enceinte, les autres sont en muet. À la fin, chaque enceinte mise en muet par le pont est rétablie, les volumes reviennent à leur niveau précédent et les clics s’arrêtent.",
-        "queue": "L’étalonnage remplace la file d’attente du groupe par la piste de clics ; relancez votre musique ensuite."
-      },
-      "point": {
-        "legend": "Où allez-vous mesurer ?",
-        "device": "Près de chaque enceinte",
-        "deviceHelp": "Tenez le téléphone près de chaque enceinte à tour de rôle. 6 s par enceinte ; aligne les appareils entre eux.",
-        "position": "Depuis la position d’écoute",
-        "positionHelp": "Restez là où vous écoutez habituellement. 12 s par enceinte ; inclut le trajet du son jusqu’à vous."
-      },
-      "micPermission": "Le navigateur demandera le microphone. Les enregistrements restent en mémoire et ne sont envoyés qu’à ce pont.",
-      "holdStill": "Conseil : gardez la pièce silencieuse et le téléphone immobile pendant l’enregistrement.",
-      "estimate": "Durée : environ {min} min.",
-      "byEar": "Vous pouvez aussi accorder à l’oreille :",
-      "start": "Autoriser le microphone et démarrer",
-      "micDenied": "Impossible d’utiliser le microphone.",
-      "startFailed": "Impossible de démarrer la mesure ({code}).",
-      "level": {
-        "help": "Le vumètre du microphone doit réagir à chaque clic.",
-        "meter": "Microphone",
-        "tooQuiet": "Trop faible : montez le volume du groupe ou rapprochez-vous.",
-        "tooLoud": "Trop fort : baissez un peu le volume du groupe ou éloignez-vous.",
-        "fine": "Le microphone entend les clics.",
-        "value": "{pct} %"
-      },
-      "members": {
-        "help": "Mesurez chaque enceinte séparément. Vous pouvez répéter n’importe quelle enceinte.",
-        "order": "L’ordre ne sert qu’à votre confort (parcours de la pièce) ; il ne change pas le résultat.",
-        "moveUp": "Déplacer {name} vers le haut",
-        "moveDown": "Déplacer {name} vers le bas",
-        "notMeasured": "Non mesurées (non ajustables) : {names}",
-        "left": "Enregistrez ou passez chaque enceinte pour continuer ({n} à traiter). | Enregistrez ou passez chaque enceinte pour continuer ({n} à traiter)."
-      },
-      "hint": {
-        "notHeard": "Non entendue : montez {name} ou rapprochez-vous, puis Répétez — ou Passez.",
-        "unstable": "Instable : gardez la pièce silencieuse et le téléphone immobile, puis Répétez — ou Passez.",
-        "reason": {
-          "clipped": "L’enregistrement est saturé : le téléphone était trop près ou {name} trop forte. Éloignez-le ou baissez {name}, puis Répétez.",
-          "quiet": "L’enregistrement est presque silencieux : rapprochez le téléphone de {name}, puis Répétez.",
-          "lowSnr": "Les clics se sont perdus dans le bruit de la pièce : gardez la pièce silencieuse ou rapprochez le téléphone de {name}, puis Répétez.",
-          "noClicks": "Aucun clic de {name} n’a été trouvé dans l’enregistrement : vérifiez qu’elle joue les clics et rapprochez le téléphone, puis Répétez.",
-          "tooFewClicks": "Trop peu de clics de {name} ont été entendus : le téléphone a peut-être manqué une partie de la fenêtre — Répétez."
-        }
-      },
-      "holdNear": "Tenez le téléphone à 30–50 cm de {name}",
-      "stayPut": "Restez où vous êtes",
-      "record": "Enregistrer",
-      "recordMember": "Enregistrer {name}",
-      "repeat": "Répéter",
-      "repeatMember": "Répéter {name}",
-      "skip": "Passer",
-      "skipMember": "Passer {name}",
-      "soloing": "Lecture de {name} seule…",
-      "recording": "Enregistrement de {name}…",
-      "heard": "Entendue",
-      "notHeard": "Non entendue",
-      "unstable": "Instable",
-      "skipped": "Passée",
-      "departed": "A quitté le groupe",
-      "confidence": "{pct} %",
-      "redo": "Enregistrer à nouveau",
-      "result": "{name} : {result}",
-      "restartRound": "L’horloge du microphone a été interrompue ; enregistrez encore une fois les enceintes marquées « Enregistrer à nouveau ».",
-      "tapToContinue": "Touchez pour continuer",
-      "micLost": "Le microphone s’est arrêté (débranché ou accès retiré).",
-      "reopen": "Ouvrir à nouveau le microphone",
-      "failed": "Cela n’a pas fonctionné ({code}).",
-      "ended": "La mesure est terminée (expiration ou fermeture sur un autre appareil). Les enceintes mises en muet sont rétablies et ses clics se sont arrêtés.",
-      "next": "Suivant",
-      "back": "Retour",
-      "cancel": "Annuler",
-      "toTune": "Appliquer les délais mesurés et écouter",
-      "memberGone": "{name} a quitté le groupe ; la mesure continue sans elle.",
-      "computing": "Calcul des délais…",
-      "proposalFailed": "Impossible de calculer les délais ({code}).",
-      "retry": "Réessayer",
-      "applying": "Application des délais mesurés…",
-      "applyFailed": "Impossible d’appliquer les délais ({code}).",
-      "capture": {
-        "legend": "Qu’est-ce qui va enregistrer ?",
-        "device": "Le microphone de cet appareil",
-        "deviceHelp": "Transportez cet appareil vers chaque enceinte. Nécessite HTTPS (ou localhost) pour le microphone.",
-        "phone": "Un téléphone (scannez un QR code)",
-        "phoneHelp": "Ouvrez la page de capture sur un téléphone ; elle enregistre toutes les enceintes d’un coup et envoie l’enregistrement. Fonctionne aussi en HTTP simple (avec l’enregistreur du téléphone).",
-        "inputHelp": "Le pont enregistre les clics depuis « {name} » ; rien à transporter et aucune autorisation de microphone à donner.",
-        "inputMissing": "Choisissez un périphérique d’écoute depuis lequel le pont peut enregistrer.",
-        "usePhone": "Mesurer plutôt avec un téléphone"
-      },
-      "startPhone": "Démarrer"
-    },
-    "verification": {
-      "start": "Vérifier avec un nouvel enregistrement",
-      "help": "Enregistrez à nouveau les clics avec l’entrée du pont ou le téléphone pour mesurer l’écart restant après application. Cette vérification ne modifie pas les délais appliqués.",
-      "predicted": "Mesuré avant application : {before} ms ; écart restant prévu pour la proposition initiale : {after} ms (non remesuré).",
-      "measured": "Écart restant mesuré : {ms} ms.",
-      "passed": "Toutes les enceintes vérifiées respectent l’écart autorisé.",
-      "needsWork": "La vérification est incomplète ou le groupe nécessite encore un réglage.",
-      "changed": "Le timing a changé pendant la vérification. Vérifiez à nouveau ; les délais appliqués ont été conservés."
-    },
-    "tune": {
-      "help": "Les délais mesurés sont appliqués et les clics continuent. Écoutez chaque enceinte seule ou comparez-en deux, ajustez un délai à la main, puis terminez.",
-      "kept": "Non entendues ou passées, leur délai est inchangé : {names}",
-      "ready": "Les délais mesurés sont appliqués. Écoutez et ajustez.",
-      "finish": "Terminer",
-      "finishSave": "Terminer et enregistrer comme profil…",
-      "saveTitle": "Terminer et enregistrer comme profil",
-      "saveConfirm": "Enregistrer et terminer"
-    },
-    "air": {
-      "title": "Latence Bluetooth mesurée",
-      "help": "Temps que met chaque enceinte du pont entre la réception de l’audio en Bluetooth et sa lecture, d’après l’enregistrement du téléphone. Il est comparé à une référence dont le son est à l’heure, comme un lecteur web sur casque ou une sortie filaire. Une référence qui a son propre retard (enceintes de PC, casque Bluetooth) fausse toutes les valeurs d’autant. Les valeurs enregistrées sont utilisées par le pont pour lui-même ; ce n’est pas le réglage de délai de l’enceinte.",
-      "reference": "Référence",
-      "referencePick": "Choisir une référence…",
-      "referenceHint": "Choisissez un casque, une sortie filaire ou une autre référence qui joue à l’heure. Elle devient aussi la référence des délais proposés.",
-      "referenceFailed": "Impossible de définir la référence ({code}).",
-      "value": "Latence Bluetooth mesurée : {ms} ms",
-      "hint": "l’enceinte signale {ms} ms",
-      "save": "Enregistrer cette latence Bluetooth",
-      "saveButton": "Enregistrer",
-      "saveFailed": "Impossible d’enregistrer ({code}).",
-      "outOfRange": "hors de {min}–{max} ms, impossible à enregistrer",
-      "reasons": {
-        "not_effective": "Le capteur radio n’était pas actif pour cette enceinte",
-        "no_reference": "Choisissez d’abord une référence",
-        "not_measured": "Cette enceinte ou la référence n’a pas été entendue",
-        "not_sbc": "L’enceinte ne joue pas en SBC",
-        "air_epoch_changed": "Son flux Bluetooth a redémarré pendant son tour",
-        "air_delay_changed": "La compensation de latence de l’enceinte a changé pendant l’enregistrement.",
-        "no_air_clicks": "Ses clics n’ont pas été trouvés dans l’air",
-        "no_written_clicks": "Ses clics n’ont pas été trouvés dans ce que le pont a écrit",
-        "fold_failed": "La mesure radio de cette enceinte n’a pas pu être terminée",
-        "no_air_frames": "Aucun audio Bluetooth de cette enceinte n’a été vu dans l’air pendant son tour"
-      },
-      "valueSaved": "Latence Bluetooth mesurée : {ms} ms, enregistrée"
-    },
-    "cancel": {
-      "title": "Arrêter la mesure ?",
-      "message": "Les enregistrements effectués seront perdus. Les enceintes mises en muet par le pont sont rétablies, les volumes reviennent et les clics s’arrêtent.",
-      "tuneTitle": "Arrêter et rétablir les délais ?",
-      "tuneMessage": "Les délais reviennent à leur valeur d’avant la mesure. Les enceintes mises en muet par le pont sont rétablies, les volumes reviennent et les clics s’arrêtent.",
-      "confirm": "Arrêter",
-      "keep": "Continuer",
-      "done": "Mesure annulée. Enceintes rétablies, volumes remis, clics arrêtés.",
-      "resetFailed": "Les délais n’ont pas pu être rétablis ({code}) ; le réglage reste ouvert. Réessayez."
-    },
-    "reloaded": {
-      "manual": "Le réglage manuel s’est terminé au rechargement de la page. Les délais restent tels quels.",
-      "measure": "La mesure s’est terminée au rechargement de la page."
-    },
-    "joinManual": {
-      "title": "Le réglage manuel est ouvert sur un autre appareil",
-      "help": "Rejoignez-la pour écouter et ajuster depuis ici, ou terminez-la. Quitter cette page ne l’arrête jamais.",
-      "join": "Rejoindre"
-    },
-    "readOnly": "Réglage en cours sur un autre appareil",
-    "readOnlyHelp": "Cette page ne fait qu’afficher le groupe jusqu’à la fin de ce réglage.",
-    "restoreRetrying": "Music Assistant n’a pas pu être joint ({code}) ; certaines enceintes peuvent encore être en muet ou jouer les clics. Le pont continue d’essayer.",
-    "proposal": {
-      "name": "Nom du profil",
-      "nameRequired": "Saisissez un nom.",
-      "defaultName": "Mesuré le {date}",
-      "warnings": "Avertissements",
-      "clampedWarning": "Certains délais ont été ramenés à 0–5000 ms ; l’écart restant est d’environ {ms} ms.",
-      "largeWarning": "Un délai supérieur à 2000 ms oblige Music Assistant à envoyer l’audio bien en avance ; les enceintes à petit tampon peuvent décrocher.",
-      "forbidden": "Music Assistant a refusé de modifier les délais : ce compte ne peut pas changer les paramètres des lecteurs. Définissez ces valeurs à la main dans Music Assistant :",
-      "forbiddenHint": "Ou reconnectez Music Assistant avec un compte administrateur dans les paramètres du pont, puis réessayez.",
-      "copy": "Copier les valeurs",
-      "copied": "Copié.",
-      "copyFailed": "Impossible de copier ; sélectionnez les valeurs et copiez-les à la main."
-    },
-    "done": {
-      "restoring": "Restauration du groupe…",
-      "restoringHelp": "Remise des volumes, rétablissement du son des enceintes et arrêt des clics. Les délais restent tels que vous les avez laissés.",
-      "restored": "Groupe restauré",
-      "restoredHelp": "Chaque enceinte est rétablie, les volumes sont revenus et les clics se sont arrêtés. Les nouveaux délais restent ; relancez votre musique dans Music Assistant.",
-      "saved": "Enregistré comme profil « {name} ».",
-      "saveFailed": "Les délais sont conservés, mais le profil n’a pas pu être enregistré ({code}).",
-      "listen": "Écoute rapide",
-      "listenHelp": "Les clics sont lus sur tout le groupe pendant 10 s, puis s’arrêtent.",
-      "listening": "Clics lus sur tout le groupe…",
-      "listenFailed": "Impossible de lire les clics ({code}).",
-      "again": "Mesurer à nouveau",
-      "queue": "La file d’attente du groupe ne contient plus que la piste de clics : relancez votre musique dans Music Assistant."
-    },
-    "endForeign": "Terminer cette session",
-    "endForeignTitle": "Terminer le réglage sur l’autre appareil ?",
-    "endForeignMessage": "Ses clics s’arrêtent et le groupe est restauré. Les délais déjà écrits restent tels quels.",
-    "signal": {
-      "restarted": "Les clics ont redémarré : enregistrez chaque enceinte une fois de plus."
-    },
-    "prep": {
-      "failed": "Cela n’a pas fonctionné ({code}).",
-      "group": {
-        "playing": "Lecture",
-        "idle": "Arrêté",
-        "paused": "En pause",
-        "unknown": "Inconnu"
-      },
-      "clicker": {
-        "help": "La piste de clics est lue sur chaque enceinte du groupe via Music Assistant pendant 3 minutes. Si elle s’arrête, relancez-la.",
-        "start": "Lancer les clics",
-        "again": "Relancer les clics",
-        "playing": "Les clics sont en cours.",
-        "stopped": "Les clics ne sont pas en cours.",
-        "groupPlaying": "Le groupe joue autre chose : arrêtez-le d’abord.",
-        "whyDisabled": "Lancez les clics pour continuer.",
-        "left": "Clics : {time} restantes",
-        "helpStop": "Le groupe joue quelque chose. Lancer les clics l’arrête d’abord, puis lit la piste de clics sur chaque enceinte du groupe pendant 3 minutes.",
-        "groupState": "Groupe :",
-        "stopAndStart": "Arrêter la musique et lancer les clics",
-        "confirmTitle": "Arrêter la musique du groupe ?",
-        "confirmMessage": "Ce que joue le groupe s’arrête et sa file d’attente est remplacée par la piste de clics. Relancez votre musique ensuite."
-      },
-      "volume": {
-        "help": "Choisissez un niveau où les clics sont clairement audibles là où vous mesurez.",
-        "noVolume": "Aucun contrôle de volume",
-        "silent": "Silencieux : montez le volume pour mesurer",
-        "back": "Les volumes reviennent à leur valeur à la fin."
-      },
-      "skip": "Passer"
-    },
-    "mute": {
-      "unsupported": "{name} ne peut pas être mise en muet ; les autres enceintes ne peuvent donc pas être mesurées une par une tant qu’elle est dans le groupe. Passez-les, ou accordez à l’oreille dans le réglage manuel.",
-      "unsupportedManual": "{name} ne peut pas être mise en muet ; les autres enceintes ne peuvent donc pas être entendues seules. Tout le monde et {name} seule fonctionnent encore."
-    },
-    "ready": {
-      "title": "Avant de mesurer",
-      "unmutable": "{name} ne peut pas être mise en muet. Tant qu’elle est dans le groupe, les autres enceintes ne peuvent pas être mesurées une par une. Vous pouvez tout de même mesurer {name}, ou accorder à l’oreille dans le réglage manuel.",
-      "unavailable": "{name} est indisponible dans Music Assistant (éteinte ou déconnectée), elle ne peut donc pas être mesurée.",
-      "silent": "{name} est à 0 % : elle ne sera pas entendue. Montez son volume à l’étape volume, ou passez-la.",
-      "muted": "{name} est en muet dans Music Assistant. Le pont la laisse en muet, elle ne sera donc pas entendue : rétablissez le son, ou passez-la.",
-      "skip": "Passer {name} pendant la mesure",
-      "skipped": "{name} sera passée (touchez pour la mesurer)"
-    },
-    "badge": {
-      "unmutable": "Ne peut pas être mise en muet",
-      "unavailable": "Indisponible",
-      "silent": "Volume 0 %",
-      "muted": "Muet"
-    },
-    "phone": {
-      "help": "Ouvrez la page de capture sur un téléphone. Le pont lit alors les clics sur chaque enceinte seule, l’une après l’autre, pendant que le téléphone enregistre une seule fois.",
-      "qr": "QR code du lien de capture téléphone",
-      "scan": "Scannez avec l’appareil photo du téléphone, ou ouvrez le lien dessus",
-      "copy": "Copier le lien",
-      "newLink": "Nouveau lien",
-      "linkFailed": "Impossible de créer un lien ({code}).",
-      "security": "Le lien permet uniquement au téléphone de voir quelle enceinte joue et d’envoyer son enregistrement pour cette mesure. Il fonctionne {min} min et s’arrête à la fin de la mesure.",
-      "sameNetwork": "Le téléphone doit être sur le même réseau que le pont.",
-      "step1": "Sur le téléphone, appuyez sur Démarrer : il enregistre et les enceintes jouent une par une.",
-      "step2": "Ou appuyez ici sur « Lire la séquence » pendant que le téléphone enregistre.",
-      "step3": "Une fois la séquence terminée, le téléphone envoie l’enregistrement ; les résultats apparaissent ici.",
-      "play": "Lire la séquence ({n})",
-      "measureIt": "La mesurer",
-      "notYet": "Pas encore mesurée",
-      "lead": "Démarrage : chaque enceinte est silencieuse un instant…",
-      "now": "Maintenant : {name} seule ({n}/{total})",
-      "pause": "Pause : passez à l’enceinte suivante…",
-      "measured": "L’enregistrement du téléphone est mesuré.",
-      "waitingUpload": "La séquence est terminée : en attente de l’enregistrement du téléphone…",
-      "failed": "La séquence s’est arrêtée ({code}).",
-      "certificate": "Votre téléphone signalera une fois le certificat — acceptez-le pour enregistrer directement dans le navigateur.",
-      "httpFallback": "Sans le certificat, utilisez le lien simple (l’enregistreur du téléphone) :",
-      "keepsDelay": "Non mesurées, elles gardent leur délai actuel : {names}"
-    },
-    "input": {
-      "help": "Le pont enregistre les clics depuis {name} pendant que chaque enceinte joue seule à tour de rôle, puis les mesure toutes à partir de ce seul enregistrement.",
-      "recording": "Le pont enregistre la séquence…",
-      "play": "Enregistrer depuis le pont ({n})",
-      "measuring": "Mesure de l’enregistrement…",
-      "measured": "L’enregistrement du pont est mesuré.",
-      "unavailable": "Le périphérique d’écoute « {name} » n’est plus disponible. Mesurez avec le téléphone.",
-      "busy": "Le périphérique d’écoute « {name} » est occupé par la source. Mesurez avec le téléphone.",
-      "latencyNote": "Remarque : la latence d’entrée n’est pas calibrée — un délai constant décale toutes les enceintes de la même façon ; le résultat relatif n’est donc pas affecté."
-    },
-    "tuneLink": "Accorder avec votre groupe →",
-    "noGroupHelp": "{name} ne fait partie d’aucun groupe de synchronisation. Pour l’accorder avec d’autres, créez un groupe de synchronisation dans Groupes et ajoutez-y cette enceinte.",
-    "noGroupLink": "Ouvrir Groupes →"
   },
   "server": {
     "action": {

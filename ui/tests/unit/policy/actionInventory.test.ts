@@ -64,9 +64,9 @@ describe('action policy inventory', () => {
 })
 
 describe('long operations', () => {
-  it('scan, pairing, update, restart and measurement all show progress through LongOperation', () => {
+  it('scan, pairing, update and restart all show progress through LongOperation', () => {
     const users = files.filter(([, text]) => /<LongOperation\b/.test(text)).map(([path]) => path)
-    for (const expected of ['AddSpeakerDialog.vue', 'RestartBanner.vue', 'UpdateDialog.vue', 'MeasureWizard.vue']) {
+    for (const expected of ['AddSpeakerDialog.vue', 'RestartBanner.vue', 'UpdateDialog.vue']) {
       expect(users.some((p) => p.endsWith(expected)), expected).toBe(true)
     }
   })

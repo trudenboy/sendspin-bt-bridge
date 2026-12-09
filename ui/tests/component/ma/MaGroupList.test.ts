@@ -6,7 +6,6 @@ import MaGroupList from '@/components/ma/MaGroupList.vue'
 import en from '@/i18n/locales/en.json'
 import type { MaGroup } from '@/api/types'
 import { useBridgeStore } from '@/stores/bridge'
-import { createRouter, createMemoryHistory } from 'vue-router'
 
 let mockGroupsResult: MaGroup[] = []
 const getGroupsSpy = vi.fn(() => Promise.resolve(mockGroupsResult))
@@ -116,22 +115,22 @@ describe('MaGroupList', () => {
     }
   })
 
-  it('opens group sync tuning from the group card', async () => {
+  it('opens Music Assistant Sendspin Sync from the group card when MA URL is known', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
     mockGroupsResult = [{ id: 'syncgroup_x', name: 'Downstairs', members: [] }]
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/', component: { template: '<div />' } },
-        { path: '/sync/:groupId', name: 'sync', component: { template: '<div />' } },
-      ],
-    })
-    await router.push('/')
-    const wrapper = mount(MaGroupList, { global: { plugins: [buildI18n(), router] } })
+    useBridgeStore().snapshot = { devices: [], groups: [], bridge: { ma_web_url: 'http://ma:8095/' } } as never
+    const wrapper = mount(MaGroupList, { global: { plugins: [buildI18n()] } })
     await flushPromises()
-    await wrapper.findAll('button').find((b) => b.text() === 'Sync')!.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text().includes('Calibrate in Music Assistant'))!.trigger('click')
+    expect(open).toHaveBeenCalledWith('http://ma:8095/#/settings/sendspin/sync', '_blank', 'noopener,noreferrer')
+    open.mockRestore()
+  })
+
+  it('hides the Music Assistant sync button on group cards when MA URL is absent', async () => {
+    mockGroupsResult = [{ id: 'syncgroup_x', name: 'Downstairs', members: [] }]
+    const wrapper = mount(MaGroupList, { global: { plugins: [buildI18n()] } })
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('sync')
-    expect(router.currentRoute.value.params.groupId).toBe('syncgroup_x')
+    expect(wrapper.text()).not.toContain('Calibrate in Music Assistant')
   })
 
   it('offers to create a group in Music Assistant on the empty page', async () => {

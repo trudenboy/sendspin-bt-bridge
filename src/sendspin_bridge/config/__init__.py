@@ -229,8 +229,6 @@ DEFAULT_CONFIG = {
     # Each entry: {"id", "token_hash", "label", "created", "last_used"}.
     # Plain tokens are returned once at issuance and never persisted.
     "AUTH_TOKENS": [],
-    # Named per-group delay profiles for the Sync screen (see sync_tuning).
-    "SYNC_PROFILES": [],
 }
 
 logger = logging.getLogger(__name__)
@@ -742,53 +740,41 @@ def load_player_state_for_mac(mac: str) -> dict:
     return dict(state) if isinstance(state, dict) else {}
 
 
-def resolve_air_latency(
-    player_cfg: Mapping[str, Any], codec: str | None, rate: int | None, adapter: str | None
+def resolve_air_host_offset(
+    state_entry: Mapping[str, Any] | None, codec: str | None, rate: int | None, adapter: str | None
 ) -> float | None:
-    """The player's air-to-sound latency (ms) for this codec, SBC rate and adapter MAC, or None (R-12)."""
-    from sendspin_bridge.config.players import resolve_air_latency as _resolve
+    """Cached host-side A2DP offset ``P`` (ms) for this key, or ``None`` until 3 consistent starts."""
+    from sendspin_bridge.config.players import resolve_air_host_offset as _resolve
 
-    return _resolve(player_cfg, codec, rate, adapter)
-
-
-def upsert_air_latency(entries: list[dict], entry: dict, *, max_entries: int = 8) -> list[dict]:
-    """*entries* with *entry* saved under its (codec, rate, adapter) key; the oldest beyond *max_entries* go."""
-    from sendspin_bridge.config.players import upsert_air_latency as _upsert
-
-    return _upsert(entries, entry, max_entries=max_entries)
+    return _resolve(state_entry, codec, rate, adapter)
 
 
-def resolve_air_learned(
-    player_cfg: Mapping[str, Any], codec: str | None, rate: int | None, adapter: str | None
-) -> tuple[float, float, int] | None:
-    """The player's learned ``(latency_ms, d_ref_ms, starts)`` for this key, or None below 2 samples."""
-    from sendspin_bridge.config.players import resolve_air_learned as _resolve
-
-    return _resolve(player_cfg, codec, rate, adapter)
-
-
-def save_air_learned_sample(player_id: str | None, key: tuple[str, int, str], x_ms: float, d_out_ms: float) -> None:
-    """Persist one learned (sample, delay) pair of a player under its ``air_learned_latency``."""
+def save_air_host_offset_sample(player_id: str | None, key: tuple[str, int, str], offset_ms: float) -> None:
+    """Persist one clean-start host-offset sample in volatile ``PLAYER_STATE[player_id].air_host_offset``."""
     if not player_id or not CONFIG_FILE.exists():
         return
 
     def _record(cfg: dict) -> None:
         from datetime import UTC, datetime
 
-        from sendspin_bridge.config.players import find_player_by_id, record_air_learned_sample
+        from sendspin_bridge.config.players import find_player_by_id, player_state, record_air_host_offset
 
         player = find_player_by_id(cfg, player_id)
         if player is None:
-            logger.warning("Skipping learned air sample for unknown player %s", player_id)
+            logger.warning("Skipping air host offset sample for unknown player %s", player_id)
             return
-        player["air_learned_latency"] = record_air_learned_sample(
-            player.get("air_learned_latency"), key, x_ms, d_out_ms, datetime.now(UTC).isoformat(timespec="seconds")
+        state = player_state(cfg, player_id)
+        state["air_host_offset"] = record_air_host_offset(
+            state.get("air_host_offset"),
+            key,
+            offset_ms,
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     try:
         update_config(_record)
     except (OSError, json.JSONDecodeError, ValueError) as e:
-        logger.warning("Could not save learned air sample for %s: %s", player_id, e)
+        logger.warning("Could not save air host offset sample for %s: %s", player_id, e)
 
 
 def effective_playout_mode(player_cfg: Mapping[str, Any], cfg: Mapping[str, Any]) -> str:

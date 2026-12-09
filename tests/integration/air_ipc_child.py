@@ -41,7 +41,7 @@ async def main() -> None:
             client_name="Air child",
             identity_path=str(Path(tmp) / "identity.key"),
             playout_mode="measure",
-            air_sensor={"enabled": True, "latency_ms": None},
+            air_sensor={"enabled": True, "host_offset_ms": None},
         )
         status: dict = {}
         daemon = BridgeDaemon(args, status, None)

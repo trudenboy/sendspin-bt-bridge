@@ -1510,9 +1510,9 @@
         "label": "Consenti il profilo cuffie (chiamate)",
         "help": "Disattivato mantiene l’altoparlante su A2DP per la musica e riporta la scheda indietro se l’host ripristina un profilo cuffie. Attivato consente a un’altra app di usare il microfono dell’altoparlante per le chiamate; il suono scende a 8 kHz mono mentre quel profilo è attivo."
       },
-      "calibration_bed": {
-        "label": "Mantieni sveglio questo altoparlante durante la taratura",
-        "help": "Alcuni amplificatori non riattivano mai l’audio per i brevi clic di calibrazione dopo il silenzio, rendendo inudibile il suono della taratura. Attivato riproduce un rumore soffice solo su questo altoparlante mentre è in corso una sessione di taratura del gruppo; gli altri altoparlanti mantengono i clic puliti."
+      "warm_hold_seconds": {
+        "label": "Mantenimento attivo dopo stop",
+        "help": "Secondi in cui l'uscita audio rimane aperta tra un brano o una scansione e l'altra."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "Latenza host",
         "sinkRate": "Frequenza del sink",
         "clockSlew": "Deriva dell’orologio",
-        "warm": "Riscaldamento"
+        "warm": "Riscaldamento",
+        "warmHold": "Mantenimento attivo",
+        "measurementMode": "Modalità misura"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "Stato",
         "host": "Posizionamento host",
-        "air": "Errore aria",
         "confidence": "Affidabilità",
         "psr": "Rapporto di picco (PSR)",
-        "lock": "Ultima conferma",
-        "learnedTarget": "Obiettivo aria"
+        "lock": "Ultima conferma"
       },
-      "needsCalibration": "Richiede taratura",
       "agoSeconds": "{s} s fa",
       "reasons": {
         "needs_measure": "Richiede la sincronia di riproduzione in modalità misura o correzione.",
@@ -1604,34 +1603,25 @@
         "codec": "L’altoparlante usa {codec}; è supportato solo SBC.",
         "unknown": "Motivo: {reason}"
       },
-      "calibration": {
-        "title": "Tarature",
-        "line": "Latenza aria-suono: {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "Dimentica",
-        "forgetTitle": "Dimenticare questa taratura?",
-        "forgetConfirm": "{name} viene indicato come non tarato per {codec} {rate} kHz su {adapter} finché la procedura guidata di sincronizzazione non lo misura di nuovo."
-      },
       "correction": {
-        "target": "Correzione aria: {target}",
-        "calibrated": "tarato ({ms} ms)",
-        "learned": "appreso ({n} avvii)",
-        "noData": "nessun dato (apprendimento: {n} di {need} avvii)",
-        "inactive": "inattivo: non agganciato",
         "bias": "Bias aria {value} ms",
         "corrections": "Correzioni aria {n}",
-        "trimEarly": "Ritocco di compensazione {value} ms (obiettivo {ms} ms in anticipo)",
-        "trimLate": "Ritocco di compensazione {value} ms (obiettivo {ms} ms in ritardo)"
-      },
-      "learned": {
-        "title": "Latenze apprese",
-        "line": "Appresa: {latency} ms con {delay} ms di compensazione · {codec} · {adapter} · {starts} avvii",
-        "forget": "Dimentica",
-        "forgetTitle": "Dimenticare questa latenza appresa?",
-        "forgetConfirm": "{name} ricomincia ad apprendere la sua latenza per {codec} {rate} kHz su {adapter}. Anche una taratura per essa viene dimenticata."
-      },
-      "learnedValue": "≈{ms} ms (appresa)"
+        "state": "Bias aereo: {state}",
+        "states": {
+          "none": "nessuno",
+          "seeded": "precaricato",
+          "seeding": "inizializzazione",
+          "active": "attivo",
+          "held": "mantenuto"
+        }
+      }
     },
-    "details": "Dettagli tecnici"
+    "details": "Dettagli tecnici",
+    "maSync": {
+      "label": "Calibrazione sincronizzazione",
+      "help": "La calibrazione acustica e la correzione ambientale si eseguono in Music Assistant (Impostazioni -> Sendspin Sync).",
+      "open": "Calibra in Music Assistant"
+    }
   },
   "system": {
     "bridge": "Bridge",
@@ -1694,8 +1684,7 @@
     "diagnostics": "Diagnostica",
     "diagnosticsShort": "Stato",
     "hardware": "Hardware",
-    "hardwareShort": "Hardware",
-    "sync": "Sincronia di gruppo"
+    "hardwareShort": "Hardware"
   },
   "home": {
     "connected": "{n} di {total} connessi via Bluetooth",
@@ -1814,471 +1803,6 @@
     "removeMessage": "Il suo lettore sparisce da Music Assistant e la sua associazione Bluetooth viene rimossa. Per usarlo di nuovo, aggiungilo come nuovo altoparlante.",
     "settings": "Impostazioni",
     "repairTitle": "Associare di nuovo {name}?"
-  },
-  "sync": {
-    "open": "Sincronia",
-    "tuneGroup": "Regola l’intero gruppo",
-    "tuneGroupHelp": "Allinea in una volta tutti gli altoparlanti del gruppo Music Assistant di questo lettore.",
-    "backToGroups": "Torna ai gruppi",
-    "tabs": {
-      "group": "Gruppo",
-      "manual": "Manuale",
-      "measure": "Misura"
-    },
-    "members": "Membri",
-    "delay": "{ms} ms",
-    "delayHeading": "Compensazione della latenza (più grande = prima)",
-    "sign": "+ suona prima · − suona dopo",
-    "noMembers": "Questo gruppo non ha membri.",
-    "loadError": "Impossibile leggere i membri del gruppo ({code}).",
-    "restoreFailed": "Impossibile ripristinare il gruppo",
-    "restoreFailedHelp": "La regolazione è stata interrotta da un riavvio, quindi alcuni altoparlanti potrebbero essere ancora disattivati ({code}). Il bridge continua a provare.",
-    "manualIntro": "Riproduci i clic sul gruppo e regola ogni altoparlante a orecchio.",
-    "measureIntro": "Misura ogni altoparlante con un microfono, poi rifinisci a orecchio.",
-    "switchToManual": "Nessun microfono? Regola a orecchio.",
-    "switchToMeasure": "Hai un telefono o un portatile con microfono? Misura invece.",
-    "state": {
-      "idle": "Nessuna regolazione in corso",
-      "created": "Avvio",
-      "measuring": "Misura",
-      "proposed": "Misurato",
-      "applying": "Applicazione dei ritardi",
-      "tuning": "Regolazione a orecchio",
-      "restoring": "Ripristino del gruppo",
-      "done": "Fatto",
-      "cancelled": "Annullata",
-      "failed": "Non riuscita"
-    },
-    "status": {
-      "prepare": "Preparazione del gruppo",
-      "measure": "Misura",
-      "tune": "Regolazione a orecchio",
-      "done": "Fatto",
-      "elsewhere": "Regolazione su un altro dispositivo"
-    },
-    "groupError": "Impossibile aprire questo gruppo ({code}). Verifica che Music Assistant sia raggiungibile e che il gruppo esista ancora.",
-    "origin": {
-      "other": "Non regolabile"
-    },
-    "measuredAgo": "Misurato {age}",
-    "noDelay": "Nessuna latenza dichiarata",
-    "actions": {
-      "title": "Regola",
-      "manual": "Regolazione manuale",
-      "semi": "Misura con un microfono",
-      "manualHelp": "Nessun microfono necessario. Ideale per piccole correzioni che riesci a sentire.",
-      "semiHelp": "Circa un minuto per altoparlante. Senti e regoli i ritardi misurati prima di concludere."
-    },
-    "profiles": {
-      "title": "Profili",
-      "apply": "Applica",
-      "saveCurrent": "Salva attuale come…",
-      "rename": "Rinomina",
-      "delete": "Elimina",
-      "empty": "Nessun profilo. Salva i ritardi attuali per ritrovarli più tardi.",
-      "skipped": "{n} membro saltato | {n} membri saltati",
-      "notInGroup": "Non nel gruppo: {names}",
-      "name": "Nome",
-      "notes": "Note (facoltative)",
-      "save": "Salva",
-      "cancel": "Annulla",
-      "applyTitle": "Applica “{name}”",
-      "confirmApply": "Applica questi ritardi",
-      "member": "Altoparlante",
-      "change": "Attuale → profilo",
-      "noChanges": "Nessuno degli altoparlanti del gruppo è in questo profilo.",
-      "unchanged": "invariato",
-      "applied": "Applicato “{name}”.",
-      "saved": "Salvato “{name}”.",
-      "renamed": "Rinominato in “{name}”.",
-      "deleted": "Eliminato “{name}”.",
-      "deleteTitle": "Eliminare “{name}”?",
-      "deleteMessage": "I ritardi restano come sono; viene rimosso solo il profilo salvato.",
-      "renameLabel": "Nuovo nome per “{name}”",
-      "failed": "Non ha funzionato ({code}).",
-      "kind": {
-        "device": "Agli altoparlanti",
-        "position": "Da una posizione di ascolto"
-      },
-      "playerId": "ID lettore {id}",
-      "nameRequired": "Inserisci un nome."
-    },
-    "listen": {
-      "title": "Ascolta",
-      "play": "Riproduci clic",
-      "stop": "Ferma clic",
-      "solo": "Solo questo altoparlante",
-      "soloHelp": "Scegli un altoparlante per sentirlo da solo (gli altri vengono disattivati), oppure Tutti.",
-      "soloMember": "Solo {name}",
-      "everyone": "Tutti",
-      "ab": "Confronta due",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "Due altoparlanti si alternano ogni quattro secondi.",
-      "idle": "Clic fermati.",
-      "playing": "Clic in riproduzione su ogni altoparlante.",
-      "soloed": "Clic in riproduzione solo su {name}.",
-      "alternating": "Alternanza tra {a} e {b}.",
-      "failed": "Non ha funzionato ({code}).",
-      "needsClicks": "Riproduci i clic per ascoltare gli altoparlanti da soli o confrontarli.",
-      "playHelp": "Riproduce la traccia di clic sul gruppo (3 minuti; riprodurla di nuovo quando si ferma). Sostituisce la coda del gruppo. Ferma clic ferma solo la traccia di clic."
-    },
-    "sound": {
-      "label": "Suono",
-      "clicks": "Clic",
-      "accent": "Clic con accento",
-      "noise": "Rumore",
-      "hint": {
-        "clicks": "Un clic al secondo: sposta i ritardi finché il clic di ogni altoparlante non suona come uno solo.",
-        "accent": "Ogni 4° clic è più forte e più acuto: mostra quando un altoparlante è fuori di centinaia di ms.",
-        "noise": "Per due altoparlanti: mettiti a metà; allineati, il rumore suona al centro, altrimenti suona vuoto e con problemi di fase."
-      }
-    },
-    "manual": {
-      "title": "Compensazione della latenza",
-      "help": "Un valore più grande fa suonare un altoparlante prima. Le modifiche vengono applicate e salvate subito, anche chiudendo la pagina. Scarta modifiche ripristina i valori iniziali; Termina regolazione ferma i clic.",
-      "reset": "Ripristina i ritardi iniziali",
-      "resetDone": "I ritardi sono tornati al punto di partenza di questa regolazione.",
-      "minus": "−{n} ms (dopo)",
-      "plus": "+{n} ms (prima)",
-      "valueLabel": "Compensazione della latenza di {name} in ms",
-      "departed": "Ha lasciato il gruppo",
-      "startFailed": "Impossibile avviare la regolazione manuale ({code}).",
-      "busy": "È in corso una misura per questo gruppo. Concludila prima nella scheda Misura.",
-      "saveOnLeave": "Mantenere le modifiche ai ritardi?",
-      "saveOnLeaveHelp": "Le modifiche ai ritardi sono già applicate. Mantienile oppure ripristina i valori dall’inizio di questa regolazione.",
-      "saveConfirm": "Mantieni modifiche",
-      "saveDecline": "Scarta modifiche",
-      "nudges": "Regola {name}",
-      "writeForbidden": "Music Assistant ha rifiutato di modificare {name}: questo account non ha il permesso di cambiare le impostazioni dei lettori.",
-      "writeFailed": "Impossibile modificare {name} ({code}). Il ritardo mostrato è quello che Music Assistant ha in memoria.",
-      "ended": "Questa regolazione è terminata (timeout o chiusura su un altro dispositivo). I ritardi restano come sono. Premi Avvia clic per regolare di nuovo.",
-      "measured": "Misurato: {ms} ms ({change})",
-      "resetMeasured": "Ripristina al valore misurato",
-      "resetMeasuredMember": "Riporta {name} al ritardo misurato",
-      "endedNotice": "Regolazione manuale terminata: i clic si sono fermati, ogni altoparlante è riattivato e i volumi sono tornati.",
-      "startHelp": "L’avvio interrompe ciò che il gruppo sta riproducendo e riproduce una traccia di clic. Nulla parte finché non premi il pulsante.",
-      "startClicks": "Avvia clic",
-      "volumes": "Volume",
-      "needStart": "Premi Avvia clic per regolare.",
-      "save": "Termina regolazione",
-      "saved": "Regolazione terminata",
-      "discard": "Scarta modifiche",
-      "unsaved": "Modificato dall’inizio della regolazione",
-      "listenOne": "Ascolta un altoparlante / confronta due",
-      "stillRestoring": "Il gruppo è ancora in fase di ripristino dopo l’ultima regolazione. Riprova tra un momento."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "Questo browser non può registrare qui. Il microfono richiede HTTPS (o localhost) e un browser aggiornato.",
-        "permission": "Accesso al microfono negato. Consenti il microfono per questa pagina nelle impostazioni del browser e riprova.",
-        "no_microphone": "Nessun microfono trovato su questo dispositivo.",
-        "mic_busy": "Il microfono è in uso da un’altra app o non è stato possibile avviarlo.",
-        "worklet": "Impossibile caricare il modulo di registrazione. Ricarica la pagina e riprova.",
-        "not_open": "Il microfono non è aperto.",
-        "busy": "È già in corso una registrazione.",
-        "interrupted": "L’audio è stato interrotto (la pagina era in background o un’altra app ha preso l’audio). Tocca per continuare; gli altoparlanti interessati vengono misurati di nuovo.",
-        "timeout": "La registrazione non è terminata in tempo.",
-        "mic_lost": "Il microfono si è fermato (scollegato o accesso revocato). Aprilo di nuovo per continuare; gli altoparlanti interessati vengono misurati di nuovo.",
-        "failed": "Registrazione non riuscita."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "Preparazione",
-        "measure": "Misura",
-        "tune": "Regolazione",
-        "done": "Fatto"
-      },
-      "steps": {
-        "prepare": "Dove e come",
-        "clicker": "Ferma la musica, avvia i clic",
-        "volume": "Imposta il volume",
-        "members": "Altoparlante per altoparlante",
-        "tune": "Ascolta e regola",
-        "done": "Fine"
-      },
-      "notice": {
-        "title": "Durante la misura non viene riprodotto nient’altro.",
-        "help": "La traccia di clic parte sul gruppo quando avvii i clic; se il gruppo sta riproducendo, prima lo interrompe. Mentre un altoparlante viene misurato, gli altri sono disattivati. Al termine, ogni altoparlante che il bridge ha disattivato viene riattivato, i volumi tornano come prima e i clic si fermano.",
-        "queue": "La calibrazione sostituisce la coda del gruppo con la traccia di clic; riavvia la tua musica dopo."
-      },
-      "point": {
-        "legend": "Dove misurerai?",
-        "device": "A ogni altoparlante",
-        "deviceHelp": "Tieni il telefono vicino a ciascun altoparlante, uno alla volta. 6 s per altoparlante; allinea i dispositivi tra loro.",
-        "position": "Dalla posizione di ascolto",
-        "positionHelp": "Resta dove ascolti di solito. 12 s per altoparlante; include il tempo che il suono impiega ad arrivarti."
-      },
-      "micPermission": "Il browser chiederà il microfono. Le registrazioni restano in memoria e vengono inviate solo a questo bridge.",
-      "holdStill": "Suggerimento: tieni la stanza silenziosa e il telefono fermo durante la registrazione.",
-      "estimate": "Richiede circa {min} minuti.",
-      "byEar": "Puoi comunque regolare a orecchio:",
-      "start": "Consenti il microfono e avvia",
-      "micDenied": "Impossibile usare il microfono.",
-      "startFailed": "Impossibile avviare la misura ({code}).",
-      "level": {
-        "help": "Il misuratore del microfono dovrebbe saltare a ogni clic.",
-        "meter": "Microfono",
-        "tooQuiet": "Troppo piano: alza il gruppo o avvicinati.",
-        "tooLoud": "Troppo forte: abbassa un po’ il gruppo o allontanati.",
-        "fine": "Il microfono sente i clic.",
-        "value": "{pct} %"
-      },
-      "members": {
-        "help": "Misura ogni altoparlante singolarmente. Puoi ripetere qualsiasi altoparlante.",
-        "order": "L’ordine serve solo per comodità (giro della stanza); non cambia il risultato.",
-        "moveUp": "Sposta {name} su",
-        "moveDown": "Sposta {name} giù",
-        "notMeasured": "Non misurati (non regolabili): {names}",
-        "left": "Registra o salta ogni altoparlante per continuare ({n} rimanenti). | Registra o salta ogni altoparlante per continuare ({n} rimanenti)."
-      },
-      "hint": {
-        "notHeard": "Non sentito: alza {name} o avvicinati, poi Ripeti — oppure Salta.",
-        "unstable": "Instabile: tieni la stanza silenziosa e il telefono fermo, poi Ripeti — oppure Salta.",
-        "reason": {
-          "clipped": "La registrazione è saturata: il telefono era troppo vicino o {name} troppo forte. Allontanalo o abbassa {name}, poi Ripeti.",
-          "quiet": "La registrazione è quasi silenziosa: avvicina il telefono a {name}, poi Ripeti.",
-          "lowSnr": "I clic si sono persi nel rumore della stanza: mantieni la stanza silenziosa o avvicina il telefono a {name}, poi Ripeti.",
-          "noClicks": "Nella registrazione non sono stati trovati clic di {name}: verifica che li riproduca e avvicina il telefono, poi Ripeti.",
-          "tooFewClicks": "Sono stati sentiti troppo pochi clic di {name}: il telefono potrebbe aver perso parte della finestra — Ripeti."
-        }
-      },
-      "holdNear": "Tieni il telefono a 30–50 cm da {name}",
-      "stayPut": "Resta dove sei",
-      "record": "Registra",
-      "recordMember": "Registra {name}",
-      "repeat": "Ripeti",
-      "repeatMember": "Ripeti {name}",
-      "skip": "Salta",
-      "skipMember": "Salta {name}",
-      "soloing": "Riproduzione di {name} da solo…",
-      "recording": "Registrazione di {name}…",
-      "heard": "Sentito",
-      "notHeard": "Non sentito",
-      "unstable": "Instabile",
-      "skipped": "Saltato",
-      "departed": "Ha lasciato il gruppo",
-      "confidence": "{pct} %",
-      "redo": "Registra di nuovo",
-      "result": "{name}: {result}",
-      "restartRound": "L’orologio del microfono è stato interrotto, quindi registra ancora una volta gli altoparlanti contrassegnati “Registra di nuovo”.",
-      "tapToContinue": "Tocca per continuare",
-      "micLost": "Il microfono si è fermato (scollegato o accesso revocato).",
-      "reopen": "Riapri il microfono",
-      "failed": "Non ha funzionato ({code}).",
-      "ended": "La misura è terminata (timeout o chiusura su un altro dispositivo). Gli altoparlanti disattivati vengono riattivati e i suoi clic si sono fermati.",
-      "next": "Avanti",
-      "back": "Indietro",
-      "cancel": "Annulla",
-      "toTune": "Applica i ritardi misurati e ascolta",
-      "memberGone": "{name} ha lasciato il gruppo; la misura prosegue senza di esso.",
-      "computing": "Calcolo dei ritardi…",
-      "proposalFailed": "Impossibile calcolare i ritardi ({code}).",
-      "retry": "Riprova",
-      "applying": "Applicazione dei ritardi misurati…",
-      "applyFailed": "Impossibile applicare i ritardi ({code}).",
-      "capture": {
-        "legend": "Cosa registrerà?",
-        "device": "Il microfono di questo dispositivo",
-        "deviceHelp": "Porta questo dispositivo vicino a ogni altoparlante. Richiede HTTPS (o localhost) per il microfono.",
-        "phone": "Un telefono (scansiona un codice QR)",
-        "phoneHelp": "Apri la pagina di cattura su un telefono; registra tutti gli altoparlanti in una volta e invia la registrazione. Funziona anche con HTTP semplice (con il registratore del telefono).",
-        "inputHelp": "Il bridge registra i clic da «{name}»; non serve portare nulla né concedere il permesso al microfono.",
-        "inputMissing": "Scegli un dispositivo di ascolto da cui il bridge può registrare.",
-        "usePhone": "Misura invece con un telefono"
-      },
-      "startPhone": "Avvia"
-    },
-    "verification": {
-      "start": "Verifica con una nuova registrazione",
-      "help": "Registra nuovamente i clic con l’ingresso del bridge o il telefono per misurare lo scarto residuo dopo l’applicazione. La verifica non cambia i ritardi applicati.",
-      "predicted": "Misurato prima dell’applicazione: {before} ms; scarto residuo previsto per la proposta originale: {after} ms (non misurato di nuovo).",
-      "measured": "Scarto residuo misurato: {ms} ms.",
-      "passed": "Tutti gli altoparlanti verificati rientrano nello scarto consentito.",
-      "needsWork": "La verifica è incompleta oppure il gruppo richiede ancora una regolazione.",
-      "changed": "Il timing è cambiato durante la verifica. Verifica nuovamente; i ritardi applicati sono stati mantenuti."
-    },
-    "tune": {
-      "help": "I ritardi misurati vengono applicati e i clic continuano. Ascolta ogni altoparlante da solo o confrontane due, regola a mano qualsiasi ritardo, poi concludi.",
-      "kept": "Non sentiti o saltati, quindi il loro ritardo è invariato: {names}",
-      "ready": "I ritardi misurati sono applicati. Ascolta e regola.",
-      "finish": "Concludi",
-      "finishSave": "Concludi e salva come profilo…",
-      "saveTitle": "Concludi e salva come profilo",
-      "saveConfirm": "Salva e concludi"
-    },
-    "air": {
-      "title": "Latenza Bluetooth misurata",
-      "help": "Quanto tempo impiega ogni altoparlante del bridge dalla ricezione dell’audio via Bluetooth alla riproduzione, misurato dalla registrazione del telefono. Viene confrontato con un riferimento il cui suono è in orario, come un lettore web in cuffia o un’uscita via cavo. Un riferimento con un proprio ritardo (casse del PC, cuffie Bluetooth) rende ogni valore sbagliato di altrettanto. I valori salvati sono usati dal bridge per conto proprio; non sono l’impostazione del ritardo dell’altoparlante.",
-      "reference": "Riferimento",
-      "referencePick": "Scegli un riferimento…",
-      "referenceHint": "Scegli cuffie, un’uscita via cavo o un altro riferimento che riproduce in orario. Diventa anche il riferimento per i ritardi proposti.",
-      "referenceFailed": "Impossibile impostare il riferimento ({code}).",
-      "value": "Latenza Bluetooth misurata: {ms} ms",
-      "hint": "l’altoparlante dichiara {ms} ms",
-      "save": "Salva questa latenza Bluetooth",
-      "saveButton": "Salva",
-      "saveFailed": "Impossibile salvare ({code}).",
-      "outOfRange": "fuori da {min}–{max} ms, impossibile salvare",
-      "reasons": {
-        "not_effective": "Il sensore radio non era attivo per questo altoparlante",
-        "no_reference": "Scegli prima un riferimento",
-        "not_measured": "Questo altoparlante o il riferimento non sono stati sentiti",
-        "not_sbc": "L’altoparlante non riproduce SBC",
-        "air_epoch_changed": "Il suo flusso Bluetooth è ripartito durante il suo turno",
-        "air_delay_changed": "La compensazione della latenza dell’altoparlante è cambiata durante la registrazione.",
-        "no_air_clicks": "I suoi clic non sono stati trovati via radio",
-        "no_written_clicks": "I suoi clic non sono stati trovati in ciò che il bridge ha scritto",
-        "fold_failed": "La misura via radio per questo altoparlante non è stata completata",
-        "no_air_frames": "Durante il suo turno non è stato visto alcun audio Bluetooth da questo altoparlante via radio"
-      },
-      "valueSaved": "Latenza Bluetooth misurata: {ms} ms, salvata"
-    },
-    "cancel": {
-      "title": "Interrompere la misura?",
-      "message": "Le registrazioni finora andranno perse. Gli altoparlanti disattivati dal bridge vengono riattivati, i volumi tornano e i clic si fermano.",
-      "tuneTitle": "Interrompere e ripristinare i ritardi?",
-      "tuneMessage": "I ritardi tornano a com’erano prima della misura. Gli altoparlanti disattivati dal bridge vengono riattivati, i volumi tornano e i clic si fermano.",
-      "confirm": "Interrompi",
-      "keep": "Continua",
-      "done": "Misura annullata. Altoparlanti riattivati, volumi ripristinati, clic fermati.",
-      "resetFailed": "Impossibile ripristinare i ritardi ({code}); la regolazione resta aperta. Riprova."
-    },
-    "reloaded": {
-      "manual": "La regolazione manuale è terminata al ricaricamento della pagina. I ritardi restano come erano.",
-      "measure": "La misura è terminata al ricaricamento della pagina."
-    },
-    "joinManual": {
-      "title": "La regolazione manuale è aperta su un altro dispositivo",
-      "help": "Unisciti per ascoltare e regolare da qui, oppure concludila. Uscire da questa pagina non la termina mai.",
-      "join": "Unisciti"
-    },
-    "readOnly": "Regolazione in corso su un altro dispositivo",
-    "readOnlyHelp": "Questa pagina mostra solo il gruppo finché quella regolazione non termina.",
-    "restoreRetrying": "Impossibile raggiungere Music Assistant ({code}), quindi alcuni altoparlanti potrebbero essere ancora disattivati o riprodurre clic. Il bridge continua a provare.",
-    "proposal": {
-      "name": "Nome del profilo",
-      "nameRequired": "Inserisci un nome.",
-      "defaultName": "Misurato {date}",
-      "warnings": "Avvisi",
-      "clampedWarning": "Alcuni ritardi sono stati limitati a 0–5000 ms; la differenza rimasta è di circa {ms} ms.",
-      "largeWarning": "Un ritardo superiore a 2000 ms richiede che Music Assistant invii l’audio molto in anticipo; gli altoparlanti con buffer piccoli potrebbero saltare.",
-      "forbidden": "Music Assistant ha rifiutato di modificare i ritardi: questo account non può cambiare le impostazioni dei lettori. Imposta questi valori a mano in Music Assistant:",
-      "forbiddenHint": "Oppure riconnetti Music Assistant con un account amministratore nelle impostazioni del bridge e riprova.",
-      "copy": "Copia valori",
-      "copied": "Copiato.",
-      "copyFailed": "Impossibile copiare; seleziona i valori e copiali a mano."
-    },
-    "done": {
-      "restoring": "Ripristino del gruppo…",
-      "restoringHelp": "Riportiamo i volumi, riattiviamo gli altoparlanti e fermiamo i clic. I ritardi restano come li hai lasciati.",
-      "restored": "Gruppo ripristinato",
-      "restoredHelp": "Ogni altoparlante è riattivato, i volumi sono tornati e i clic si sono fermati. I nuovi ritardi restano; riavvia la tua musica in Music Assistant.",
-      "saved": "Salvato come profilo “{name}”.",
-      "saveFailed": "I ritardi sono mantenuti, ma il profilo non è stato salvato ({code}).",
-      "listen": "Ascolto rapido",
-      "listenHelp": "I clic vengono riprodotti su tutto il gruppo per 10 s, poi si fermano.",
-      "listening": "Clic in riproduzione su tutto il gruppo…",
-      "listenFailed": "Impossibile riprodurre i clic ({code}).",
-      "again": "Misura di nuovo",
-      "queue": "La coda del gruppo ora contiene solo la traccia di clic: riavvia la tua musica in Music Assistant."
-    },
-    "endForeign": "Termina quella sessione",
-    "endForeignTitle": "Terminare la regolazione sull’altro dispositivo?",
-    "endForeignMessage": "I suoi clic si fermano e il gruppo viene ripristinato. I ritardi già scritti restano come sono.",
-    "signal": {
-      "restarted": "I clic sono ripartiti: registra di nuovo ogni altoparlante."
-    },
-    "prep": {
-      "failed": "Non ha funzionato ({code}).",
-      "group": {
-        "playing": "In riproduzione",
-        "idle": "Fermato",
-        "paused": "In pausa",
-        "unknown": "Sconosciuto"
-      },
-      "clicker": {
-        "help": "La traccia di clic viene riprodotta su ogni altoparlante del gruppo tramite Music Assistant per 3 minuti. Se si ferma, avviala di nuovo.",
-        "start": "Avvia i clic",
-        "again": "Avvia di nuovo i clic",
-        "playing": "I clic sono in riproduzione.",
-        "stopped": "I clic non sono in riproduzione.",
-        "groupPlaying": "Il gruppo sta riproducendo altro: prima fermalo.",
-        "whyDisabled": "Avvia i clic per proseguire.",
-        "left": "Clic: {time} rimanenti",
-        "helpStop": "Il gruppo sta riproducendo qualcosa. Avviare i clic prima lo interrompe, poi riproduce la traccia di clic su ogni altoparlante del gruppo per 3 minuti.",
-        "groupState": "Gruppo:",
-        "stopAndStart": "Ferma la musica e avvia i clic",
-        "confirmTitle": "Fermare la musica del gruppo?",
-        "confirmMessage": "Ciò che il gruppo sta riproducendo si ferma e la sua coda viene sostituita dalla traccia di clic. Riavvia la tua musica dopo."
-      },
-      "volume": {
-        "help": "Imposta un livello a cui i clic siano chiaramente udibili dove misuri.",
-        "noVolume": "Nessun controllo del volume",
-        "silent": "Silenzioso: alza il volume per misurarlo",
-        "back": "I volumi tornano come erano quando concludi."
-      },
-      "skip": "Salta"
-    },
-    "mute": {
-      "unsupported": "{name} non può essere disattivato, quindi gli altri altoparlanti non possono essere misurati uno alla volta mentre è nel gruppo. Saltali, oppure regola a orecchio in Regolazione manuale.",
-      "unsupportedManual": "{name} non può essere disattivato, quindi gli altri altoparlanti non possono essere ascoltati da soli. Tutti e Solo {name} funzionano comunque."
-    },
-    "ready": {
-      "title": "Prima di misurare",
-      "unmutable": "{name} non può essere disattivato. Finché è nel gruppo, gli altri altoparlanti non possono essere misurati uno alla volta. Puoi comunque misurare {name} stesso, oppure regolare a orecchio in Regolazione manuale.",
-      "unavailable": "{name} non è disponibile in Music Assistant (spento o disconnesso), quindi non può essere misurato.",
-      "silent": "{name} è allo 0 %: non verrà sentito. Alzalo nel passaggio del volume, oppure saltalo.",
-      "muted": "{name} è disattivato in Music Assistant. Il bridge lo lascia disattivato, quindi non verrà sentito: riattivalo, oppure saltalo.",
-      "skip": "Salta {name} durante la misura",
-      "skipped": "{name} verrà saltato (tocca per misurarlo)"
-    },
-    "badge": {
-      "unmutable": "Non disattivabile",
-      "unavailable": "Non disponibile",
-      "silent": "Volume 0 %",
-      "muted": "Disattivato"
-    },
-    "phone": {
-      "help": "Apri la pagina di cattura su un telefono. Il bridge poi riproduce i clic su ogni altoparlante da solo, uno dopo l’altro, mentre il telefono registra una sola volta.",
-      "qr": "Codice QR del link di cattura per il telefono",
-      "scan": "Scansiona con la fotocamera del telefono, oppure apri il link su di esso",
-      "copy": "Copia link",
-      "newLink": "Nuovo link",
-      "linkFailed": "Impossibile creare un link ({code}).",
-      "security": "Il link consente al telefono solo di vedere quale altoparlante riproduce e di inviare la sua registrazione per questa misura. Funziona per {min} minuti e si interrompe quando la misura termina.",
-      "sameNetwork": "Il telefono deve essere sulla stessa rete del bridge.",
-      "step1": "Sul telefono, premi Avvia: registra e gli altoparlanti riproducono uno alla volta.",
-      "step2": "Oppure premi “Riproduci la sequenza” qui mentre il telefono registra.",
-      "step3": "Quando la sequenza è finita, il telefono invia la registrazione; i risultati compaiono qui.",
-      "play": "Riproduci la sequenza ({n})",
-      "measureIt": "Misuralo",
-      "notYet": "Non ancora misurato",
-      "lead": "Avvio: ogni altoparlante resta in silenzio per un momento…",
-      "now": "Ora: {name} da solo ({n}/{total})",
-      "pause": "Pausa: spostati verso l’altoparlante successivo…",
-      "measured": "La registrazione del telefono è stata misurata.",
-      "waitingUpload": "La sequenza è finita: in attesa della registrazione del telefono…",
-      "failed": "La sequenza si è fermata ({code}).",
-      "certificate": "Il telefono avviserà del certificato una volta — accettalo per registrare direttamente nel browser.",
-      "httpFallback": "Senza certificato, usa il link semplice (con il registratore del telefono):",
-      "keepsDelay": "Non misurati, mantengono il ritardo attuale: {names}"
-    },
-    "input": {
-      "help": "Il bridge registra i clic da {name} mentre ogni altoparlante suona da solo a turno, poi li misura tutti da quell’unica registrazione.",
-      "recording": "Il bridge sta registrando la sequenza…",
-      "play": "Registra dal bridge ({n})",
-      "measuring": "Misurazione della registrazione…",
-      "measured": "La registrazione del bridge è misurata.",
-      "unavailable": "Il dispositivo di ascolto «{name}» non è più disponibile. Misura con il telefono.",
-      "busy": "Il dispositivo di ascolto «{name}» è occupato dalla sorgente. Misura con il telefono.",
-      "latencyNote": "Nota: la latenza d’ingresso non è calibrata: un ritardo costante sposta tutti gli altoparlanti allo stesso modo, quindi il risultato relativo non cambia."
-    },
-    "tuneLink": "Regola con il tuo gruppo →",
-    "noGroupHelp": "{name} non è in un gruppo di sincronizzazione. Per regolarlo insieme ad altri, crea un gruppo di sincronizzazione in Gruppi e aggiungi questo altoparlante.",
-    "noGroupLink": "Apri Gruppi →"
   },
   "server": {
     "action": {

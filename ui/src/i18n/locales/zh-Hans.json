@@ -1510,9 +1510,9 @@
         "label": "允许耳机配置文件（通话）",
         "help": "关闭时，音箱保持 A2DP 播放音乐；若主机恢复耳机配置文件，会将声卡切回。开启后，其他应用可使用音箱麦克风通话；该配置文件启用期间声音会降为 8 kHz 单声道。"
       },
-      "calibration_bed": {
-        "label": "调音期间保持此音箱唤醒",
-        "help": "部分功放在静音后收到短暂的校准咔嗒声时不会解除静音，导致调音听不到。开启后，仅在组调音会话运行期间向此音箱播放轻微噪声；其他音箱仍使用干净的咔嗒声。"
+      "warm_hold_seconds": {
+        "label": "停止后保持唤醒",
+        "help": "在曲目或扫频之间保持音频输出打开的秒数，以实现无缝衔接。"
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "主机延迟",
         "sinkRate": "输出设备速率",
         "clockSlew": "时钟微调",
-        "warm": "预热"
+        "warm": "预热",
+        "warmHold": "热保持",
+        "measurementMode": "测量模式"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "状态",
         "host": "主机定位",
-        "air": "空中误差",
         "confidence": "置信度",
         "psr": "峰值比（PSR）",
-        "lock": "上次确认",
-        "learnedTarget": "空中目标"
+        "lock": "上次确认"
       },
-      "needsCalibration": "需要校准",
       "agoSeconds": "{s} 秒前",
       "reasons": {
         "needs_measure": "需要播放输出同步处于仅测量或测量并校正模式。",
@@ -1604,34 +1603,25 @@
         "codec": "音箱使用 {codec}；仅支持 SBC。",
         "unknown": "原因：{reason}"
       },
-      "calibration": {
-        "title": "校准",
-        "line": "空中到出声延迟：{latency} 毫秒 · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "忘记",
-        "forgetTitle": "忘记此校准？",
-        "forgetConfirm": "{name} 在 {adapter} 上的 {codec} {rate} kHz 将显示为未校准，直到同步向导再次测量。"
-      },
       "correction": {
-        "target": "空中校正：{target}",
-        "calibrated": "已校准（{ms} 毫秒）",
-        "learned": "已学习（{n} 次开始）",
-        "noData": "无数据（学习中：{n}/{need} 次开始）",
-        "inactive": "未生效：未锁定",
         "bias": "空中偏差 {value} 毫秒",
         "corrections": "空中校正 {n}",
-        "trimEarly": "补偿微调 {value} 毫秒（目标提前 {ms} 毫秒）",
-        "trimLate": "补偿微调 {value} 毫秒（目标延后 {ms} 毫秒）"
-      },
-      "learned": {
-        "title": "已学习的延迟",
-        "line": "已学习：{latency} 毫秒，补偿 {delay} 毫秒 · {codec} · {adapter} · {starts} 次开始",
-        "forget": "忘记",
-        "forgetTitle": "忘记此已学习的延迟？",
-        "forgetConfirm": "{name} 将重新学习其在 {adapter} 上 {codec} {rate} kHz 的延迟。对应的校准也会被忘记。"
-      },
-      "learnedValue": "≈{ms} 毫秒（已学习）"
+        "state": "空气偏置：{state}",
+        "states": {
+          "none": "无",
+          "seeded": "预加载",
+          "seeding": "初始化",
+          "active": "已启用",
+          "held": "保持中"
+        }
+      }
     },
-    "details": "技术详情"
+    "details": "技术详情",
+    "maSync": {
+      "label": "组同步校准",
+      "help": "声学延迟校准和房间校正在 Music Assistant 的设置 -> Sendspin Sync 中进行。",
+      "open": "在 Music Assistant 中校准"
+    }
   },
   "system": {
     "bridge": "桥接器",
@@ -1694,8 +1684,7 @@
     "diagnostics": "诊断",
     "diagnosticsShort": "健康",
     "hardware": "硬件",
-    "hardwareShort": "硬件",
-    "sync": "组同步"
+    "hardwareShort": "硬件"
   },
   "home": {
     "connected": "{n}/{total} 台 Bluetooth 已连接",
@@ -1814,471 +1803,6 @@
     "removeMessage": "其播放器将从 Music Assistant 中消失，Bluetooth 配对也会被移除。若要再次使用，请将其作为新音箱添加。",
     "settings": "设置",
     "repairTitle": "重新配对 {name}？"
-  },
-  "sync": {
-    "open": "同步",
-    "tuneGroup": "调整整个组",
-    "tuneGroupHelp": "一次性对齐此播放器在 Music Assistant 组中的所有音箱。",
-    "backToGroups": "返回组",
-    "tabs": {
-      "group": "组",
-      "manual": "手动",
-      "measure": "测量"
-    },
-    "members": "成员",
-    "delay": "{ms} 毫秒",
-    "delayHeading": "延迟补偿（数值越大越早）",
-    "sign": "+ 更早播放 · − 更晚播放",
-    "noMembers": "此组没有成员。",
-    "loadError": "无法读取组成员（{code}）。",
-    "restoreFailed": "无法恢复组",
-    "restoreFailedHelp": "调音因重启中断，部分音箱可能仍处于静音（{code}）。桥接器会继续尝试。",
-    "manualIntro": "在组上播放咔嗒声，逐个用耳朵调整音箱。",
-    "measureIntro": "用麦克风测量每个音箱，再用耳朵微调。",
-    "switchToManual": "没有麦克风？改用耳朵调整。",
-    "switchToMeasure": "有带麦克风的手机或笔记本电脑？改用测量。",
-    "state": {
-      "idle": "当前没有调音",
-      "created": "正在开始",
-      "measuring": "测量中",
-      "proposed": "已测量",
-      "applying": "正在应用延迟",
-      "tuning": "正在用耳朵调整",
-      "restoring": "正在恢复组",
-      "done": "完成",
-      "cancelled": "已取消",
-      "failed": "失败"
-    },
-    "status": {
-      "prepare": "正在准备组",
-      "measure": "测量中",
-      "tune": "正在用耳朵调整",
-      "done": "完成",
-      "elsewhere": "正在其他设备上调整"
-    },
-    "groupError": "无法打开此组（{code}）。请确认 Music Assistant 可访问且该组仍然存在。",
-    "origin": {
-      "other": "无法调整"
-    },
-    "measuredAgo": "测量于 {age}",
-    "noDelay": "未报告延迟",
-    "actions": {
-      "title": "调整",
-      "manual": "手动调整",
-      "semi": "用麦克风测量",
-      "manualHelp": "无需麦克风。适合可通过听感完成的小幅修正。",
-      "semiHelp": "每个音箱约一分钟。完成前可试听并调整测得的延迟。"
-    },
-    "profiles": {
-      "title": "方案",
-      "apply": "应用",
-      "saveCurrent": "将当前保存为…",
-      "rename": "重命名",
-      "delete": "删除",
-      "empty": "尚无方案。保存当前延迟，以便日后恢复。",
-      "skipped": "{n} 个成员已跳过 | {n} 个成员已跳过",
-      "notInGroup": "不在组中：{names}",
-      "name": "名称",
-      "notes": "备注（可选）",
-      "save": "保存",
-      "cancel": "取消",
-      "applyTitle": "应用“{name}”",
-      "confirmApply": "应用这些延迟",
-      "member": "音箱",
-      "change": "当前 → 方案",
-      "noChanges": "此组中没有音箱包含在此方案中。",
-      "unchanged": "未更改",
-      "applied": "已应用“{name}”。",
-      "saved": "已保存“{name}”。",
-      "renamed": "已重命名为“{name}”。",
-      "deleted": "已删除“{name}”。",
-      "deleteTitle": "删除“{name}”？",
-      "deleteMessage": "延迟保持不变；仅移除已保存的方案。",
-      "renameLabel": "“{name}”的新名称",
-      "failed": "操作未成功（{code}）。",
-      "kind": {
-        "device": "在音箱处",
-        "position": "从聆听位置"
-      },
-      "playerId": "播放器 ID {id}",
-      "nameRequired": "请输入名称。"
-    },
-    "listen": {
-      "title": "试听",
-      "play": "播放咔嗒声",
-      "stop": "停止咔嗒声",
-      "solo": "仅此音箱",
-      "soloHelp": "选择音箱单独试听（其他音箱静音），或选择“全部”。",
-      "soloMember": "仅 {name}",
-      "everyone": "全部",
-      "ab": "对比两个",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "两个音箱每四秒轮流播放。",
-      "idle": "咔嗒声已停止。",
-      "playing": "咔嗒声正在所有音箱上播放。",
-      "soloed": "咔嗒声仅在 {name} 上播放。",
-      "alternating": "正在交替播放 {a} 和 {b}。",
-      "failed": "操作未成功（{code}）。",
-      "needsClicks": "播放咔嗒声后即可单独试听或对比音箱。",
-      "playHelp": "在组上播放咔嗒声轨道（3 分钟；停止后可再次播放）。它会替换组的队列。“停止咔嗒声”仅停止咔嗒声轨道。"
-    },
-    "sound": {
-      "label": "声音",
-      "clicks": "咔嗒声",
-      "accent": "带重音的咔嗒声",
-      "noise": "噪声",
-      "hint": {
-        "clicks": "每秒一次咔嗒声：调整延迟，直到所有音箱的咔嗒声听起来重合为一。",
-        "accent": "每第 4 次咔嗒声更响更高：可显示音箱偏差达到数百毫秒。",
-        "noise": "适用于两个音箱：站在中间；对齐时噪声听起来居中，否则空洞且有相位感。"
-      }
-    },
-    "manual": {
-      "title": "延迟补偿",
-      "help": "数值越大，音箱播放越早。更改会立即应用并保存，关闭页面后也会保留。“放弃更改”会恢复初始值；“结束调音”会停止咔嗒声。",
-      "reset": "恢复调音开始时的延迟",
-      "resetDone": "延迟已恢复到本次调音开始时的状态。",
-      "minus": "−{n} 毫秒（更晚）",
-      "plus": "+{n} 毫秒（更早）",
-      "valueLabel": "{name} 的延迟补偿（毫秒）",
-      "departed": "已离开组",
-      "startFailed": "无法启动手动调整（{code}）。",
-      "busy": "此组正在测量。请先在“测量”选项卡中完成。",
-      "saveOnLeave": "保留延迟更改？",
-      "saveOnLeaveHelp": "延迟更改已应用。可保留更改，或恢复本次调音开始时的数值。",
-      "saveConfirm": "保留更改",
-      "saveDecline": "放弃更改",
-      "nudges": "调整 {name}",
-      "writeForbidden": "Music Assistant 拒绝更改 {name}：此账户无权修改播放器设置。",
-      "writeFailed": "无法更改 {name}（{code}）。显示的延迟是 Music Assistant 当前保存的值。",
-      "ended": "本次调音已结束（超时或在其他设备上关闭）。延迟保持不变。按“开始咔嗒声”可再次调音。",
-      "measured": "已测量：{ms} 毫秒（{change}）",
-      "resetMeasured": "恢复为测量值",
-      "resetMeasuredMember": "将 {name} 恢复为测量延迟",
-      "endedNotice": "手动调整已结束：咔嗒声已停止，所有音箱已取消静音，音量已恢复。",
-      "startHelp": "开始后会停止组当前播放的内容，并播放咔嗒声轨道。按下按钮前不会开始。",
-      "startClicks": "开始咔嗒声",
-      "volumes": "音量",
-      "needStart": "按“开始咔嗒声”以进行调整。",
-      "save": "结束调音",
-      "saved": "调音已结束",
-      "discard": "放弃更改",
-      "unsaved": "调音开始后的更改",
-      "listenOne": "单独试听一个音箱 / 对比两个",
-      "stillRestoring": "上次调音后组仍在恢复中。请稍后重试。"
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "此浏览器无法在此录音。麦克风需要 HTTPS（或 localhost）以及较新的浏览器。",
-        "permission": "麦克风访问被拒绝。请在浏览器设置中允许此页面使用麦克风，然后重试。",
-        "no_microphone": "此设备上未找到麦克风。",
-        "mic_busy": "麦克风正被其他应用占用，或无法启动。",
-        "worklet": "无法加载录音模块。请重新加载页面后重试。",
-        "not_open": "麦克风未打开。",
-        "busy": "已有录音正在进行。",
-        "interrupted": "音频被中断（页面位于后台，或其他应用占用了音频）。点击继续；受影响的音箱会重新测量。",
-        "timeout": "录音未能及时完成。",
-        "mic_lost": "麦克风已停止（被拔出或访问权限被撤销）。重新打开即可继续；受影响的音箱会重新测量。",
-        "failed": "录音失败。"
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage}（{n}/{total}）· {name}",
-      "stages": {
-        "prepare": "准备",
-        "measure": "测量",
-        "tune": "调整",
-        "done": "完成"
-      },
-      "steps": {
-        "prepare": "在哪里、如何测量",
-        "clicker": "停止音乐，开始咔嗒声",
-        "volume": "设置音量",
-        "members": "逐个音箱",
-        "tune": "听并调整",
-        "done": "完成"
-      },
-      "notice": {
-        "title": "测量期间不播放其他内容。",
-        "help": "开始咔嗒声后，组上会播放咔嗒声轨道；若组正在播放，会先停止。测量某个音箱时，其他音箱静音。完成后，桥接器静音的所有音箱会取消静音，音量恢复原状，咔嗒声停止。",
-        "queue": "校准会用咔嗒声轨道替换组的队列；之后请重新开始播放音乐。"
-      },
-      "point": {
-        "legend": "在哪里测量？",
-        "device": "在每个音箱处",
-        "deviceHelp": "依次将手机靠近每个音箱。每个音箱 6 秒；对齐的是设备本身。",
-        "position": "从聆听位置",
-        "positionHelp": "停留在平时聆听的位置。每个音箱 12 秒；包含声音传播到该位置的时间。"
-      },
-      "micPermission": "浏览器会请求麦克风权限。录音只保存在内存中，且仅发送到此桥接器。",
-      "holdStill": "提示：录音时保持房间安静，并握稳手机。",
-      "estimate": "约需 {min} 分钟。",
-      "byEar": "仍可用耳朵调整：",
-      "start": "允许麦克风并开始",
-      "micDenied": "无法使用麦克风。",
-      "startFailed": "无法启动测量（{code}）。",
-      "level": {
-        "help": "每次咔嗒声时，麦克风电平表应跳动。",
-        "meter": "麦克风",
-        "tooQuiet": "声音太小：调高组音量或靠近一些。",
-        "tooLoud": "声音太大：略微调低组音量或远一些。",
-        "fine": "麦克风能听到咔嗒声。",
-        "value": "{pct}%"
-      },
-      "members": {
-        "help": "逐个测量每个音箱。可重复测量任意音箱。",
-        "order": "顺序只是为了方便（在房间中走动）；不影响结果。",
-        "moveUp": "将 {name} 上移",
-        "moveDown": "将 {name} 下移",
-        "notMeasured": "未测量（无法调整）：{names}",
-        "left": "录制或跳过每个音箱以继续（还剩 {n} 个）。 | 录制或跳过每个音箱以继续（还剩 {n} 个）。"
-      },
-      "hint": {
-        "notHeard": "未听到：调高 {name} 或靠近一些，然后重试 — 或跳过。",
-        "unstable": "不稳定：保持房间安静并握稳手机，然后重试 — 或跳过。",
-        "reason": {
-          "clipped": "录音削波：手机太近或 {name} 太响。请移远或调低 {name}，然后重试。",
-          "quiet": "录音几乎无声：请将手机靠近 {name}，然后重试。",
-          "lowSnr": "咔嗒声被房间噪声淹没：请保持房间安静或将手机靠近 {name}，然后重试。",
-          "noClicks": "录音中未找到 {name} 的咔嗒声：请确认其正在播放咔嗒声，并将手机靠近，然后重试。",
-          "tooFewClicks": "听到的 {name} 咔嗒声太少：手机可能错过了部分时间窗 — 请重试。"
-        }
-      },
-      "holdNear": "将手机置于距 {name} 30–50 厘米处",
-      "stayPut": "留在原地",
-      "record": "录制",
-      "recordMember": "录制 {name}",
-      "repeat": "重试",
-      "repeatMember": "重试 {name}",
-      "skip": "跳过",
-      "skipMember": "跳过 {name}",
-      "soloing": "正在单独播放 {name}…",
-      "recording": "正在录制 {name}…",
-      "heard": "已听到",
-      "notHeard": "未听到",
-      "unstable": "不稳定",
-      "skipped": "已跳过",
-      "departed": "已离开组",
-      "confidence": "{pct}%",
-      "redo": "重新录制",
-      "result": "{name}：{result}",
-      "restartRound": "麦克风时钟被中断，请重新录制标记为“重新录制”的音箱。",
-      "tapToContinue": "点按以继续",
-      "micLost": "麦克风已停止（被拔出或访问权限被撤销）。",
-      "reopen": "重新打开麦克风",
-      "failed": "操作未成功（{code}）。",
-      "ended": "测量已结束（超时或在其他设备上关闭）。它静音的音箱已取消静音，咔嗒声已停止。",
-      "next": "下一步",
-      "back": "上一步",
-      "cancel": "取消",
-      "toTune": "应用测量延迟并试听",
-      "memberGone": "{name} 已离开组；测量将在没有它的情况下继续。",
-      "computing": "正在计算延迟…",
-      "proposalFailed": "无法计算延迟（{code}）。",
-      "retry": "重试",
-      "applying": "正在应用测量延迟…",
-      "applyFailed": "无法应用延迟（{code}）。",
-      "capture": {
-        "legend": "用什么录音？",
-        "device": "此设备的麦克风",
-        "deviceHelp": "将此设备带到每个音箱旁。麦克风需要 HTTPS（或 localhost）。",
-        "phone": "手机（扫描二维码）",
-        "phoneHelp": "在手机上打开采集页面；它会一次性录制所有音箱并发送录音。使用普通 HTTP 也可以（通过手机的录音器）。",
-        "inputHelp": "网桥从“{name}”录制节拍声；无需携带设备，也无需授予麦克风权限。",
-        "inputMissing": "请选择网桥可以录制的收听设备。",
-        "usePhone": "改用手机测量"
-      },
-      "startPhone": "开始"
-    },
-    "verification": {
-      "start": "通过新录音验证",
-      "help": "使用桥接器输入或手机重新录制咔嗒声，以测量应用后的剩余偏差。此检查不会更改已应用的延迟。",
-      "predicted": "应用前测量值：{before} 毫秒；原始建议的预计剩余偏差：{after} 毫秒（尚未重新测量）。",
-      "measured": "测得的剩余偏差：{ms} 毫秒。",
-      "passed": "所有待验证音箱均在允许的偏差范围内。",
-      "needsWork": "验证不完整，或该组仍需调整。",
-      "changed": "检查期间时序发生变化。请重新验证；已应用的延迟保持不变。"
-    },
-    "tune": {
-      "help": "测量延迟已应用，咔嗒声继续播放。可单独试听每个音箱或对比两个，手动调整任意延迟，然后完成。",
-      "kept": "未听到或已跳过，因此延迟未变：{names}",
-      "ready": "测量延迟已应用。请试听并调整。",
-      "finish": "完成",
-      "finishSave": "完成并保存为方案…",
-      "saveTitle": "完成并保存为方案",
-      "saveConfirm": "保存并完成"
-    },
-    "air": {
-      "title": "已测量的 Bluetooth 延迟",
-      "help": "根据手机录音得出的每个桥接器音箱从通过 Bluetooth 接收音频到实际发声所需的时间。会与一个声音准时的参考对象比较，例如耳机上的网页播放器或有线输出。若参考对象自身有延迟（电脑音箱、Bluetooth 耳机），所有数值都会相应偏差。保存的值仅供桥接器自身使用；它们不是音箱的延迟设置。",
-      "reference": "参考",
-      "referencePick": "选择参考…",
-      "referenceHint": "选择耳机、有线输出或其他准时播放的参考对象。它也会成为建议延迟的参考。",
-      "referenceFailed": "无法设置参考（{code}）。",
-      "value": "已测量的 Bluetooth 延迟：{ms} 毫秒",
-      "hint": "音箱报告 {ms} 毫秒",
-      "save": "保存此 Bluetooth 延迟",
-      "saveButton": "保存",
-      "saveFailed": "无法保存（{code}）。",
-      "outOfRange": "超出 {min}–{max} 毫秒范围，无法保存",
-      "reasons": {
-        "not_effective": "此音箱未启用空中传感器",
-        "no_reference": "请先选择参考",
-        "not_measured": "未听到此音箱或参考对象",
-        "not_sbc": "音箱未使用 SBC 播放",
-        "air_epoch_changed": "其 Bluetooth 流在轮到它时重新启动",
-        "air_delay_changed": "录音期间音箱的延迟补偿发生了变化。",
-        "no_air_clicks": "空中未检测到其咔嗒声",
-        "no_written_clicks": "桥接器写入的音频中未找到其咔嗒声",
-        "fold_failed": "无法完成此音箱的空中测量",
-        "no_air_frames": "轮到它时，空中未检测到来自此音箱的 Bluetooth 音频"
-      },
-      "valueSaved": "已测量的 Bluetooth 延迟：{ms} 毫秒，已保存"
-    },
-    "cancel": {
-      "title": "停止测量？",
-      "message": "目前的录音将丢失。桥接器静音的音箱会取消静音，音量恢复，咔嗒声停止。",
-      "tuneTitle": "停止并恢复延迟？",
-      "tuneMessage": "延迟将恢复到测量前的值。桥接器静音的音箱会取消静音，音量恢复，咔嗒声停止。",
-      "confirm": "停止",
-      "keep": "继续",
-      "done": "测量已取消。音箱已取消静音，音量已恢复，咔嗒声已停止。",
-      "resetFailed": "无法恢复延迟（{code}）；调音仍保持打开。请重试。"
-    },
-    "reloaded": {
-      "manual": "页面重新加载后，手动调整已结束。延迟保持不变。",
-      "measure": "页面重新加载后，测量已结束。"
-    },
-    "joinManual": {
-      "title": "手动调整已在其他设备上打开",
-      "help": "可加入以在此试听并调整，或结束。离开此页面不会结束它。",
-      "join": "加入"
-    },
-    "readOnly": "另一台设备上正在调音",
-    "readOnlyHelp": "在调音结束前，此页面仅显示组。",
-    "restoreRetrying": "无法连接 Music Assistant（{code}），部分音箱可能仍处于静音或仍在播放咔嗒声。桥接器会继续尝试。",
-    "proposal": {
-      "name": "方案名称",
-      "nameRequired": "请输入名称。",
-      "defaultName": "测量于 {date}",
-      "warnings": "警告",
-      "clampedWarning": "部分延迟被限制在 0–5000 毫秒；剩余差距约为 {ms} 毫秒。",
-      "largeWarning": "超过 2000 毫秒的延迟需要 Music Assistant 提前很多发送音频；缓冲区较小的音箱可能会断音。",
-      "forbidden": "Music Assistant 拒绝更改延迟：此账户无权修改播放器设置。请在 Music Assistant 中手动设置以下值：",
-      "forbiddenHint": "或在桥接器设置中使用管理员账户重新连接 Music Assistant，然后重试。",
-      "copy": "复制数值",
-      "copied": "已复制。",
-      "copyFailed": "无法复制；请选择数值并手动复制。"
-    },
-    "done": {
-      "restoring": "正在恢复组…",
-      "restoringHelp": "正在恢复音量、取消音箱静音并停止咔嗒声。延迟保持不变。",
-      "restored": "组已恢复",
-      "restoredHelp": "所有音箱已取消静音，音量已恢复，咔嗒声已停止。新延迟保留；请在 Music Assistant 中重新开始播放音乐。",
-      "saved": "已保存为方案“{name}”。",
-      "saveFailed": "延迟已保留，但无法保存方案（{code}）。",
-      "listen": "快速试听",
-      "listenHelp": "咔嗒声会在整个组上播放 10 秒后停止。",
-      "listening": "咔嗒声正在整个组上播放…",
-      "listenFailed": "无法播放咔嗒声（{code}）。",
-      "again": "重新测量",
-      "queue": "组的队列现在只有咔嗒声轨道：请在 Music Assistant 中重新开始播放音乐。"
-    },
-    "endForeign": "结束该会话",
-    "endForeignTitle": "结束另一台设备上的调音？",
-    "endForeignMessage": "其咔嗒声将停止，组会恢复。已写入的延迟保持不变。",
-    "signal": {
-      "restarted": "咔嗒声已重新开始：请再次录制每个音箱。"
-    },
-    "prep": {
-      "failed": "操作未成功（{code}）。",
-      "group": {
-        "playing": "播放中",
-        "idle": "已停止",
-        "paused": "已暂停",
-        "unknown": "未知"
-      },
-      "clicker": {
-        "help": "咔嗒声轨道会通过 Music Assistant 在组内每个音箱上播放 3 分钟。若停止，请再次启动。",
-        "start": "开始咔嗒声",
-        "again": "再次开始咔嗒声",
-        "playing": "咔嗒声正在播放。",
-        "stopped": "咔嗒声未在播放。",
-        "groupPlaying": "组正在播放其他内容：请先停止。",
-        "whyDisabled": "开始咔嗒声以继续。",
-        "left": "咔嗒声：剩余 {time}",
-        "helpStop": "组正在播放内容。开始咔嗒声会先停止它，然后在组内每个音箱上播放咔嗒声轨道 3 分钟。",
-        "groupState": "组：",
-        "stopAndStart": "停止音乐并开始咔嗒声",
-        "confirmTitle": "停止组的音乐？",
-        "confirmMessage": "组正在播放的内容会停止，其队列将被咔嗒声轨道替换。之后请重新开始播放音乐。"
-      },
-      "volume": {
-        "help": "将音量调到在测量位置能清晰听到咔嗒声的程度。",
-        "noVolume": "无音量控制",
-        "silent": "无声：调高音量后再测量",
-        "back": "完成后音量会恢复原状。"
-      },
-      "skip": "跳过"
-    },
-    "mute": {
-      "unsupported": "{name} 无法静音，因此它在组内时无法逐个测量其他音箱。可跳过它们，或在“手动”调整中用耳朵调整。",
-      "unsupportedManual": "{name} 无法静音，因此无法单独试听其他音箱。“全部”和仅 {name} 仍然可用。"
-    },
-    "ready": {
-      "title": "测量之前",
-      "unmutable": "{name} 无法静音。它在组内时无法逐个测量其他音箱。仍可测量 {name} 本身，或在“手动”调整中用耳朵调整。",
-      "unavailable": "{name} 在 Music Assistant 中不可用（已关闭或断开连接），因此无法测量。",
-      "silent": "{name} 的音量为 0%：不会被听到。请在音量步骤中调高，或跳过。",
-      "muted": "{name} 在 Music Assistant 中已静音。桥接器会保持其静音，因此不会被听到：请取消静音或跳过。",
-      "skip": "测量时跳过 {name}",
-      "skipped": "将跳过 {name}（点按以测量）"
-    },
-    "badge": {
-      "unmutable": "无法静音",
-      "unavailable": "不可用",
-      "silent": "音量 0%",
-      "muted": "已静音"
-    },
-    "phone": {
-      "help": "在手机上打开采集页面。桥接器随后依次单独在每个音箱上播放咔嗒声，手机会一次性录制。",
-      "qr": "手机采集链接的二维码",
-      "scan": "用手机相机扫描，或在手机上打开链接",
-      "copy": "复制链接",
-      "newLink": "新链接",
-      "linkFailed": "无法生成链接（{code}）。",
-      "security": "该链接仅允许手机查看哪个音箱在播放，并为此测量发送录音。有效期为 {min} 分钟，测量结束后失效。",
-      "sameNetwork": "手机必须与桥接器位于同一网络。",
-      "step1": "在手机上按“开始”：开始录音，音箱会依次播放。",
-      "step2": "或在手机录音时在此按“播放序列”。",
-      "step3": "序列结束后，手机会发送录音；结果显示在此处。",
-      "play": "播放序列（{n}）",
-      "measureIt": "测量",
-      "notYet": "尚未测量",
-      "lead": "开始：所有音箱短暂静音…",
-      "now": "当前：仅 {name}（{n}/{total}）",
-      "pause": "暂停：移动到下一个音箱…",
-      "measured": "手机录音已测量。",
-      "waitingUpload": "序列已结束：正在等待手机录音…",
-      "failed": "序列已停止（{code}）。",
-      "certificate": "手机会就证书提示一次 — 接受后即可直接在浏览器中录音。",
-      "httpFallback": "若没有证书，请使用普通链接（手机录音器）：",
-      "keepsDelay": "未测量的音箱保留当前延迟：{names}"
-    },
-    "input": {
-      "help": "网桥从 {name} 录制节拍声，每个音箱依次单独发声，然后用这一次录音测量所有音箱。",
-      "recording": "网桥正在录制序列…",
-      "play": "从网桥录制 ({n})",
-      "measuring": "正在测量录音…",
-      "measured": "网桥的录音已测量。",
-      "unavailable": "收听设备“{name}”已不可用。请改用手机测量。",
-      "busy": "收听设备“{name}”正被音源占用。请改用手机测量。",
-      "latencyNote": "注意：输入延迟尚未校准——固定延迟会让所有音箱同样偏移，因此不会影响相对结果。"
-    },
-    "tuneLink": "与组一起调整 →",
-    "noGroupHelp": "{name} 不在同步组中。要与其他音箱一起调整，请在“组”中创建同步组并将此音箱加入。",
-    "noGroupLink": "打开组 →"
   },
   "server": {
     "action": {

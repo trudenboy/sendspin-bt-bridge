@@ -17,6 +17,8 @@ each chunk's own play time).
 
 from __future__ import annotations
 
+import math
+import struct
 from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -58,20 +60,32 @@ class Block:
     # Audio dropped by a placement because it was already due: the head of the placed
     # chunk, plus any chunk dropped whole because all of it was due.
     late_drop_us: float = 0.0
+    fmt: InputFormat | None = None
 
 
 class _Chunk:
-    __slots__ = ("frames", "mv", "play_us", "pos")
+    __slots__ = ("fmt", "frames", "mv", "play_us", "pos")
 
-    def __init__(self, play_us: float, mv: memoryview, frames: int) -> None:
+    def __init__(self, play_us: float, mv: memoryview, frames: int, fmt: InputFormat) -> None:
         self.play_us = play_us  # RAW time of frame 0 (shifts included)
         self.mv = mv
         self.frames = frames
         self.pos = 0  # next frame to write
+        self.fmt = fmt
 
 
 def _zeros(fmt: InputFormat, frames: int) -> bytes:
     return bytes(frames * fmt.frame_bytes())
+
+
+def _interpolate_frame(fmt: InputFormat, prev_frame: bytes, next_frame: bytes | None) -> bytes:
+    """Midpoint sample between adjacent 16-bit PCM frames, else zero-order hold."""
+    if next_frame is None or fmt.sample_bytes != 2:
+        return prev_frame
+    pack_fmt = f"<{fmt.channels}h"
+    prev_samples = struct.unpack(pack_fmt, prev_frame)
+    next_samples = struct.unpack(pack_fmt, next_frame)
+    return struct.pack(pack_fmt, *(((a + b) // 2) for a, b in zip(prev_samples, next_samples, strict=True)))
 
 
 class PlayoutScheduler:
@@ -88,6 +102,7 @@ class PlayoutScheduler:
         self._block_ms = block_ms
         self._fill = fill or _zeros
         self._fmt: InputFormat | None = None
+        self._submit_fmt: InputFormat | None = None
         self._queue: deque[_Chunk] = deque()
         # Output time is exact per format epoch: x = epoch_x0 + frames * 1e9 // fs.
         self._epoch_x0_ns = 0
@@ -106,29 +121,101 @@ class PlayoutScheduler:
         self._placed: _Chunk | None = None  # chunk aligned by the last placement
         self._last_reason: str | None = None
         self._placements = 0
+        self._last_program_frame: bytes | None = None
+        self._splice_floor_us: float | None = None
 
     # -- inputs -------------------------------------------------------------------------
 
     def set_format(self, fmt: InputFormat) -> None:
-        """Set the input format; a change starts a new epoch and drops queued audio."""
+        """Set the input format for subsequent submits; preserve queued old-format audio."""
+        if fmt == self._submit_fmt:
+            return
+        self._submit_fmt = fmt
+        if self._fmt is None:
+            self._fmt = fmt
+            return
+        if not self._queue:
+            self._switch_format(fmt)
+
+    def _switch_format(self, fmt: InputFormat) -> None:
         if fmt == self._fmt:
             return
-        if self._fmt is not None:
-            self._epoch_x0_ns = self.x_w_ns
-            self._epoch_frames = 0
-            self._drop_queue("format")  # queued bytes are in the old format; re-place the next chunk
+        self._epoch_x0_ns = self.x_w_ns
+        self._epoch_frames = 0
         self._fmt = fmt
+        self._expect_us = None
+        self._placed = None
+        self._owed_insert = 0
+        self._rate_insert_owed = 0
+        self._last_program_frame = None
+        self.request_placement("format")
 
     def submit(self, play_time_us: int, pcm: bytes) -> None:
-        fmt = self._require_format()
+        fmt = self._submit_fmt or self._fmt
+        if fmt is None:
+            raise RuntimeError("set_format() must be called first")
         fb = fmt.frame_bytes()
         frames = len(pcm) // fb
-        if frames:
-            self._queue.append(_Chunk(float(play_time_us), memoryview(pcm)[: frames * fb], frames))
+        if not frames:
+            return
+        play_us = float(play_time_us)
+        if self._splice_floor_us is not None:
+            rate = fmt.sample_rate
+            end_us = play_us + frames * _US_PER_S / rate
+            if end_us <= self._splice_floor_us:
+                return
+            mv = memoryview(pcm)[: frames * fb]
+            if play_us < self._splice_floor_us:
+                skip = min(frames, math.ceil((self._splice_floor_us - play_us) * rate / _US_PER_S))
+                if skip >= frames:
+                    return
+                mv = mv[skip * fb :]
+                play_us += skip * _US_PER_S / rate
+                frames -= skip
+            self._splice_floor_us = None
+            self._queue.append(_Chunk(play_us, mv, frames, fmt))
+            return
+        self._queue.append(_Chunk(play_us, memoryview(pcm)[: frames * fb], frames, fmt))
 
-    def clear(self) -> int:
-        """Drop queued program audio; the next chunk is placed. Returns the write head (x_end)."""
-        self._drop_queue("clear")
+    def clear(self, from_play_us: float | None = None) -> int:
+        """Drop queued program audio (from ``from_play_us`` onward if given). Returns x_w_ns."""
+        if from_play_us is None:
+            self._splice_floor_us = None
+            self._drop_queue("clear")
+            return self.x_w_ns
+        floor_us = float(from_play_us)
+        self._splice_floor_us = floor_us
+        kept: deque[_Chunk] = deque()
+        dropped_tail = False
+        for chunk in self._queue:
+            cfs = chunk.fmt.sample_rate
+            cfb = chunk.fmt.frame_bytes()
+            c_start_us = chunk.play_us + chunk.pos * _US_PER_S / cfs
+            c_end_us = chunk.play_us + chunk.frames * _US_PER_S / cfs
+            if c_end_us <= floor_us:
+                kept.append(chunk)
+                continue
+            dropped_tail = True
+            if c_start_us < floor_us:
+                keep_total = round((floor_us - chunk.play_us) * cfs / _US_PER_S)
+                keep_total = max(chunk.pos, min(chunk.frames, keep_total))
+                if keep_total > chunk.pos:
+                    chunk.frames = keep_total
+                    chunk.mv = chunk.mv[: keep_total * cfb]
+                    kept.append(chunk)
+            break
+        if dropped_tail or not kept:
+            self._queue = kept
+            if kept:
+                last = kept[-1]
+                self._expect_us = last.play_us + last.frames * _US_PER_S / last.fmt.sample_rate
+            else:
+                self._expect_us = None
+                self._placed = None
+                self._owed_insert = 0
+                self._rate_insert_owed = 0
+                self._last_program_frame = None
+                self.request_placement("clear")
         return self.x_w_ns
 
     def shift(self, shift_us: int) -> bool:
@@ -195,6 +282,16 @@ class PlayoutScheduler:
         much ``fill``; the frames are reported in ``Block.dropped``/``inserted``. ``rate``
         corrections arrive in Stage 3."""
         del now_us  # used by the corrections of Stage 3
+        if self._queue and self._fmt is not None and self._queue[0].fmt != self._fmt:
+            self._switch_format(self._queue[0].fmt)
+        elif (
+            not self._queue
+            and self._pending_silence is None
+            and not self._owed_insert
+            and self._submit_fmt is not None
+            and self._submit_fmt != self._fmt
+        ):
+            self._switch_format(self._submit_fmt)
         fmt = self._require_format()
         fs = fmt.sample_rate
         fb = fmt.frame_bytes()
@@ -232,7 +329,19 @@ class PlayoutScheduler:
             room = n_block - i
             if self._owed_insert:
                 n = min(room, self._owed_insert)
-                self._write_silence(parts, i, n, audible_us)
+                if (
+                    self._rate_insert_owed > 0
+                    and self._owed_insert == self._rate_insert_owed
+                    and self._last_program_frame is not None
+                    and len(self._last_program_frame) == fb
+                ):
+                    next_frame: bytes | None = None
+                    if self._queue and self._queue[0].fmt == fmt and self._queue[0].pos < self._queue[0].frames:
+                        q0 = self._queue[0]
+                        next_frame = bytes(q0.mv[q0.pos * fb : (q0.pos + 1) * fb])
+                    self._write_rate_insert(parts, i, n, audible_us, next_frame)
+                else:
+                    self._write_silence(parts, i, n, audible_us)
                 i += n
                 inserted += n
                 self._owed_insert -= n
@@ -250,7 +359,7 @@ class PlayoutScheduler:
                 self._pending_silence -= n
                 if self._pending_silence == 0:
                     self._pending_silence = None
-                    if self._queue:
+                    if self._queue and self._queue[0].fmt == fmt:
                         self._start_program(i, self._queue[0])
                 continue
             if not self._queue:
@@ -261,6 +370,10 @@ class PlayoutScheduler:
                 continue
 
             chunk = self._queue[0]
+            if chunk.fmt != fmt:
+                self._write_silence(parts, i, room, audible_us)
+                i = n_block
+                continue
             if self._placement is None and chunk.pos == 0 and chunk is not self._placed:
                 if self._expect_us is None or abs(chunk.play_us - self._expect_us) > self.GAP_PLACEMENT_US:
                     self._placement = "gap"
@@ -277,7 +390,10 @@ class PlayoutScheduler:
                     continue
 
             n = min(room, chunk.frames - chunk.pos)
-            parts.append(chunk.mv[chunk.pos * fb : (chunk.pos + n) * fb])
+            sl = chunk.mv[chunk.pos * fb : (chunk.pos + n) * fb]
+            parts.append(sl)
+            if n > 0:
+                self._last_program_frame = bytes(sl[(n - 1) * fb : n * fb])
             chunk.pos += n
             i += n
             program = True
@@ -295,6 +411,7 @@ class PlayoutScheduler:
             rate_dropped=rate_dropped,
             rate_inserted=rate_inserted,
             late_drop_us=late_drop_frames * _US_PER_S / fs,
+            fmt=fmt,
         )
 
     # -- state --------------------------------------------------------------------------
@@ -356,9 +473,11 @@ class PlayoutScheduler:
         self._expect_us = None
         self._placed = None
         self._owed_insert = 0
+        self._rate_insert_owed = 0
+        self._last_program_frame = None
         self.request_placement(reason)
 
-    def _write_silence(self, parts: list[bytes | memoryview], i: int, n: int, audible_us: float) -> None:
+    def _begin_silence_segment(self, i: int, audible_us: float) -> None:
         assert self._fmt is not None
         if self._seg is None or self._seg[2] != "silence":
             x = self._x_at(i)
@@ -366,7 +485,26 @@ class PlayoutScheduler:
             if s is None:  # nothing scheduled yet: silence is due when it leaves the port
                 s = audible_us + i * _US_PER_S / self._fmt.sample_rate
             self._append(x, s, "silence")
+
+    def _write_silence(self, parts: list[bytes | memoryview], i: int, n: int, audible_us: float) -> None:
+        assert self._fmt is not None
+        self._begin_silence_segment(i, audible_us)
+        self._last_program_frame = None
         parts.append(self._fill(self._fmt, n))
+
+    def _write_rate_insert(
+        self,
+        parts: list[bytes | memoryview],
+        i: int,
+        n: int,
+        audible_us: float,
+        next_frame: bytes | None,
+    ) -> None:
+        assert self._fmt is not None and self._last_program_frame is not None
+        self._begin_silence_segment(i, audible_us)
+        frame = _interpolate_frame(self._fmt, self._last_program_frame, next_frame)
+        parts.append(frame * n)
+        self._last_program_frame = frame
 
     def _place(self, chunk: _Chunk, i: int, audible_us: float, fs: int) -> int | None:
         """Decide the pending placement for ``chunk`` at block offset ``i``.
@@ -404,6 +542,7 @@ class PlayoutScheduler:
         left = frames
         cancel = min(left, self._owed_insert)  # an unfinished insert is undone first
         self._owed_insert -= cancel
+        self._rate_insert_owed = min(self._rate_insert_owed, self._owed_insert)
         left -= cancel
         if self._pending_silence is not None:
             n = min(left, self._pending_silence)
@@ -414,6 +553,8 @@ class PlayoutScheduler:
             self._pending_silence = None
         while left and self._queue:
             chunk = self._queue[0]
+            if chunk.fmt != self._fmt:
+                break
             n = min(left, chunk.frames - chunk.pos)
             chunk.pos += n
             left -= n
@@ -424,7 +565,13 @@ class PlayoutScheduler:
 
     def _resume_program(self, i: int) -> None:
         """After a jump, schedule the next program frame at offset ``i`` with its own time."""
-        if self._queue and self._placement is None and self._pending_silence is None and not self._owed_insert:
+        if (
+            self._queue
+            and self._queue[0].fmt == self._fmt
+            and self._placement is None
+            and self._pending_silence is None
+            and not self._owed_insert
+        ):
             self._start_program(i, self._queue[0])
             self._placed = self._queue[0]
 

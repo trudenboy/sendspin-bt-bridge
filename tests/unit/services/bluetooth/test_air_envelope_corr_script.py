@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from sendspin_bridge.services.audio.playout import air_correlator
-from sendspin_sync import click_track as ct
+from tests.support import click_track as ct
 
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPT = ROOT / "scripts" / "air_envelope_corr.py"

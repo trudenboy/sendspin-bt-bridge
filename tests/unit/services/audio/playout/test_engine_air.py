@@ -12,8 +12,6 @@ from tests.unit.services.audio.playout.sim import FakeRaw, SimulatedPort, drive
 FS = 48000
 ZERO = b"\x00\x00" * 2
 ENGINE_LOGGER = "sendspin_bridge.services.audio.playout.engine"
-LATENCY_MS = 184.0
-D_REF_MS = 184.0  # equal, so E_equiv = H
 KEY = ("sbc", 44100, "C0:FB:F9:62:D7:D6")
 WIDTH_NS = 2e9
 
@@ -22,8 +20,6 @@ def make_feed(*, locked=True):
     feed = AirFeed()
     feed.set_key(*KEY)
     feed.set_lock("locked" if locked else "no_signal", 1.0 if locked else None)
-    feed.set_output_delay(D_REF_MS)
-    feed.set_target(latency_ms=LATENCY_MS, d_ref_ms=D_REF_MS)
     return feed
 
 
@@ -44,8 +40,7 @@ def windows(feed, eng, raw, h_us, *, n=3):
     x0 = eng.port_x_ns
     assert x0 is not None
     return x0, lambda: [
-        feed.push(AirSample(1, x0 + i * WIDTH_NS, x0 + (i + 1) * WIDTH_NS, raw.t_us, h_us, D_REF_MS * 1000.0, 1.0))
-        for i in range(n)
+        feed.push(AirSample(1, x0 + i * WIDTH_NS, x0 + (i + 1) * WIDTH_NS, raw.t_us, h_us, 1.0)) for i in range(n)
     ]
 
 
@@ -309,7 +304,6 @@ def test_a_delay_change_moves_the_marker_exactly_and_leaves_the_bias(caplog):
     assert snap["air_bias_ms"] == bias_before
     assert snap["air_corrections"] == 0
     assert snap["last_jump_reason"] != "air_seed"
-    assert [m for m in messages(caplog) if "Output delay changed" in m]
 
 
 def test_a_format_change_reseeds_after_three_new_samples():
@@ -328,11 +322,10 @@ def test_a_format_change_reseeds_after_three_new_samples():
 
 
 def composed_run(scenario):
-    """A delay change of +30 ms and an air jump decided before one render, in either order.
+    """A delay change of +30 ms and an air jump decided before one render.
 
-    ``air_first``: the seed (+37 ms) is decided, then the delay change arrives. ``delay_first``: the
-    delay change arrives, then a target change (+20 ms) is decided (a delay event excludes the windows
-    around it, so a seed cannot follow it at once). ``none``: a dead-band seed only.
+    ``air_first``: the seed (+37 ms) is decided, then the delay change arrives. ``none``: a dead-band
+    seed only.
     """
     feed = make_feed()
     raw = FakeRaw(1_000_000.0)
@@ -349,18 +342,13 @@ def composed_run(scenario):
     eng.sense(raw.t_us, port.delivered_ns)
     if scenario == "air_first":
         eng.resync(-30_000)
-    elif scenario == "delay_first":
-        drive(eng, port, raw, 1.0)
-        eng.resync(-30_000)
-        feed.set_target(latency_ms=LATENCY_MS + 20.0, d_ref_ms=D_REF_MS)
-        eng.sense(raw.t_us, port.delivered_ns)
     if scenario != "none":
         assert eng._pending_air is not None and eng._pending_jump_us is not None
     drive(eng, port, raw, 40.0)
     return eng, port
 
 
-@pytest.mark.parametrize(("scenario", "total_ms"), [("air_first", 67.0), ("delay_first", 50.0)])
+@pytest.mark.parametrize(("scenario", "total_ms"), [("air_first", 67.0)])
 def test_a_delay_change_and_an_air_jump_before_one_render_both_apply(scenario, total_ms):
     _, base = composed_run("none")
     eng, port = composed_run(scenario)
@@ -396,14 +384,14 @@ def test_a_placement_after_the_air_action_was_decided_undoes_its_count():
     assert snap["last_jump_reason"] != "air_seed"
 
 
-def test_the_air_trim_follows_a_delay_change():
+def test_a_delay_change_keeps_bias_and_moves_audio():
     feed = make_feed()
     eng, port, raw = engine(feed=feed)
     drive(eng, port, raw, 4.0)
     seed(eng, port, raw, feed, 1_000.0)
-    assert eng.snapshot()["air_trim_ms"] == pytest.approx(0.0)
+    b_before = eng.snapshot()["air_bias_ms"]
     eng.resync(-30_000)
-    assert eng.snapshot()["air_trim_ms"] == pytest.approx(30.0)
+    assert eng.snapshot()["air_bias_ms"] == b_before
 
 
 def test_the_published_error_right_after_a_resume_drops_the_held_baseline():

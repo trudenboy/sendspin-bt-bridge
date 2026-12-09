@@ -1,15 +1,13 @@
-"""Hand-off and reading history for the air-sensor bias.
+"""Air-sensor bias ``b`` targeting the invariant ``H = t_air - s -> 0``.
 
-Thread contract (S-1): :class:`AirFeed` is the only object shared between the
-daemon loop (producer: pushes windows, lock state, target, key, output delay)
-and the feeder thread (consumer: ``take``). It has one ``threading.Lock`` and
-every critical section is O(1)-ish and never calls out. :class:`EHistory` and
-everything built on it are feeder-only and need no lock.
+Because Music Assistant owns loudspeaker acoustic delay (``output_delay_ms = L_as``), the
+bridge only eliminates host-side A2DP placement offset ``P = t_air - t_port``.  Since
+``H = e_pulse + P``, setting ``b = e_pulse - H = -P`` (clamped to ``±MAX_BIAS_US``) lets the
+inner pulsesink loop drive ``e_pulse -> -P``, so ``H -> 0`` regardless of ``output_delay_ms``.
 
-Usable/coverage rule (S-2): a pulsesink reading is *usable* when no stall or
-underrun is in progress and the stream-time mapping ``s(x_port)`` is known.
-A window's median is only trusted when the usable readings in its ``x`` span
-reach ``E_MIN_COVERAGE`` of the nominal ``SENSE_HZ`` rate.
+Thread contract (S-1): :class:`AirFeed` is the only object shared between the daemon loop
+(producer) and the feeder thread (consumer).  :class:`EHistory` and :class:`AirBias` are
+feeder-only.
 """
 
 from __future__ import annotations
@@ -28,13 +26,17 @@ FEED_MAX = 32
 E_HISTORY_S = 30.0
 E_MIN_COVERAGE = 0.5
 SENSE_HZ = 10.0
-LEARN_MIN_SAMPLES = 2
 
 SEED_WINDOWS = 3
 SEED_AGREE_US = 2_000.0
 SEED_MAX_WINDOWS = 12
 SEED_FALLBACK_WINDOWS = 5
 DEAD_BAND_US = 2_000.0
+# Below the steady jump threshold (10 ms in loop mode), so residual misalignment is corrected
+# smoothly by slow rate slew without an audible placement jump.
+AIR_SOFT_CORR_MAX_US = 8_000.0
+MAX_BIAS_US = 300_000.0
+AIR_ERROR_STALE_US = 6_000_000.0
 MIN_CONFIDENCE = 0.5
 BIAS_TAU_S = 30.0
 DT_MAX_S = 5.0
@@ -43,12 +45,21 @@ GATE_MAD_K = 4.0
 GATE_HISTORY = 20
 STEP_WINDOWS = 15
 STEP_AGREE_US = 3_000.0
-STEP_MIN_AGREE = 12  # of the STEP_WINDOWS gated windows must lie within STEP_AGREE_US of their median
+STEP_MIN_AGREE = 12
 RESEED_TIMEOUT_S = 15.0
 
-BiasState = Literal["none", "seeding", "active", "held"]
+BiasState = Literal["none", "seeded", "seeding", "active", "held"]
 ReadingBreak = Literal["underrun", "stall", "pa_step"]
 _LOCK_OK = ("locked", "holding")
+
+
+def _clamp_bias(value_us: float) -> float:
+    return max(-MAX_BIAS_US, min(MAX_BIAS_US, float(value_us)))
+
+
+def _mad(values: list[float]) -> float:
+    centre = median(values)
+    return float(median([abs(v - centre) for v in values]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,47 +67,30 @@ class AirSample:
     tap_gen: int
     x_lo_ns: float
     x_hi_ns: float
-    at_us: float  # air time of the window middle
+    at_us: float
     h_us: float
-    d_out_us: float
     confidence: float
-
-
-@dataclass(frozen=True, slots=True)
-class AirTarget:
-    latency_ms: float | None  # the chosen source's L_eff
-    d_ref_ms: float | None  # its D_ref (None: latch D_out at the first update)
-    source: Literal["calibrated", "learned"] | None
-    learned_ms: float | None  # kept so a forgotten calibration can fall back
-    learned_d_ref_ms: float | None
-    learned_starts: int | None
-    version: int  # bumped by every set_target
-
-
-_NO_TARGET = AirTarget(None, None, None, None, None, None, 0)
 
 
 @dataclass(frozen=True, slots=True)
 class FeedView:
     samples: tuple[AirSample, ...]
     lock: tuple[str, float | None]
-    target: AirTarget
+    host_offset_ms: float | None
     key: tuple[str | None, int | None, str | None]
-    d_out_ms: float | None
 
 
 class AirFeed:
-    """The only object shared by the daemon loop (producer) and the feeder thread (consumer)."""
+    """Thread-safe hand-off between daemon loop (producer) and feeder thread (consumer)."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._samples: deque[AirSample] = deque(maxlen=FEED_MAX)
         self._min_gen = 0
         self._lock_state: tuple[str, float | None] = ("no_signal", None)
-        self._target = _NO_TARGET
+        self._host_offset_ms: float | None = None
         self._key: tuple[str | None, int | None, str | None] = (None, None, None)
-        self._d_out_ms: float | None = None
-        self._learned_seq = 0
+        self._sample_seq = 0
         self.dropped = 0
 
     def push(self, sample: AirSample) -> None:
@@ -111,34 +105,16 @@ class AirFeed:
         with self._lock:
             self._lock_state = (state, confidence)
 
-    def set_target(
-        self,
-        *,
-        latency_ms: float | None,
-        d_ref_ms: float | None = None,
-        learned_ms: float | None = None,
-        learned_d_ref_ms: float | None = None,
-        learned_starts: int | None = None,
-    ) -> None:
-        source: Literal["calibrated", "learned"] | None
-        if latency_ms is not None:
-            source, lat, ref = "calibrated", latency_ms, d_ref_ms
-        elif learned_ms is not None and learned_starts is not None and learned_starts >= LEARN_MIN_SAMPLES:
-            source, lat, ref = "learned", learned_ms, learned_d_ref_ms
-        else:
-            source, lat, ref = None, None, None
+    def set_host_offset(self, offset_ms: float | None) -> None:
+        clean: float | None = None
+        if offset_ms is not None and not isinstance(offset_ms, bool) and math.isfinite(offset_ms):
+            clean = max(-MAX_BIAS_US / 1000.0, min(MAX_BIAS_US / 1000.0, float(offset_ms)))
         with self._lock:
-            self._target = AirTarget(
-                lat, ref, source, learned_ms, learned_d_ref_ms, learned_starts, self._target.version + 1
-            )
+            self._host_offset_ms = clean
 
     def set_key(self, codec: str | None, rate: int | None, adapter: str | None) -> None:
         with self._lock:
             self._key = (codec, rate, adapter)
-
-    def set_output_delay(self, d_out_ms: float) -> None:
-        with self._lock:
-            self._d_out_ms = d_out_ms
 
     def reopen(self, min_tap_gen: int) -> None:
         with self._lock:
@@ -149,12 +125,12 @@ class AirFeed:
         with self._lock:
             samples = tuple(self._samples)
             self._samples.clear()
-            return FeedView(samples, self._lock_state, self._target, self._key, self._d_out_ms)
+            return FeedView(samples, self._lock_state, self._host_offset_ms, self._key)
 
-    def next_learned_seq(self) -> int:
+    def next_offset_seq(self) -> int:
         with self._lock:
-            self._learned_seq += 1
-            return self._learned_seq
+            self._sample_seq += 1
+            return self._sample_seq
 
 
 class EHistory:
@@ -178,27 +154,21 @@ class EHistory:
 
 @dataclass(frozen=True, slots=True)
 class AirAction:
-    jump_us: float  # + drop (late), - insert
-    reason: Literal["air_seed", "air_target"]
+    jump_us: float  # + drop (air arrived late), - insert (air arrived early)
+    reason: Literal["air_seed"]
 
 
 @dataclass(frozen=True, slots=True)
-class LearnedSample:
+class HostOffsetSample:
     seq: int
-    x_ms: float  # median(d_out_i - h_i + e_i) - beta of the triple
-    d_out_ms: float  # median(d_out_i)
+    offset_ms: float  # P = -b (ms)
     codec: str
     rate: int
     adapter: str
 
 
-def _mad(values: list[float]) -> float:
-    centre = median(values)
-    return float(median([abs(v - centre) for v in values]))
-
-
 class AirBias:
-    """The air-sensor bias ``b``: seeding, tracking, gate, learned sample (feeder-only)."""
+    """Host-side A2DP bias ``b = e_pulse - H = -P`` (feeder-only)."""
 
     def __init__(self, feed: AirFeed, *, log: logging.Logger = logger) -> None:
         self._feed = feed
@@ -206,13 +176,10 @@ class AirBias:
         self._state: BiasState = "none"
         self._b: float | None = None
         self._seeded_now = False
-        self._learned: LearnedSample | None = None
-        self._learned_tried = False
-        self._beta_now = 0.0
-        self._target = _NO_TARGET
-        self._target_taken = False
-        self._d_out_latched_ms: float | None = None
-        self._sum_dd_us = 0.0
+        self._seed_applied = False
+        self._had_break = False
+        self._host_offset: HostOffsetSample | None = None
+        self._host_offset_emitted = False
         self._event_x = -math.inf
         self._def_x = -math.inf
         self._cands: deque[tuple[AirSample, float]] = deque(maxlen=SEED_FALLBACK_WINDOWS)
@@ -222,10 +189,10 @@ class AirBias:
         self._at_prev: float | None = None
         self._corrections = 0
         self._last_correction_us: float | None = None
-        # The air-domain error (E) of the newest eligible window: what the sensor says the speaker
-        # is doing, which the engine uses to veto a clock-artifact jump (#562).
-        self._last_air_error_us: float | None = None
         self._prev_last_correction_us: float | None = None
+        self._last_air_error_us: float | None = None
+        self._last_air_error_at_s: float | None = None
+        self._last_now_s: float | None = None
         self._gated = 0
         self._skipped = 0
         self._frozen = False
@@ -233,7 +200,6 @@ class AirBias:
         self._reseed_pending = False
         self._resume_beta_us = 0.0
 
-    # -- properties ---------------------------------------------------
     @property
     def state(self) -> BiasState:
         return self._state
@@ -244,7 +210,16 @@ class AirBias:
 
     @property
     def air_error_us(self) -> float | None:
-        """The newest air-domain error E (None until a window was eligible)."""
+        """Most recent ``H`` (None on breaks, unlocked sensor, or age > 6 s)."""
+        if self._last_air_error_us is None:
+            return None
+        if (
+            self._last_now_s is not None
+            and self._last_air_error_at_s is not None
+            and (self._last_now_s - self._last_air_error_at_s) * 1e6 > AIR_ERROR_STALE_US
+        ):
+            self._last_air_error_us = None
+            return None
         return self._last_air_error_us
 
     @property
@@ -256,58 +231,40 @@ class AirBias:
         return self._frozen
 
     @property
-    def learned(self) -> LearnedSample | None:
-        return self._learned
-
-    @property
     def reseed_pending(self) -> bool:
         return self._reseed_pending
 
     @property
     def handles_breaks(self) -> bool:
-        """``b`` has a value outside ``held``: the engine measures no baseline (C1)."""
+        """True while ``b`` holds a value outside silence so the engine skips baseline resets."""
         return self._b is not None and self._state != "held"
 
     def resume_beta(self) -> float:
-        """The ``beta`` folded into ``b`` by the last update's resume from ``held``; the engine clears it."""
         return self._resume_beta_us
 
     def drop_action(self) -> None:
-        """The engine did not execute the last action (a placement was pending): it does not count."""
         if self._corrections:
             self._corrections -= 1
             self._last_correction_us = self._prev_last_correction_us
 
+    def _clear_air_error(self) -> None:
+        self._last_air_error_us = None
+        self._last_air_error_at_s = None
+
     def on_event(self, x_ns: float) -> None:
-        """A placement or a delay/steady/air jump written at ``x`` (S-3)."""
         self._event_x = max(self._event_x, x_ns)
         self._n_elig = 0
+        self._clear_air_error()
         self._drop_stale_candidates()
-
-    def on_delay(self, delta_d_us: float, x_ns: float) -> None:
-        """An output delay change ``dD``: ``b`` is unchanged, the sound moves by ``-dD`` (S-14)."""
-        before = self._sum_dd_us
-        self._sum_dd_us += delta_d_us
-        self.on_event(x_ns)
-        ref = self._target.d_ref_ms if self._target.d_ref_ms is not None else self._d_out_latched_ms
-        if self._target.latency_ms is not None and self._d_out_latched_ms is not None and ref is not None:
-            d_old = self._d_out_latched_ms + before / 1000.0
-            d_new = self._d_out_latched_ms + self._sum_dd_us / 1000.0
-            self._log.info(
-                "Output delay changed %.0f\u2192%.0f ms; air target trim \u2212(D_out \u2212 D_ref) = %.1f ms",
-                d_old,
-                d_new,
-                -(d_new - ref),
-            )
 
     def _restart_triple(self, x_ns: float) -> None:
         self._def_x = max(self._def_x, x_ns)
         self._cands.clear()
         self._n_elig = 0
         self._gated_run.clear()
+        self._clear_air_error()
 
     def on_format(self, x_ns: float) -> None:
-        """The stream format changed at ``x``: reseed provisionally (the value is kept)."""
         self._restart_triple(x_ns)
         if self._b is None:
             return
@@ -317,13 +274,15 @@ class AirBias:
             self._state = "seeding"
 
     def on_reading_break(self, kind: ReadingBreak, x_ns: float, now_s: float) -> None:
-        """An underrun, stall or pulse step broke the pulsesink readings at ``x``."""
+        self._had_break = True
         if self._state == "held":
             self._reseed_pending = True
             self._def_x = max(self._def_x, x_ns)
+            self._clear_air_error()
             return
         if self._b is None and kind == "pa_step":
-            return  # the initial triple is air-only; a clock sawtooth (PipeWire) steps every few seconds
+            self._clear_air_error()
+            return
         self._restart_triple(x_ns)
         if self._b is None:
             return
@@ -331,7 +290,6 @@ class AirBias:
         self._frozen = True
         self._frozen_since = now_s
 
-    # -- helpers ------------------------------------------------------
     def _floor_x(self) -> float:
         return max(self._event_x, self._def_x)
 
@@ -342,63 +300,11 @@ class AirBias:
             self._cands.clear()
             self._cands.extend(kept)
 
-    def _l_eff_minus_d_ref_us(self) -> float:
-        lat = self._target.latency_ms
-        ref = self._target.d_ref_ms
-        if ref is None:
-            ref = self._d_out_latched_ms
-        if lat is None or ref is None:
-            return 0.0
-        return (lat - ref) * 1000.0
-
-    def _e_equiv(self, h_us: float) -> float:
-        return h_us + self._l_eff_minus_d_ref_us()
-
-    def _accepts(self, target: AirTarget) -> bool:
-        """I3: a learned target is taken until this output published its own sample."""
-        if target.source != "learned" or self._learned is None:
-            return True
-        return self._target.source == "calibrated"  # a forgotten calibration falls back
-
-    def _adopt_target(self, target: AirTarget) -> AirAction | None:
-        if target.version == self._target.version and self._target_taken:
-            return None
-        if not self._accepts(target):
-            return None
-        old_delta = self._l_eff_minus_d_ref_us()
-        self._target = target
-        self._target_taken = True
-        if self._b is None:
-            if self._state == "none" and target.latency_ms is not None:
-                self._state = "seeding"
-                self._n_elig = 0
-            elif self._state == "seeding" and target.latency_ms is None:
-                self._state = "none"
-            return None
-        if target.latency_ms is None:  # forgotten without a fallback: the bias goes to none
-            self._b = None
-            self._state = "none"
-            self._frozen = False
-            self._reseed_pending = False
-            self._cands.clear()
-            self._n_elig = 0
-            return None
-        delta_l = self._l_eff_minus_d_ref_us() - old_delta
-        self._b -= delta_l
-        for i, v in enumerate(self._history):
-            self._history[i] = v - delta_l
-        if abs(delta_l) <= DEAD_BAND_US:
-            return None
-        self._prev_last_correction_us = self._last_correction_us
-        self._corrections += 1
-        self._last_correction_us = delta_l
-        return AirAction(delta_l, "air_target")
-
     def _lose_lock(self, lock_state: str) -> None:
-        self._last_air_error_us = None
+        self._clear_air_error()
         if self._b is None or self._state in ("none", "held"):
-            return  # initial seeding waits
-        self._reseed_pending = self._state == "seeding"
+            return
+        self._reseed_pending = self._state in ("seeding", "seeded")
         self._state = "held"
         self._frozen = False
         self._cands.clear()
@@ -406,12 +312,7 @@ class AirBias:
         self._log.info("air bias held (sensor %s)", lock_state)
 
     def _eligible(self, s: AirSample, hist: EHistory) -> float | None:
-        """Return ê for an eligible sample, None (counted) otherwise."""
-        if (
-            s.confidence < MIN_CONFIDENCE
-            or s.x_lo_ns < self._floor_x()
-            or self._event_x > s.x_lo_ns  # (x_lo, x_hi) holds no event
-        ):
+        if s.confidence < MIN_CONFIDENCE or s.x_lo_ns < self._floor_x() or self._event_x > s.x_lo_ns:
             self._skipped += 1
             return None
         got = hist.median_over(s.x_lo_ns, s.x_hi_ns)
@@ -420,44 +321,65 @@ class AirBias:
             return None
         return float(got[0])
 
-    # -- the update ---------------------------------------------------
-    def update(self, now_s: float, history: EHistory, *, beta_us: float = 0.0) -> AirAction | None:
+    def update(
+        self,
+        now_s: float,
+        history: EHistory,
+        *,
+        beta_us: float = 0.0,
+        measurement_mode: bool = False,
+        soft_corr: bool = True,
+    ) -> AirAction | None:
         self._seeded_now = False
         self._resume_beta_us = 0.0
-        self._beta_now = beta_us
+        self._last_now_s = now_s
         view = self._feed.take()
-        if self._d_out_latched_ms is None:
-            # The latch is the delay at the start of the output; a change that reached the engine
-            # first is already in the current value and is in ``_sum_dd_us`` too.
-            if view.d_out_ms is not None:
-                self._d_out_latched_ms = view.d_out_ms - self._sum_dd_us / 1000.0
-            elif view.samples:
-                first = view.samples[0]
-                after_change = self._sum_dd_us and first.x_lo_ns >= self._event_x
-                self._d_out_latched_ms = first.d_out_us / 1000.0 - (self._sum_dd_us / 1000.0 if after_change else 0.0)
-        action = self._adopt_target(view.target)
+        if not self._seed_applied and self._b is None and view.host_offset_ms is not None:
+            self._seed_applied = True
+            self._b = _clamp_bias(-view.host_offset_ms * 1000.0)
+            self._history.clear()
+            self._history.append(self._b)
+            self._state = "seeded"
+            self._log.info("air bias pre-seeded from cached host offset: b=%.1f ms", self._b / 1000.0)
+
         locked = view.lock[0] in _LOCK_OK
         if not locked:
-            self._lose_lock(view.lock[0])
-        if not locked or action is not None:
-            # windows drained while unlocked, or across a target jump, are not used
+            if self._state != "seeded":
+                self._lose_lock(view.lock[0])
             self._skipped += len(view.samples)
-            return action
+            return None
+
+        action: AirAction | None = None
         for s in view.samples:
             e_hat = self._eligible(s, history)
             if e_hat is None:
                 continue
             if self._state == "held":
-                a = self._resume(s, e_hat, view.key, beta_us)
+                a = self._resume(
+                    s,
+                    e_hat,
+                    view.key,
+                    beta_us,
+                    now_s,
+                    measurement_mode=measurement_mode,
+                    soft_corr=soft_corr,
+                )
             elif self._state == "active":
-                self._track(s, e_hat)
+                self._track(s, e_hat, now_s)
                 continue
             else:
-                a = self._seeding(s, e_hat, view.key)
+                a = self._seeding(
+                    s,
+                    e_hat,
+                    view.key,
+                    now_s,
+                    measurement_mode=measurement_mode,
+                    soft_corr=soft_corr,
+                )
             if a is not None:
                 action = a
+
         if self._frozen and now_s - self._frozen_since >= RESEED_TIMEOUT_S:
-            # no reseed in time: keep the provisional value, track it (no baseline)
             self._state = "active"
             self._frozen = False
             self._cands.clear()
@@ -467,99 +389,141 @@ class AirBias:
         return action
 
     def _resume(
-        self, s: AirSample, e_hat: float, key: tuple[str | None, int | None, str | None], beta_us: float
+        self,
+        s: AirSample,
+        e_hat: float,
+        key: tuple[str | None, int | None, str | None],
+        beta_us: float,
+        now_s: float,
+        *,
+        measurement_mode: bool,
+        soft_corr: bool = True,
     ) -> AirAction | None:
         assert self._b is not None
-        self._b += beta_us  # C1: the baseline measured while held belongs to b
+        self._b = _clamp_bias(self._b + beta_us)
         self._resume_beta_us = beta_us
         if self._reseed_pending:
             self._reseed_pending = False
             self._state = "seeding"
             self._cands.clear()
             self._n_elig = 0
-            return self._seeding(s, e_hat, key)
+            return self._seeding(
+                s,
+                e_hat,
+                key,
+                now_s,
+                measurement_mode=measurement_mode,
+                soft_corr=soft_corr,
+            )
         self._state = "active"
-        self._track(s, e_hat)
+        self._track(s, e_hat, now_s)
         return None
 
-    def _seeding(self, s: AirSample, e_hat: float, key: tuple[str | None, int | None, str | None]) -> AirAction | None:
+    def _seeding(
+        self,
+        s: AirSample,
+        e_hat: float,
+        key: tuple[str | None, int | None, str | None],
+        now_s: float,
+        *,
+        measurement_mode: bool,
+        soft_corr: bool = True,
+    ) -> AirAction | None:
+        if self._state == "none":
+            self._state = "seeding"
         self._cands.append((s, e_hat))
         self._n_elig += 1
         last = list(self._cands)[-SEED_WINDOWS:]
         if len(last) == SEED_WINDOWS:
-            if self._state == "none":
-                vals = [c.h_us for c, _ in last]
-            else:
-                vals = [self._e_equiv(c.h_us) for c, _ in last]
-            if max(vals) - min(vals) <= SEED_AGREE_US:
-                self._maybe_learn(last, key)
-                if self._state == "seeding":
-                    return self._seed(last)
-        if self._state == "seeding" and self._n_elig >= SEED_MAX_WINDOWS and len(self._cands) >= SEED_FALLBACK_WINDOWS:
+            hs = [c.h_us for c, _ in last]
+            if max(hs) - min(hs) <= SEED_AGREE_US:
+                return self._seed(
+                    last,
+                    key,
+                    now_s,
+                    measurement_mode=measurement_mode,
+                    soft_corr=soft_corr,
+                )
+        if self._n_elig >= SEED_MAX_WINDOWS and len(self._cands) >= SEED_FALLBACK_WINDOWS:
             recent = list(self._cands)[-SEED_FALLBACK_WINDOWS:]
-            bs = [e - self._e_equiv(c.h_us) for c, e in recent]
+            bs = [_clamp_bias(e - c.h_us) for c, e in recent]
             self._b = float(median(bs))
             self._history.clear()
             self._history.extend(bs)
             self._enter_active(s)
         return None
 
-    def _maybe_learn(self, last: list[tuple[AirSample, float]], key: tuple[str | None, int | None, str | None]) -> None:
-        if self._learned is not None or self._learned_tried or self._b is not None:
+    def _maybe_record_host_offset(self, b_us: float, key: tuple[str | None, int | None, str | None]) -> None:
+        if self._had_break or self._host_offset_emitted:
             return
         codec, rate, adapter = key
         if codec is None or rate is None or adapter is None:
-            return  # the feed's key is not complete yet: the next agreeing triple retries
-        self._learned_tried = True
-        # The placement the loop holds the speaker at (e = beta): the triple's raw H still carries the start
-        # transient (pulsesink e ~ +50 ms at lock), which an untargeted loop removes with its first steady jump.
-        x_us = float(median([c.d_out_us - c.h_us + e for c, e in last])) - self._beta_now
-        d_us = float(median([c.d_out_us for c, _ in last]))
-        self._learned = LearnedSample(self._feed.next_learned_seq(), x_us / 1000.0, d_us / 1000.0, codec, rate, adapter)
+            return
+        self._host_offset_emitted = True
+        self._host_offset = HostOffsetSample(
+            seq=self._feed.next_offset_seq(),
+            offset_ms=round(-b_us / 1000.0, 3),
+            codec=codec,
+            rate=rate,
+            adapter=adapter,
+        )
 
     def _enter_active(self, s: AirSample) -> None:
         self._state = "active"
         self._seeded_now = True
         self._frozen = False
-        self._learned_tried = True
         self._at_prev = s.at_us
         self._gated_run.clear()
         self._cands.clear()
         self._n_elig = 0
 
-    def _seed(self, last: list[tuple[AirSample, float]]) -> AirAction | None:
-        es = [self._e_equiv(c.h_us) for c, _ in last]
-        bs = [e - ei for (_, e), ei in zip(last, es, strict=True)]
+    def _seed(
+        self,
+        last: list[tuple[AirSample, float]],
+        key: tuple[str | None, int | None, str | None],
+        now_s: float,
+        *,
+        measurement_mode: bool,
+        soft_corr: bool = True,
+    ) -> AirAction | None:
+        hs = [c.h_us for c, _ in last]
+        bs = [_clamp_bias(e - h) for (_, e), h in zip(last, hs, strict=True)]
         self._b = float(median(bs))
         self._history.clear()
         self._history.extend(bs)
+        self._maybe_record_host_offset(self._b, key)
         self._enter_active(last[-1][0])
-        jump = float(median(es))
+        jump = float(median(hs))
         self._last_air_error_us = jump
+        self._last_air_error_at_s = now_s
         self._log.info(
-            "air bias seeded at %.1f ms (E %+.1f ms, %d windows within %.1f ms)",
+            "air bias locked at %.1f ms (H %+.1f ms, %d windows within %.1f ms)",
             self._b / 1000.0,
             jump / 1000.0,
             SEED_WINDOWS,
-            (max(es) - min(es)) / 1000.0,
+            (max(hs) - min(hs)) / 1000.0,
         )
-        if abs(jump) <= DEAD_BAND_US:
+        if abs(jump) <= DEAD_BAND_US or measurement_mode:
             return None
+        if soft_corr and abs(jump) <= AIR_SOFT_CORR_MAX_US:
+            return None
+        bounded = max(-MAX_BIAS_US, min(MAX_BIAS_US, jump))
         self._prev_last_correction_us = self._last_correction_us
         self._corrections += 1
-        self._last_correction_us = jump
-        return AirAction(jump, "air_seed")
+        self._last_correction_us = bounded
+        return AirAction(bounded, "air_seed")
 
-    def _track(self, s: AirSample, e_hat: float) -> None:
-        self._last_air_error_us = self._e_equiv(s.h_us)
+    def _track(self, s: AirSample, e_hat: float, now_s: float) -> None:
+        self._last_air_error_us = s.h_us
+        self._last_air_error_at_s = now_s
         assert self._b is not None
-        b_i = e_hat - self._e_equiv(s.h_us)
+        b_i = _clamp_bias(e_hat - s.h_us)
         dt = 0.0 if self._at_prev is None else min(max((s.at_us - self._at_prev) / 1e6, 0.0), DT_MAX_S)
         self._at_prev = s.at_us
         hist = list(self._history)
         gate = max(GATE_MIN_US, GATE_MAD_K * 1.4826 * _mad(hist)) if hist else GATE_MIN_US
         if abs(b_i - self._b) <= gate:
-            self._b += (1.0 - math.exp(-dt / BIAS_TAU_S)) * (b_i - self._b)
+            self._b = _clamp_bias(self._b + (1.0 - math.exp(-dt / BIAS_TAU_S)) * (b_i - self._b))
             self._history.append(b_i)
             self._gated_run.clear()
             return
@@ -570,41 +534,29 @@ class AirBias:
             if sum(abs(v - centre) <= STEP_AGREE_US for v in self._gated_run) < STEP_MIN_AGREE:
                 return
             old = self._b
-            self._b = centre
+            self._b = _clamp_bias(centre)
             self._history.clear()
             self._history.extend(self._gated_run)
             self._gated_run.clear()
             self._log.info("air bias step: %.1f \u2192 %.1f ms", old / 1000.0, self._b / 1000.0)
 
-    # -- telemetry ----------------------------------------------------
     def snapshot(self) -> dict[str, object]:
-        t = self._target
-        ref = t.d_ref_ms if t.d_ref_ms is not None else self._d_out_latched_ms
-        trim: float | None = None
-        if ref is not None and self._d_out_latched_ms is not None and t.latency_ms is not None:
-            trim = self._d_out_latched_ms + self._sum_dd_us / 1000.0 - ref
-        learned = self._learned
+        offset = self._host_offset
         return {
             "air_bias_state": self._state,
             "air_bias_ms": None if self._b is None else self._b / 1000.0,
-            "air_bias_reason": {"none": "no_target", "held": "not_locked"}.get(self._state),
-            "air_target": t.source,
-            "air_target_ms": t.latency_ms,
-            "air_d_ref_ms": ref if t.latency_ms is not None else None,
-            "air_trim_ms": trim,
-            "air_learned_starts": t.learned_starts,
+            "air_bias_reason": {"held": "not_locked"}.get(self._state),
             "air_corrections": self._corrections,
             "air_last_correction_ms": None if self._last_correction_us is None else self._last_correction_us / 1000.0,
             "air_bias_gated": self._gated,
             "air_bias_skipped": self._skipped,
-            "air_learned": None
-            if learned is None
+            "air_host_offset": None
+            if offset is None
             else {
-                "seq": learned.seq,
-                "x_ms": learned.x_ms,
-                "d_out_ms": learned.d_out_ms,
-                "codec": learned.codec,
-                "rate": learned.rate,
-                "adapter": learned.adapter,
+                "seq": offset.seq,
+                "offset_ms": offset.offset_ms,
+                "codec": offset.codec,
+                "rate": offset.rate,
+                "adapter": offset.adapter,
             },
         }

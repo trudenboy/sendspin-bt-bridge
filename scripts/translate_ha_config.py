@@ -290,7 +290,6 @@ def main() -> None:
         # auth / update / sync / proxy family.
         web_ui_only_keys = (
             "SENDSPIN_PAIRING",
-            "SYNC_PROFILES",
             "SENDSPIN_OWN_SERVER_ONLY",
             "COMPENSATE_OUTPUT_LATENCY",
             "PLAYOUT_DIAG",
@@ -384,13 +383,11 @@ def main() -> None:
                     "room_name",
                     "idle_disconnect_minutes",
                     "idle_mode",
+                    "warm_hold_seconds",
                     "power_save_delay_minutes",
                     # Per-speaker opt-out of playout sync: a web UI setting
                     # that is not part of the add-on options schema.
                     "playout_sync_enabled",
-                    # Air sensor calibrations from the sync wizard (web UI only).
-                    "air_to_sound_latency",
-                    "air_learned_latency",
                     # Preserve MA-pushed static_delay_ms across addon restarts.
                     # The Supervisor options.json is the source of truth for
                     # fields the user touched in the HA addon UI; everything

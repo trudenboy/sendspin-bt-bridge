@@ -3,10 +3,14 @@ import pytest
 from sendspin_bridge.services.audio.playout.controller import HAMPEL_FLOOR_US, MAX_STEADY_JUMP_US, LoopController
 
 
-def run(ctrl, samples, t0=0.0):
+def run(ctrl, samples, t0=0.0, *, commit=True):
     out = []
     for i, e in enumerate(samples):
-        out.append(ctrl.update(t0 + 0.1 * i, e))
+        t = t0 + 0.1 * i
+        dec = ctrl.update(t, e)
+        if commit and dec.jump_us is not None:
+            ctrl.commit_jump(t, clamped=dec.clamped_from_us is not None)
+        out.append(dec)
     return out
 
 
@@ -77,6 +81,17 @@ def test_loop_mode_asks_for_a_slow_rate_correction_instead_of_a_jump():
     assert all(x.jump_us is None for x in d)
     assert d[-1].rate > 0  # positive drops frames: catch up
     assert ctrl.rate_estimate == 0.0  # the estimate is Stage 3; the decision carries the rate
+
+
+def test_vetoed_jump_does_not_call_placed_or_start_holdoff():
+    ctrl = LoopController(mode="measure")
+    d = run(ctrl, [0.0] * 20 + [25_000.0] * 60, commit=False)
+    jumps = [x.jump_us for x in d if x.jump_us is not None]
+    assert len(jumps) > 1
+    # Committing once triggers placed() and starts the min-interval holdoff
+    ctrl.commit_jump(8.0)
+    follow = ctrl.update(8.1, 25_000.0)
+    assert follow.jump_us is None
 
 
 def test_the_rate_correction_works_around_the_error_a_placement_left():

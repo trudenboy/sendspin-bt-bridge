@@ -37,7 +37,7 @@ from sendspin_bridge.services.audio.playout.air_sensor import (
 )
 from sendspin_bridge.services.audio.playout.air_tap import WrittenEnvelope
 from sendspin_bridge.services.audio.playout.scheduler import Block, InputFormat
-from sendspin_bridge.services.ipc.commands import AirEnvelope, AirSource, SetAirCalibration
+from sendspin_bridge.services.ipc.commands import AirEnvelope, AirSource
 from tests.unit.services.audio.playout.test_air_correlator import music
 
 pytestmark = pytest.mark.asyncio
@@ -118,7 +118,6 @@ class World:
         self.sensor = AirSensor(
             tap=self.tap,
             now_us=lambda: self.now,
-            output_delay_ms=lambda: output_delay_ms,
             run_window=self._runner,
             wall_iso=lambda: "2026-10-28T12:00:00+00:00",
             on_window=on_window,
@@ -390,7 +389,7 @@ async def test_locks_and_reports_host_placement_without_bias(air_world):
     await w.run(seconds=10)
     s = w.sensor.snapshot()
     assert s["state"] == "locked" and s["host_placement_ms"] == pytest.approx(37.0, abs=0.5)
-    assert s["air_error_ms"] is None and s["calibrated"] is False and 0.0 < s["confidence"] <= 1.0
+    assert "air_error_ms" not in s and "calibrated" not in s and 0.0 < s["confidence"] <= 1.0
 
 
 async def test_sign_of_the_encoder_correction(air_world):
@@ -407,13 +406,6 @@ async def test_the_comb_lag_is_credited_back(air_world):
     w = air_world(H_true_ms=0.0)
     await w.run(seconds=10)
     assert abs(w.sensor.snapshot()["host_placement_ms"]) < 0.03
-
-
-async def test_air_error_uses_calibration_and_output_delay(air_world):
-    w = air_world(H_true_ms=37.0, output_delay_ms=180.0)
-    w.sensor.set_calibration(203.0)
-    await w.run(seconds=10)
-    assert w.sensor.snapshot()["air_error_ms"] == pytest.approx(37.0 + 203.0 - 180.0, abs=0.5)
 
 
 async def test_engine_jump_moves_h_not_the_lag(air_world):
@@ -594,12 +586,10 @@ async def test_holding_reports_the_last_value_and_decays_confidence(air_world):
 
 
 async def test_snapshot_carries_the_status_fields(air_world):
-    w = air_world(H_true_ms=10.0, output_delay_ms=50.0)
-    w.sensor.submit(SetAirCalibration(latency_ms=50.0))
+    w = air_world(H_true_ms=10.0)
     await w.run(seconds=10)
     s = w.sensor.snapshot()
-    assert s["calibrated"] is True and s["air_to_sound_ms"] == 50.0
-    assert s["air_error_ms"] == pytest.approx(10.0, abs=0.5)
+    assert s["host_placement_ms"] == pytest.approx(10.0, abs=0.5)
     assert s["codec"] == "sbc" and s["adapter"] == "C0:FB:F9:62:D7:D6" and s["anchor"] == "send"
     assert s["timestamp"] == "kernel" and s["complete_lag_ms"] == pytest.approx(8.0)
     assert s["accepts"] == [1] and s["fold"] is None and s["last_confirmed_at"] == "2026-10-28T12:00:00+00:00"
@@ -679,12 +669,12 @@ async def test_a_window_computed_across_a_tap_generation_change_is_dropped(air_w
 
 async def test_bad_inputs_never_raise_into_the_daemon(air_world):
     w = air_world(H_true_ms=10.0)
-    w.sensor.set_calibration("not a number")  # type: ignore[arg-type]
+    w.sensor.on_envelope("not an envelope")  # type: ignore[arg-type]
     assert (w.sensor.snapshot()["state"], w.sensor.snapshot()["reason"]) == ("unavailable", "internal_error")
 
 
 async def test_no_source_and_no_air_is_no_signal():
-    sensor = AirSensor(tap=WrittenEnvelope(), now_us=lambda: START_US, output_delay_ms=lambda: 0.0)
+    sensor = AirSensor(tap=WrittenEnvelope(), now_us=lambda: START_US)
     assert sensor.snapshot()["state"] == "no_signal"
 
 
@@ -971,14 +961,14 @@ CLICK_TRACK_S = 20.0
 
 @lru_cache(maxsize=1)
 def click_track_pcm() -> bytes:
-    from sendspin_sync import click_track as ct
+    from tests.support import click_track as ct
 
     return ct.render_pcm(duration_s=CLICK_TRACK_S, sample_rate=CLICK_RATE)
 
 
 class ClickWorld:
     def __init__(self, *, output_delay_ms: float, click0_heard_raw_us: float, muted: bool | str = False) -> None:
-        from sendspin_sync import click_track as ct
+        from tests.support import click_track as ct
 
         self.tap = WrittenEnvelope()
         self.fmt = InputFormat(CLICK_RATE, 2, 2)
@@ -989,7 +979,7 @@ class ClickWorld:
         self.out_start = 0  # track sample of the open output's x = 0
         self.muted = muted
         self.silent = False
-        self.sensor = AirSensor(tap=self.tap, now_us=lambda: self.now, output_delay_ms=lambda: output_delay_ms)
+        self.sensor = AirSensor(tap=self.tap, now_us=lambda: self.now)
         if muted is True or muted == "user":
             self.tap.mute_transition(self.s0 - 1e6, True)  # user mute (or volume 0) before anything plays
 

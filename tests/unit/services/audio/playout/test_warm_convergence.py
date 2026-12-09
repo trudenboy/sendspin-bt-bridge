@@ -87,18 +87,24 @@ def test_settling_is_out_of_tolerance_error_or_a_jump_in_this_period():
 
 
 def test_loop_with_an_air_bias_waits_for_the_seed():
+    from sendspin_bridge.services.audio.playout.air_bias import AirSample
     from tests.unit.services.audio.playout.test_engine_air import engine as air_engine
-    from tests.unit.services.audio.playout.test_engine_air import make_feed, windows
+    from tests.unit.services.audio.playout.test_engine_air import make_feed
 
     feed = make_feed()
     eng, port, raw = air_engine(feed=feed)
     drive(eng, port, raw, 1.0)
-    _, push = windows(feed, eng, raw, 1_000.0, n=3)
-    drive(eng, port, raw, 5.5)
+    x0 = eng.port_x_ns
+    assert x0 is not None
+    drive(eng, port, raw, 1.5)
+    feed.push(AirSample(1, x0, x0 + 1e9, raw.t_us, 1_000.0, 1.0))
+    drive(eng, port, raw, 3.0)
     snap = eng.snapshot()
-    assert snap["air_bias_state"] != "active"
-    assert snap["warm"] is False  # converged for >3 s, but the bias is not seeded
-    push()
+    assert snap["air_bias_state"] == "seeding"
+    assert snap["warm"] is False  # converged for >3 s, but the bias is still seeding
+    drive(eng, port, raw, 2.5)
+    feed.push(AirSample(1, x0 + 1e9, x0 + 2e9, raw.t_us, 1_000.0, 1.0))
+    feed.push(AirSample(1, x0 + 2e9, x0 + 3e9, raw.t_us, 1_000.0, 1.0))
     drive(eng, port, raw, 1.0)
     assert eng.snapshot()["air_bias_state"] == "active"
     drive(eng, port, raw, 4.0)

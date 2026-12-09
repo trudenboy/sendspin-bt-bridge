@@ -164,7 +164,7 @@ wheels = [
 
 [[package]]
 name = "aiosendspin"
-version = "12.1.1"
+version = "13.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -175,9 +175,9 @@ dependencies = [
     { name = "orjson" },
     { name = "zeroconf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/97/b0/ba93428245d021e84e4a432c1336d8d609b2e6f33b53a50bbc68229d1d76/aiosendspin-12.1.1.tar.gz", hash = "sha256:dbe09582988a6318291ab1d98214db854c1853c0e739ed095485f5f24a1b0ce8", size = 362339, upload-time = "2026-12-03T19:58:26.389Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/20/40/8dc32b59d57a51aefe63ff6591351005a8477b671b53293842b5e7635da6/aiosendspin-13.1.0.tar.gz", hash = "sha256:1ff62265c13c0616e0b59b9e2771607dcd89ba88b7a791479c87ef37ebfa6244", size = 370807, upload-time = "2026-12-09T09:13:54.725Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/15/8ad8ac8e72c2bf873a36034a59b99afd96b91f80e588ae12b9ffd9696eb3/aiosendspin-12.1.1-py3-none-any.whl", hash = "sha256:609ac94a2d292274c1e22010006ffd83e74b683e7e15b30ad7f4575ce63ba048", size = 366640, upload-time = "2026-12-03T19:58:24.947Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/f4/1b5a3d548256cedbb924ec30dac204f01ec0e2ff0289c7e91809390b9515/aiosendspin-13.1.0-py3-none-any.whl", hash = "sha256:7bc7643f11abdf9dff6fef9c17fd11605f60987f0d7a8780743b74a89e244211", size = 374973, upload-time = "2026-12-09T09:13:53.281Z" },
 ]
 
 [[package]]
@@ -1916,7 +1916,7 @@ gstreamer = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.3" },
     { name = "aiomqtt", specifier = ">=2.0" },
-    { name = "aiosendspin", specifier = "==12.1.1" },
+    { name = "aiosendspin", specifier = "==13.1.0" },
     { name = "av", specifier = ">=16.1.0" },
     { name = "bluetooth-auto-recovery", specifier = "==1.6.4" },
     { name = "btsocket", specifier = "==0.3.0" },

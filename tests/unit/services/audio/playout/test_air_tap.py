@@ -376,13 +376,13 @@ class _RecordingTap(WrittenEnvelope):
 @requires_gst
 def test_the_player_feeds_every_pushed_block_to_the_tap_with_its_schedule(playout_player_factory):
     tap = _RecordingTap()
-    p = playout_player_factory(air_tap=tap, output_delay_us=lambda: 123_000.0)
+    p = playout_player_factory(air_tap=tap)
     p.start(PCM_S16_STEREO_48K)
     p.submit(1_100_000, bytes(19_200))  # 100 ms
     p._tick(now_us=1_000_000.0)
     assert p.metrics()["rendered_buffers"] == len(tap.blocks) > 0
     assert [x for x, _ in tap.blocks] == sorted(x for x, _ in tap.blocks)
-    assert {d for _, d in tap.blocks} == {123_000.0}
+    assert {d for _, d in tap.blocks} == {0.0}
     n = tap.newest_cell()
     assert n is not None
     sl = tap.slice(0, n + 1)
@@ -390,7 +390,7 @@ def test_the_player_feeds_every_pushed_block_to_the_tap_with_its_schedule(playou
     for k in range(n + 1):
         x = round(k * 128 * 1e9 / 48000)
         assert sl.s[k] == pytest.approx(engine.schedule_at(x))
-        assert sl.t[k] == pytest.approx(engine.schedule_at(x) + 123_000.0)
+        assert sl.t[k] == pytest.approx(engine.schedule_at(x))
 
 
 @requires_gst

@@ -369,7 +369,7 @@ def test_daemon_facing_output_lifecycle():
 
 
 @requires_gst
-def test_end_stream_closes_like_stop_and_close_stream_keeps_the_output():
+def test_end_stream_keeps_output_warm_and_stop_closes_it():
     player = _player()
     player.start(PCM_S16_STEREO_48K)
     pipeline = player._pipeline
@@ -377,6 +377,10 @@ def test_end_stream_closes_like_stop_and_close_stream_keeps_the_output():
     assert player._pipeline is pipeline
     assert player.needs_output() is False
     player.end_stream()
+    assert player._pipeline is pipeline
+    player._tick(now_us=1_000_000.0)
+    assert player.is_drained() is True
+    player.stop()
     assert player._pipeline is None
 
 

@@ -214,11 +214,11 @@ class AirClickFold:
 
 def _clicks_inside(phase_ms: float, lo_s: float, hi_s: float) -> int:
     """Click instants ``phase + LEAD_IN + k·PERIOD`` (the cycle's every click) between two times."""
-    from sendspin_sync import click_track as ct
+    from sendspin_bridge.services.bluetooth.a2dp_air_fold import LEAD_IN_S, PERIOD_S
 
-    first = phase_ms / 1000.0 + ct.LEAD_IN_S
-    k0 = math.ceil((lo_s - first) / ct.PERIOD_S)
-    k1 = math.floor((hi_s - first) / ct.PERIOD_S)
+    first = phase_ms / 1000.0 + LEAD_IN_S
+    k0 = math.ceil((lo_s - first) / PERIOD_S)
+    k1 = math.floor((hi_s - first) / PERIOD_S)
     return max(0, k1 - k0 + 1)
 
 

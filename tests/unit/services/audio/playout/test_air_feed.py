@@ -5,8 +5,8 @@ from sendspin_bridge.services.audio.playout.air_bias import FEED_MAX, AirFeed, A
 ADAPTER = "C0:FB:F9:62:D7:D6"
 
 
-def sample(i, *, gen=1, x0=10e9, h=-35_000.0, d_out=184_000.0, conf=1.0):
-    return AirSample(gen, x0 + i * 1e9, x0 + i * 1e9 + 3e9, 1e6 * i, h, d_out, conf)
+def sample(i, *, gen=1, x0=10e9, h=-35_000.0, conf=1.0):
+    return AirSample(gen, x0 + i * 1e9, x0 + i * 1e9 + 3e9, 1e6 * i, h, conf)
 
 
 def test_take_drains_samples_in_order_and_keeps_the_latest_values():
@@ -14,28 +14,25 @@ def test_take_drains_samples_in_order_and_keeps_the_latest_values():
     f.push(sample(0))
     f.push(sample(1))
     f.set_lock("locked", 0.9)
-    f.set_target(latency_ms=228.7, d_ref_ms=184.0)
+    f.set_host_offset(42.5)
     f.set_key("sbc", 44100, ADAPTER)
-    f.set_output_delay(184.0)
     v = f.take()
     assert [s.at_us for s in v.samples] == [0.0, 1e6]
-    assert v.lock == ("locked", 0.9) and v.key == ("sbc", 44100, ADAPTER) and v.d_out_ms == 184.0
-    assert (v.target.latency_ms, v.target.d_ref_ms, v.target.source) == (228.7, 184.0, "calibrated")
+    assert v.lock == ("locked", 0.9) and v.key == ("sbc", 44100, ADAPTER) and v.host_offset_ms == 42.5
     again = f.take()
-    assert again.samples == () and again.target.version == v.target.version
+    assert again.samples == () and again.host_offset_ms == 42.5
 
 
-def test_target_sources():
+def test_host_offset_validation_clamps_and_rejects_non_finite():
     f = AirFeed()
-    assert f.take().target.source is None
-    f.set_target(latency_ms=None, learned_ms=226.0, learned_d_ref_ms=184.0, learned_starts=1)
-    assert f.take().target.source is None  # active from the 3rd start: two samples needed
-    f.set_target(latency_ms=None, learned_ms=226.0, learned_d_ref_ms=190.0, learned_starts=2)
-    t = f.take().target
-    assert (t.source, t.latency_ms, t.d_ref_ms) == ("learned", 226.0, 190.0)
-    f.set_target(latency_ms=228.7, d_ref_ms=184.0, learned_ms=226.0, learned_d_ref_ms=190.0, learned_starts=2)
-    t = f.take().target
-    assert (t.source, t.latency_ms, t.d_ref_ms, t.learned_ms) == ("calibrated", 228.7, 184.0, 226.0)
+    f.set_host_offset(500.0)
+    assert f.take().host_offset_ms == 300.0
+    f.set_host_offset(-500.0)
+    assert f.take().host_offset_ms == -300.0
+    f.set_host_offset(float("nan"))
+    assert f.take().host_offset_ms is None
+    f.set_host_offset(True)  # type: ignore[arg-type]
+    assert f.take().host_offset_ms is None
 
 
 def test_feed_is_bounded_drop_oldest():
@@ -55,9 +52,9 @@ def test_reopen_drops_queued_and_refuses_older_generations():
     assert [s.at_us for s in f.take().samples] == [2e6]
 
 
-def test_learned_seq_counts_per_feed():
+def test_offset_seq_counts_per_feed():
     f = AirFeed()
-    assert (f.next_learned_seq(), f.next_learned_seq()) == (1, 2)
+    assert (f.next_offset_seq(), f.next_offset_seq()) == (1, 2)
 
 
 def test_push_and_take_from_two_threads_smoke():

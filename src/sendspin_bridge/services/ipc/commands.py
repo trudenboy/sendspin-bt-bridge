@@ -44,14 +44,16 @@ __all__ = [
     "Pause",
     "Play",
     "Reconnect",
-    "SetAirCalibration",
+    "SetAirHostOffset",
     "SetLogLevel",
+    "SetMeasurementMode",
     "SetMinBufferMs",
     "SetMute",
     "SetRequiredLeadTimeMs",
     "SetStandby",
     "SetStaticDelayMs",
     "SetVolume",
+    "SetWarmHoldSeconds",
     "Stop",
     "Transport",
     "UnknownCommand",
@@ -66,6 +68,7 @@ __all__ = [
 VOLUME_RANGE = (0, 100)
 STATIC_DELAY_RANGE_MS = (0.0, 5000.0)
 BUFFER_RANGE_MS = (0.0, 30000.0)
+WARM_HOLD_RANGE_S = (0, 300)
 
 VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
@@ -151,6 +154,20 @@ class OpenPairingWindow:
     """Admit one Sendspin pairing attempt."""
 
 
+@dataclass(frozen=True)
+class SetWarmHoldSeconds:
+    """Configure how long the daemon holds its playout output open after stream/end."""
+
+    value: int
+
+
+@dataclass(frozen=True)
+class SetMeasurementMode:
+    """Toggle measurement-safe mode (freeze rate/jump actuation, extend warm-hold)."""
+
+    enabled: bool
+
+
 # ── Air sensor (parent → daemon), design "IPC" ───────────────────────────────
 #
 # Additive verbs with their own payload schema version ``v`` inside the usual
@@ -177,16 +194,12 @@ AIR_CODEC_MAX = 32
 AIR_MAX_HCI_INDEX = 0xFFFF
 AIR_MAX_ACL_HANDLE = 0x0FFF
 AIR_MAX_DROPS = 2**63
-AIR_CALIBRATION_RANGE_MS = (0.0, 2000.0)
-AIR_D_REF_RANGE_MS = (0.0, 5000.0)
-AIR_LEARNED_MAX_OFFSET_MS = 1000.0
-AIR_LEARNED_MIN_STARTS = 2
-AIR_LEARNED_MAX_STARTS = 2**31
+AIR_HOST_OFFSET_RANGE_MS = (-300.0, 300.0)
 AIR_FOLD_MAX_SPAN_US = 30e6
 AIR_FOLD_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _MAC_RE = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
 
-AIR_COMMAND_NAMES = frozenset({"air_envelope", "air_source", "set_air_calibration", "air_fold"})
+AIR_COMMAND_NAMES = frozenset({"air_envelope", "air_source", "set_air_host_offset", "air_fold"})
 
 
 @dataclass(frozen=True)
@@ -224,15 +237,13 @@ class AirSource:
 
 
 @dataclass(frozen=True)
-class SetAirCalibration:
-    #: Air-to-sound latency for the current codec and adapter; ``None`` = uncalibrated.
-    latency_ms: float | None
-    #: The output delay the calibration was taken at (``D_ref``); ``None`` = latch at the first update.
-    d_ref_ms: float | None = None
-    #: The learned target (all three together): its latency, reference delay and start count.
-    learned_ms: float | None = None
-    learned_d_ref_ms: float | None = None
-    learned_starts: int | None = None
+class SetAirHostOffset:
+    """Cached host-side A2DP offset ``P`` (ms) for (codec, rate, adapter); ``None`` clears seed."""
+
+    offset_ms: float | None
+    codec: str | None = None
+    rate: int | None = None
+    adapter: str | None = None
 
 
 @dataclass(frozen=True)
@@ -244,7 +255,7 @@ class AirFold:
     to_us: float
 
 
-AirCommand = AirEnvelope | AirSource | SetAirCalibration | AirFold
+AirCommand = AirEnvelope | AirSource | SetAirHostOffset | AirFold
 
 
 Command = (
@@ -258,12 +269,14 @@ Command = (
     | SetStaticDelayMs
     | SetRequiredLeadTimeMs
     | SetMinBufferMs
+    | SetWarmHoldSeconds
+    | SetMeasurementMode
     | Transport
     | SetStandby
     | OpenPairingWindow
     | AirEnvelope
     | AirSource
-    | SetAirCalibration
+    | SetAirHostOffset
     | AirFold
 )
 
@@ -424,33 +437,16 @@ def _decode_air_source(message: dict) -> AirSource:
     )
 
 
-def _air_learned_fields(message: dict, name: str) -> tuple[float | None, float | None, int | None]:
-    keys = ("learned_ms", "learned_d_ref_ms", "learned_starts")
-    present = [message.get(k) is not None for k in keys]
-    if not any(present):
-        return None, None, None
-    if not all(present):
-        raise InvalidCommand(f"{name} got an incomplete learned target")
-    learned = _air_float(message, name, "learned_ms")
-    learned_ref = _air_float(message, name, "learned_d_ref_ms", *AIR_D_REF_RANGE_MS)
-    starts = _air_int(message, name, "learned_starts", AIR_LEARNED_MIN_STARTS, AIR_LEARNED_MAX_STARTS)
-    if abs(learned - learned_ref) > AIR_LEARNED_MAX_OFFSET_MS:
-        raise InvalidCommand(f"{name} got a bad 'learned_ms'")
-    return learned, learned_ref, starts
-
-
-def _decode_set_air_calibration(message: dict) -> SetAirCalibration:
-    name = "set_air_calibration"
+def _decode_set_air_host_offset(message: dict) -> SetAirHostOffset:
+    name = "set_air_host_offset"
     _air_version(message, name)
-    latency = _air_float(message, name, "latency_ms", nullable=True)
-    d_ref = None
-    if message.get("d_ref_ms") is not None:
-        d_ref = _air_float(message, name, "d_ref_ms", *AIR_D_REF_RANGE_MS)
-    learned, learned_ref, starts = _air_learned_fields(message, name)
-    if latency is not None:
-        low, high = AIR_CALIBRATION_RANGE_MS
-        latency = max(low, min(high, latency))
-    return SetAirCalibration(latency, d_ref, learned, learned_ref, starts)
+    offset_ms = _air_float(message, name, "offset_ms", *AIR_HOST_OFFSET_RANGE_MS, nullable=True)
+    codec = _air_text(message, name, "codec", AIR_CODEC_MAX) if "codec" in message else None
+    rate = _air_int_choice(message, name, "rate", AIR_RATES) if message.get("rate") is not None else None
+    adapter = _field(message, name, "adapter") if "adapter" in message else None
+    if adapter is not None and (type(adapter) is not str or not _MAC_RE.fullmatch(adapter)):
+        raise InvalidCommand(f"{name} got a bad 'adapter'")
+    return SetAirHostOffset(offset_ms=offset_ms, codec=codec, rate=rate, adapter=adapter)
 
 
 def _decode_air_fold(message: dict) -> AirFold:
@@ -528,6 +524,12 @@ def decode_command(message: Any, *, now_raw_us: Callable[[], float] | None = Non
         return SetRequiredLeadTimeMs(value=_clamped_number(message, "value", name, BUFFER_RANGE_MS))
     if name == "set_min_buffer_ms":
         return SetMinBufferMs(value=_clamped_number(message, "value", name, BUFFER_RANGE_MS))
+    if name == "set_warm_hold_seconds":
+        return SetWarmHoldSeconds(value=int(_clamped_number(message, "value", name, WARM_HOLD_RANGE_S)))
+    if name == "set_measurement_mode":
+        if "enabled" not in message or type(message["enabled"]) is not bool:
+            raise InvalidCommand("set_measurement_mode requires boolean 'enabled'")
+        return SetMeasurementMode(enabled=message["enabled"])
     if name == "transport":
         action = str(message.get("action") or "").strip()
         if not action:
@@ -542,8 +544,8 @@ def decode_command(message: Any, *, now_raw_us: Callable[[], float] | None = Non
         return _decode_air_envelope(message, now_raw_us)
     if name == "air_source":
         return _decode_air_source(message)
-    if name == "set_air_calibration":
-        return _decode_set_air_calibration(message)
+    if name == "set_air_host_offset":
+        return _decode_set_air_host_offset(message)
     if name == "air_fold":
         return _decode_air_fold(message)
 
@@ -572,6 +574,10 @@ def encode_command(command: Command) -> dict:
         return build_command_envelope("set_required_lead_time_ms", value=command.value)
     if isinstance(command, SetMinBufferMs):
         return build_command_envelope("set_min_buffer_ms", value=command.value)
+    if isinstance(command, SetWarmHoldSeconds):
+        return build_command_envelope("set_warm_hold_seconds", value=command.value)
+    if isinstance(command, SetMeasurementMode):
+        return build_command_envelope("set_measurement_mode", enabled=command.enabled)
     if isinstance(command, Transport):
         return build_command_envelope("transport", action=command.action, value=command.value)
     if isinstance(command, SetStandby):
@@ -610,19 +616,18 @@ def encode_command(command: Command) -> dict:
             monitor_drops=command.monitor_drops,
             ipc_dropped=command.ipc_dropped,
         )
-    if isinstance(command, SetAirCalibration):
+    if isinstance(command, SetAirHostOffset):
         optional = {
             key: value
             for key, value in (
-                ("d_ref_ms", command.d_ref_ms),
-                ("learned_ms", command.learned_ms),
-                ("learned_d_ref_ms", command.learned_d_ref_ms),
-                ("learned_starts", command.learned_starts),
+                ("codec", command.codec),
+                ("rate", command.rate),
+                ("adapter", command.adapter),
             )
             if value is not None
         }
         return build_command_envelope(
-            "set_air_calibration", v=AIR_ENVELOPE_VERSION, latency_ms=command.latency_ms, **optional
+            "set_air_host_offset", v=AIR_ENVELOPE_VERSION, offset_ms=command.offset_ms, **optional
         )
     if isinstance(command, AirFold):
         return build_command_envelope(

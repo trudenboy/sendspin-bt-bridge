@@ -1510,9 +1510,9 @@
         "label": "Kulaklık profiline (aramalar) izin ver",
         "help": "Kapalı, hoparlörü müzik için A2DP’de tutar ve ana bilgisayar kulaklık profilini geri getirirse kartı yeniden değiştirir. Açık, başka bir uygulamanın aramalar için hoparlörün mikrofonunu kullanmasına izin verir; bu profil etkinken ses 8 kHz monoya düşer."
       },
-      "calibration_bed": {
-        "label": "Ayarlama sırasında bu hoparlörü uyanık tut",
-        "help": "Bazı yükselteçler sessizlikten sonra kısa kalibrasyon tıklamaları için asla sesi açmaz ve ayarlama sesi duyulmaz olur. Açık, yalnızca bir grup ayarlama oturumu sürerken bu hoparlöre yumuşak bir gürültü çalar; diğer hoparlörler temiz tıklamaları korur."
+      "warm_hold_seconds": {
+        "label": "Durdurma sonrası sıcak tutma",
+        "help": "Parçalar veya taramalar arasında ses çıkışını açık tutma süresi (saniye)."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "Ana bilgisayar gecikmesi",
         "sinkRate": "Çıkış hızı",
         "clockSlew": "Saat kaydırması",
-        "warm": "Isınma"
+        "warm": "Isınma",
+        "warmHold": "Sıcak tutma",
+        "measurementMode": "Ölçüm modu"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "Durum",
         "host": "Ana bilgisayar yerleşimi",
-        "air": "Hava hatası",
         "confidence": "Güven",
         "psr": "Tepe oranı (PSR)",
-        "lock": "Son doğrulama",
-        "learnedTarget": "Hava hedefi"
+        "lock": "Son doğrulama"
       },
-      "needsCalibration": "Kalibrasyon gerekli",
       "agoSeconds": "{s} sn önce",
       "reasons": {
         "needs_measure": "Ölçüm veya döngü modunda çalma eşitlemesi gerekir.",
@@ -1604,34 +1603,25 @@
         "codec": "Hoparlör {codec} kullanıyor; yalnızca SBC desteklenir.",
         "unknown": "Neden: {reason}"
       },
-      "calibration": {
-        "title": "Kalibrasyonlar",
-        "line": "Havadan sese gecikme: {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "Unut",
-        "forgetTitle": "Bu kalibrasyon unutulsun mu?",
-        "forgetConfirm": "Eşitleme sihirbazı yeniden ölçene kadar {name}, {adapter} üzerinde {codec} {rate} kHz için kalibre edilmemiş olarak bildirilir."
-      },
       "correction": {
-        "target": "Hava düzeltmesi: {target}",
-        "calibrated": "kalibre edildi ({ms} ms)",
-        "learned": "öğrenildi ({n} başlatma)",
-        "noData": "veri yok (öğrenme: {need} başlatmadan {n} tanesi)",
-        "inactive": "etkin değil: kilitli değil",
         "bias": "Hava sapması {value} ms",
         "corrections": "Hava düzeltmeleri {n}",
-        "trimEarly": "Telafi kırpması {value} ms (hedef {ms} ms erken)",
-        "trimLate": "Telafi kırpması {value} ms (hedef {ms} ms geç)"
-      },
-      "learned": {
-        "title": "Öğrenilen gecikmeler",
-        "line": "Öğrenilen: {delay} ms telafide {latency} ms · {codec} · {adapter} · {starts} başlatma",
-        "forget": "Unut",
-        "forgetTitle": "Bu öğrenilen gecikme unutulsun mu?",
-        "forgetConfirm": "{name}, {adapter} üzerinde {codec} {rate} kHz için gecikmesini yeniden öğrenmeye başlar. Bunun için bir kalibrasyon da unutulur."
-      },
-      "learnedValue": "≈{ms} ms (öğrenildi)"
+        "state": "Hava sapması: {state}",
+        "states": {
+          "none": "yok",
+          "seeded": "ön yüklü",
+          "seeding": "başlatılıyor",
+          "active": "etkin",
+          "held": "tutuluyor"
+        }
+      }
     },
-    "details": "Teknik ayrıntılar"
+    "details": "Teknik ayrıntılar",
+    "maSync": {
+      "label": "Grup senkronizasyon kalibrasyonu",
+      "help": "Akustik gecikme kalibrasyonu ve oda düzeltme Music Assistant içinde (Ayarlar -> Sendspin Sync) çalıştırılır.",
+      "open": "Music Assistant'ta kalibre et"
+    }
   },
   "system": {
     "bridge": "Köprü",
@@ -1694,8 +1684,7 @@
     "diagnostics": "Tanılama",
     "diagnosticsShort": "Sağlık",
     "hardware": "Donanım",
-    "hardwareShort": "Donanım",
-    "sync": "Grup eşitleme"
+    "hardwareShort": "Donanım"
   },
   "home": {
     "connected": "{total} cihazdan {n} tanesi Bluetooth bağlı",
@@ -1814,471 +1803,6 @@
     "removeMessage": "Oynatıcısı Music Assistant’tan kaybolur ve Bluetooth eşleşmesi kaldırılır. Yeniden kullanmak için yeni bir hoparlör olarak ekle.",
     "settings": "Ayarlar",
     "repairTitle": "{name} yeniden eşleştirilsin mi?"
-  },
-  "sync": {
-    "open": "Eşitle",
-    "tuneGroup": "Tüm grubu ayarla",
-    "tuneGroupHelp": "Bu oynatıcının Music Assistant grubundaki tüm hoparlörleri tek seferde hizala.",
-    "backToGroups": "Gruplara dön",
-    "tabs": {
-      "group": "Grup",
-      "manual": "Elle",
-      "measure": "Ölçüm"
-    },
-    "members": "Üyeler",
-    "delay": "{ms} ms",
-    "delayHeading": "Gecikme telafisi (büyük = daha erken)",
-    "sign": "+ daha erken çalar · − daha geç çalar",
-    "noMembers": "Bu grubun üyesi yok.",
-    "loadError": "Grup üyeleri okunamadı ({code}).",
-    "restoreFailed": "Grup geri yüklenemedi",
-    "restoreFailedHelp": "Ayarlama bir yeniden başlatmayla kesildi, bu yüzden bazı hoparlörler hâlâ sessize alınmış olabilir ({code}). Köprü denemeye devam ediyor.",
-    "manualIntro": "Grupta tıklamalar çal ve her hoparlörü kulağına göre ayarla.",
-    "measureIntro": "Her hoparlörü bir mikrofonla ölç, sonra kulağına göre ince ayar yap.",
-    "switchToManual": "Mikrofon yok mu? Bunun yerine kulakla ayarla.",
-    "switchToMeasure": "Mikrofonlu bir telefon veya dizüstü var mı? Bunun yerine ölç.",
-    "state": {
-      "idle": "Süren ayarlama yok",
-      "created": "Başlıyor",
-      "measuring": "Ölçülüyor",
-      "proposed": "Ölçüldü",
-      "applying": "Gecikmeler uygulanıyor",
-      "tuning": "Kulakla ayarlanıyor",
-      "restoring": "Grup geri yükleniyor",
-      "done": "Bitti",
-      "cancelled": "İptal edildi",
-      "failed": "Başarısız"
-    },
-    "status": {
-      "prepare": "Grup hazırlanıyor",
-      "measure": "Ölçülüyor",
-      "tune": "Kulakla ayarlanıyor",
-      "done": "Bitti",
-      "elsewhere": "Başka bir cihazda ayarlanıyor"
-    },
-    "groupError": "Bu grup açılamadı ({code}). Music Assistant’a ulaşılabildiğini ve grubun hâlâ var olduğunu denetle.",
-    "origin": {
-      "other": "Ayarlanamıyor"
-    },
-    "measuredAgo": "Ölçüldü: {age}",
-    "noDelay": "Gecikme bildirilmedi",
-    "actions": {
-      "title": "Ayarla",
-      "manual": "Elle ayarlama",
-      "semi": "Mikrofonla ölç",
-      "manualHelp": "Mikrofon gerekmez. Duyabildiğin küçük düzeltmeler için en iyisi.",
-      "semiHelp": "Hoparlör başına yaklaşık bir dakika. Bitirmeden önce ölçülen gecikmeleri duyar ve ayarlarsın."
-    },
-    "profiles": {
-      "title": "Profiller",
-      "apply": "Uygula",
-      "saveCurrent": "Mevcut olanı farklı kaydet…",
-      "rename": "Yeniden adlandır",
-      "delete": "Sil",
-      "empty": "Henüz profil yok. Sonra dönmek için mevcut gecikmeleri kaydet.",
-      "skipped": "{n} üye atlandı | {n} üye atlandı",
-      "notInGroup": "Grupta değil: {names}",
-      "name": "Ad",
-      "notes": "Notlar (isteğe bağlı)",
-      "save": "Kaydet",
-      "cancel": "İptal",
-      "applyTitle": "“{name}” uygula",
-      "confirmApply": "Bu gecikmeleri uygula",
-      "member": "Hoparlör",
-      "change": "Mevcut → profil",
-      "noChanges": "Grubun hoparlörlerinin hiçbiri bu profilde değil.",
-      "unchanged": "değişmedi",
-      "applied": "“{name}” uygulandı.",
-      "saved": "“{name}” kaydedildi.",
-      "renamed": "“{name}” olarak yeniden adlandırıldı.",
-      "deleted": "“{name}” silindi.",
-      "deleteTitle": "“{name}” silinsin mi?",
-      "deleteMessage": "Gecikmeler olduğu gibi kalır; yalnızca kaydedilen profil kaldırılır.",
-      "renameLabel": "“{name}” için yeni ad",
-      "failed": "Bu işe yaramadı ({code}).",
-      "kind": {
-        "device": "Hoparlörlerin yanında",
-        "position": "Dinleme konumundan"
-      },
-      "playerId": "oynatıcı kimliği {id}",
-      "nameRequired": "Bir ad gir."
-    },
-    "listen": {
-      "title": "Dinle",
-      "play": "Tıklamaları çal",
-      "stop": "Tıklamaları durdur",
-      "solo": "Yalnızca bu hoparlör",
-      "soloHelp": "Tek başına duymak için bir hoparlör seç (diğerleri sessize alınır) ya da Herkes’i seç.",
-      "soloMember": "Yalnızca {name}",
-      "everyone": "Herkes",
-      "ab": "İki tanesini karşılaştır",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "İki hoparlör her dört saniyede bir sırayla çalar.",
-      "idle": "Tıklamalar durdu.",
-      "playing": "Tıklamalar her hoparlörde çalıyor.",
-      "soloed": "Tıklamalar yalnızca {name} üzerinde çalıyor.",
-      "alternating": "{a} ve {b} sırayla çalıyor.",
-      "failed": "Bu işe yaramadı ({code}).",
-      "needsClicks": "Hoparlörleri tek tek duymak veya karşılaştırmak için tıklamaları çal.",
-      "playHelp": "Grupta tıklama parçasını çalar (3 dakika; durduğunda yeniden çal). Grubun kuyruğunu değiştirir. Tıklamaları durdur yalnızca tıklama parçasını durdurur."
-    },
-    "sound": {
-      "label": "Ses",
-      "clicks": "Tıklamalar",
-      "accent": "Vurgulu tıklamalar",
-      "noise": "Gürültü",
-      "hint": {
-        "clicks": "Saniyede bir tıklama: her hoparlörün tıklaması tek ses gibi duyulana kadar gecikmeleri kaydır.",
-        "accent": "Her 4. tıklama daha yüksek ve daha tizdir: bir hoparlörün yüzlerce ms kaydığını gösterir.",
-        "noise": "İki hoparlör için: ortada dur; hizalıysa gürültü merkezde duyulur, değilse boş ve fazlı duyulur."
-      }
-    },
-    "manual": {
-      "title": "Gecikme telafisi",
-      "help": "Daha büyük bir değer hoparlörün daha erken çalmasını sağlar. Değişiklikler hemen uygulanır ve kaydedilir; sayfayı kapatsan da kalır. Değişikliklerden vazgeç başlangıç değerlerini geri getirir; Ayarlamayı bitir tıklamaları durdurur.",
-      "reset": "Gecikmeleri başlangıçtaki değerlere döndür",
-      "resetDone": "Gecikmeler bu ayarlamanın başladığı değerlere döndü.",
-      "minus": "−{n} ms (daha geç)",
-      "plus": "+{n} ms (daha erken)",
-      "valueLabel": "{name} gecikme telafisi (ms)",
-      "departed": "Gruptan ayrıldı",
-      "startFailed": "Elle ayarlama başlatılamadı ({code}).",
-      "busy": "Bu grup için bir ölçüm sürüyor. Önce Ölçüm sekmesinde tamamla.",
-      "saveOnLeave": "Gecikme değişiklikleri korunsun mu?",
-      "saveOnLeaveHelp": "Gecikme değişikliklerin zaten uygulandı. Bunları koru ya da bu ayarlamanın başındaki değerlere dön.",
-      "saveConfirm": "Değişiklikleri koru",
-      "saveDecline": "Değişikliklerden vazgeç",
-      "nudges": "{name} öğesini ayarla",
-      "writeForbidden": "Music Assistant {name} öğesini değiştirmeyi reddetti: bu hesabın oynatıcı ayarlarını değiştirme izni yok.",
-      "writeFailed": "{name} değiştirilemedi ({code}). Gösterilen gecikme, Music Assistant’ın tuttuğu değerdir.",
-      "ended": "Bu ayarlama sona erdi (zaman aşımına uğradı veya başka bir cihazda kapatıldı). Gecikmeler olduğu gibi kalır. Yeniden ayarlamak için Tıklamaları başlat’a bas.",
-      "measured": "Ölçülen: {ms} ms ({change})",
-      "resetMeasured": "Ölçülene sıfırla",
-      "resetMeasuredMember": "{name} öğesini ölçülen gecikmeye sıfırla",
-      "endedNotice": "Elle ayarlama sona erdi: tıklamalar durdu, tüm hoparlörlerin sesi açıldı ve ses düzeyleri geri döndü.",
-      "startHelp": "Başlatmak, grubun çalmakta olduğu şeyi durdurur ve onda bir tıklama parçası çalar. Düğmeye basana kadar hiçbir şey başlamaz.",
-      "startClicks": "Tıklamaları başlat",
-      "volumes": "Ses düzeyi",
-      "needStart": "Ayarlamak için Tıklamaları başlat’a bas.",
-      "save": "Ayarlamayı bitir",
-      "saved": "Ayarlama bitti",
-      "discard": "Değişikliklerden vazgeç",
-      "unsaved": "Ayarlama başlangıcından beri değişti",
-      "listenOne": "Bir hoparlörü dinle / iki tanesini karşılaştır",
-      "stillRestoring": "Grup son ayarlamadan sonra hâlâ geri yükleniyor. Birazdan yeniden dene."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "Bu tarayıcı burada kayıt yapamıyor. Mikrofon için HTTPS (veya localhost) ve güncel bir tarayıcı gerekir.",
-        "permission": "Mikrofon erişimi reddedildi. Tarayıcı ayarlarında bu sayfa için mikrofona izin ver ve yeniden dene.",
-        "no_microphone": "Bu cihazda mikrofon bulunamadı.",
-        "mic_busy": "Mikrofon başka bir uygulama tarafından kullanılıyor veya başlatılamadı.",
-        "worklet": "Kayıt modülü yüklenemedi. Sayfayı yenile ve yeniden dene.",
-        "not_open": "Mikrofon açık değil.",
-        "busy": "Zaten bir kayıt sürüyor.",
-        "interrupted": "Ses kesintiye uğradı (sayfa arka plandaydı veya başka bir uygulama sesi aldı). Sürdürmek için dokun; etkilenen hoparlörler yeniden ölçülür.",
-        "timeout": "Kayıt zamanında tamamlanmadı.",
-        "mic_lost": "Mikrofon durdu (bağlantısı kesildi veya erişim geri alındı). Sürdürmek için yeniden aç; etkilenen hoparlörler yeniden ölçülür.",
-        "failed": "Kayıt başarısız oldu."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "Hazırla",
-        "measure": "Ölç",
-        "tune": "Ayarla",
-        "done": "Bitti"
-      },
-      "steps": {
-        "prepare": "Nerede ve nasıl",
-        "clicker": "Müziği durdur, tıklamaları başlat",
-        "volume": "Ses düzeyini ayarla",
-        "members": "Hoparlör hoparlör",
-        "tune": "Dinle ve ayarla",
-        "done": "Tamamlandı"
-      },
-      "notice": {
-        "title": "Ölçüm yaparken başka bir şey çalmaz.",
-        "help": "Tıklamaları başlattığında grupta tıklama parçası çalar; grup çalıyorsa önce onu durdurur. Bir hoparlör ölçülürken diğerleri sessize alınır. Bitirdiğinde köprünün sessize aldığı tüm hoparlörlerin sesi açılır, ses düzeyleri eski değerlerine döner ve tıklamalar durur.",
-        "queue": "Kalibrasyon, grubun kuyruğunu tıklama parçasıyla değiştirir; ardından müziğini yeniden başlat."
-      },
-      "point": {
-        "legend": "Nerede ölçeceksin?",
-        "device": "Her hoparlörün yanında",
-        "deviceHelp": "Telefonu sırayla her hoparlörün yanında tut. Hoparlör başına 6 sn; cihazları kendi aralarında hizalar.",
-        "position": "Dinleme konumundan",
-        "positionHelp": "Genellikle dinlediğin yerde kal. Hoparlör başına 12 sn; sesin sana ulaşma süresini de içerir."
-      },
-      "micPermission": "Tarayıcı mikrofon isteyecek. Kayıtlar bellekte kalır ve yalnızca bu köprüye gönderilir.",
-      "holdStill": "İpucu: oda sessiz kalsın ve kayıt sırasında telefonu sabit tut.",
-      "estimate": "Yaklaşık {min} dakika sürer.",
-      "byEar": "Yine de kulakla ayarlayabilirsin:",
-      "start": "Mikrofona izin ver ve başlat",
-      "micDenied": "Mikrofon kullanılamadı.",
-      "startFailed": "Ölçüm başlatılamadı ({code}).",
-      "level": {
-        "help": "Mikrofon göstergesi her tıklamada hareket etmeli.",
-        "meter": "Mikrofon",
-        "tooQuiet": "Çok sessiz: grubun sesini aç veya yaklaş.",
-        "tooLoud": "Çok yüksek: grubun sesini biraz kıs veya uzaklaş.",
-        "fine": "Mikrofon tıklamaları duyuyor.",
-        "value": "{pct} %"
-      },
-      "members": {
-        "help": "Her hoparlörü tek tek ölç. Herhangi bir hoparlörü yineleyebilirsin.",
-        "order": "Sıra yalnızca kolaylık için (odayı dolaş); sonucu değiştirmez.",
-        "moveUp": "{name} öğesini yukarı taşı",
-        "moveDown": "{name} öğesini aşağı taşı",
-        "notMeasured": "Ölçülmedi (ayarlanamaz): {names}",
-        "left": "Sürdürmek için her hoparlörü kaydet veya atla ({n} kaldı). | Sürdürmek için her hoparlörü kaydet veya atla ({n} kaldı)."
-      },
-      "hint": {
-        "notHeard": "Duyulmadı: {name} sesini aç veya yaklaş, sonra Yinele — ya da Atla.",
-        "unstable": "Kararsız: oda sessiz ve telefon sabit olsun, sonra Yinele — ya da Atla.",
-        "reason": {
-          "clipped": "Kayıt kırpılıyor: telefon çok yakındı veya {name} çok yüksekti. Telefonu geri çek veya {name} sesini kıs, sonra Yinele.",
-          "quiet": "Kayıt neredeyse sessiz: telefonu {name} öğesine daha yakın tut, sonra Yinele.",
-          "lowSnr": "Tıklamalar odanın gürültüsünde kayboldu: odayı sessiz tut veya telefonu {name} öğesine yaklaştır, sonra Yinele.",
-          "noClicks": "Kayıtta {name} tıklamaları bulunamadı: tıklamaları çaldığını denetle ve telefonu daha yakın tut, sonra Yinele.",
-          "tooFewClicks": "{name} için çok az tıklama duyuldu: telefon pencerenin bir kısmını kaçırmış olabilir — Yinele."
-        }
-      },
-      "holdNear": "Telefonu {name} öğesinden 30–50 cm uzakta tut",
-      "stayPut": "Olduğun yerde kal",
-      "record": "Kaydet",
-      "recordMember": "{name} öğesini kaydet",
-      "repeat": "Yinele",
-      "repeatMember": "{name} öğesini yinele",
-      "skip": "Atla",
-      "skipMember": "{name} öğesini atla",
-      "soloing": "{name} tek başına çalıyor…",
-      "recording": "{name} kaydediliyor…",
-      "heard": "Duyuldu",
-      "notHeard": "Duyulmadı",
-      "unstable": "Kararsız",
-      "skipped": "Atlandı",
-      "departed": "Gruptan ayrıldı",
-      "confidence": "{pct} %",
-      "redo": "Yeniden kaydet",
-      "result": "{name}: {result}",
-      "restartRound": "Mikrofon saati kesintiye uğradı, bu yüzden “Yeniden kaydet” olarak işaretlenen hoparlörleri bir kez daha kaydet.",
-      "tapToContinue": "Sürdürmek için dokun",
-      "micLost": "Mikrofon durdu (bağlantısı kesildi veya erişim geri alındı).",
-      "reopen": "Mikrofonu yeniden aç",
-      "failed": "Bu işe yaramadı ({code}).",
-      "ended": "Ölçüm sona erdi (zaman aşımına uğradı veya başka bir cihazda kapatıldı). Sessize aldığı hoparlörlerin sesi açıldı ve tıklamaları durdu.",
-      "next": "İleri",
-      "back": "Geri",
-      "cancel": "İptal",
-      "toTune": "Ölçülen gecikmeleri uygula ve dinle",
-      "memberGone": "{name} gruptan ayrıldı; ölçüm o olmadan sürüyor.",
-      "computing": "Gecikmeler hesaplanıyor…",
-      "proposalFailed": "Gecikmeler hesaplanamadı ({code}).",
-      "retry": "Yeniden dene",
-      "applying": "Ölçülen gecikmeler uygulanıyor…",
-      "applyFailed": "Gecikmeler uygulanamadı ({code}).",
-      "capture": {
-        "legend": "Ne kaydedecek?",
-        "device": "Bu cihazın mikrofonu",
-        "deviceHelp": "Bu cihazı her hoparlöre götür. Mikrofon için HTTPS (veya localhost) gerekir.",
-        "phone": "Bir telefon (QR kod okut)",
-        "phoneHelp": "Telefonda yakalama sayfasını aç; tüm hoparlörleri tek seferde kaydeder ve kaydı gönderir. Düz HTTP üzerinden de çalışır (telefonun kayıt aracıyla).",
-        "inputHelp": "Köprü, tıklamaları “{name}” üzerinden kaydeder; hiçbir şey taşımanız ve mikrofon izni vermeniz gerekmez.",
-        "inputMissing": "Köprünün kayıt yapabileceği bir dinleme cihazı seçin.",
-        "usePhone": "Bunun yerine telefonla ölç"
-      },
-      "startPhone": "Başlat"
-    },
-    "verification": {
-      "start": "Yeni bir kayıtla doğrula",
-      "help": "Uygulamadan sonra kalan farkı ölçmek için köprü girişi veya telefonla tıklamaları yeniden kaydet. Bu kontrol uygulanan gecikmeleri değiştirmez.",
-      "predicted": "Uygulama öncesi ölçüm: {before} ms; ilk öneri için tahmini kalan fark: {after} ms (yeniden ölçülmedi).",
-      "measured": "Ölçülen kalan fark: {ms} ms.",
-      "passed": "Kontrol edilen tüm hoparlörler izin verilen fark içinde.",
-      "needsWork": "Doğrulama eksik veya grupta hâlâ ayarlama gerekiyor.",
-      "changed": "Kontrol sırasında zamanlama değişti. Yeniden doğrula; uygulanan gecikmeler korundu."
-    },
-    "tune": {
-      "help": "Ölçülen gecikmeler uygulandı ve tıklamalar çalmaya devam ediyor. Her hoparlörü tek başına dinle veya iki tanesini karşılaştır, gereken gecikmeyi elle ayarla, sonra bitir.",
-      "kept": "Duyulmadı veya atlandı, bu yüzden gecikmeleri değişmedi: {names}",
-      "ready": "Ölçülen gecikmeler uygulandı. Dinle ve ayarla.",
-      "finish": "Bitir",
-      "finishSave": "Bitir ve profil olarak kaydet…",
-      "saveTitle": "Bitir ve profil olarak kaydet",
-      "saveConfirm": "Kaydet ve bitir"
-    },
-    "air": {
-      "title": "Bluetooth gecikmesi ölçüldü",
-      "help": "Her köprü hoparlörünün sesi Bluetooth üzerinden aldıktan sonra çalmasının ne kadar sürdüğü, telefonun kaydından ölçülür. Sesi zamanında olan bir referansla (örneğin kulaklıkta bir web oynatıcı veya kablolu bir çıkış) karşılaştırılır. Kendi gecikmesi olan bir referans (PC hoparlörleri, Bluetooth kulaklık) her değeri o kadar yanlış yapar. Kaydedilen değerler köprü tarafından kendi başına kullanılır; hoparlörün gecikme ayarı değildirler.",
-      "reference": "Referans",
-      "referencePick": "Bir referans seç…",
-      "referenceHint": "Zamanında çalan bir kulaklık, kablolu çıkış veya başka bir referans seç. Önerilen gecikmeler için de referans olur.",
-      "referenceFailed": "Referans ayarlanamadı ({code}).",
-      "value": "Bluetooth gecikmesi ölçüldü: {ms} ms",
-      "hint": "hoparlör {ms} ms bildiriyor",
-      "save": "Bu Bluetooth gecikmesini kaydet",
-      "saveButton": "Kaydet",
-      "saveFailed": "Kaydedilemedi ({code}).",
-      "outOfRange": "{min}–{max} ms aralığının dışında, kaydedilemez",
-      "reasons": {
-        "not_effective": "Bu hoparlör için hava sensörü açık değildi",
-        "no_reference": "Önce bir referans seç",
-        "not_measured": "Bu hoparlör veya referans duyulmadı",
-        "not_sbc": "Hoparlör SBC çalmıyor",
-        "air_epoch_changed": "Sırası geldiğinde Bluetooth akışı yeniden başladı",
-        "air_delay_changed": "Kayıt sırasında hoparlörün gecikme telafisi değişti.",
-        "no_air_clicks": "Tıklamaları havada bulunamadı",
-        "no_written_clicks": "Tıklamaları köprünün yazdığı seste bulunamadı",
-        "fold_failed": "Bu hoparlör için hava ölçümü tamamlanamadı",
-        "no_air_frames": "Sırası geldiğinde bu hoparlörden havada Bluetooth sesi görülmedi"
-      },
-      "valueSaved": "Bluetooth gecikmesi ölçüldü: {ms} ms, kaydedildi"
-    },
-    "cancel": {
-      "title": "Ölçüm durdurulsun mu?",
-      "message": "Şimdiye kadarki kayıtlar kaybolur. Köprünün sessize aldığı hoparlörlerin sesi açılır, ses düzeyleri geri döner ve tıklamalar durur.",
-      "tuneTitle": "Durdurulup gecikmeler geri alınsın mı?",
-      "tuneMessage": "Gecikmeler ölçümden önceki değerlerine döner. Köprünün sessize aldığı hoparlörlerin sesi açılır, ses düzeyleri geri döner ve tıklamalar durur.",
-      "confirm": "Durdur",
-      "keep": "Sürdür",
-      "done": "Ölçüm iptal edildi. Hoparlörlerin sesi açıldı, ses düzeyleri geri kondu, tıklamalar durdu.",
-      "resetFailed": "Gecikmeler geri konamadı ({code}); ayarlama açık kalıyor. Yeniden dene."
-    },
-    "reloaded": {
-      "manual": "Sayfa yenilendiğinde elle ayarlama sona erdi. Gecikmeler olduğu gibi kalır.",
-      "measure": "Sayfa yenilendiğinde ölçüm sona erdi."
-    },
-    "joinManual": {
-      "title": "Elle ayarlama başka bir cihazda açık",
-      "help": "Buradan dinlemek ve ayarlamak için katıl veya sona erdir. Bu sayfadan ayrılmak onu asla sona erdirmez.",
-      "join": "Katıl"
-    },
-    "readOnly": "Başka bir cihazda ayarlama sürüyor",
-    "readOnlyHelp": "Bu sayfa, o ayarlama bitene kadar grubu yalnızca gösterir.",
-    "restoreRetrying": "Music Assistant’a ulaşılamadı ({code}), bu yüzden bazı hoparlörler hâlâ sessize alınmış veya tıklama çalıyor olabilir. Köprü denemeye devam ediyor.",
-    "proposal": {
-      "name": "Profil adı",
-      "nameRequired": "Bir ad gir.",
-      "defaultName": "Ölçüm {date}",
-      "warnings": "Uyarılar",
-      "clampedWarning": "Bazı gecikmeler 0–5000 ms aralığına sıkıştırıldı; kalan fark yaklaşık {ms} ms.",
-      "largeWarning": "2000 ms üzerindeki bir gecikme, Music Assistant’ın sesi çok önceden göndermesini gerektirir; küçük tamponlu hoparlörler kesilebilir.",
-      "forbidden": "Music Assistant gecikmeleri değiştirmeyi reddetti: bu hesap oynatıcı ayarlarını değiştiremez. Bu değerleri Music Assistant’ta elle ayarla:",
-      "forbiddenHint": "Ya da köprü ayarlarında Music Assistant’a yönetici hesabıyla yeniden bağlan ve yeniden dene.",
-      "copy": "Değerleri kopyala",
-      "copied": "Kopyalandı.",
-      "copyFailed": "Kopyalanamadı; değerleri seç ve elle kopyala."
-    },
-    "done": {
-      "restoring": "Grup geri yükleniyor…",
-      "restoringHelp": "Ses düzeyleri geri konuyor, hoparlörlerin sesi açılıyor ve tıklamalar durduruluyor. Gecikmeler bıraktığın gibi kalır.",
-      "restored": "Grup geri yüklendi",
-      "restoredHelp": "Tüm hoparlörlerin sesi açıldı, ses düzeyleri geri döndü ve tıklamalar durdu. Yeni gecikmeler kalıcı; müziğini Music Assistant’ta yeniden başlat.",
-      "saved": "“{name}” profili olarak kaydedildi.",
-      "saveFailed": "Gecikmeler korundu, ancak profil kaydedilemedi ({code}).",
-      "listen": "Hızlı dinleme",
-      "listenHelp": "Tıklamalar tüm grupta 10 sn çalar, sonra durur.",
-      "listening": "Tıklamalar tüm grupta çalıyor…",
-      "listenFailed": "Tıklamalar çalınamadı ({code}).",
-      "again": "Yeniden ölç",
-      "queue": "Grubun kuyruğunda artık yalnızca tıklama parçası var: müziğini Music Assistant’ta yeniden başlat."
-    },
-    "endForeign": "O oturumu bitir",
-    "endForeignTitle": "Diğer cihazdaki ayarlama bitirilsin mi?",
-    "endForeignMessage": "Tıklamaları durur ve grup geri yüklenir. Zaten yazılmış gecikmeler olduğu gibi kalır.",
-    "signal": {
-      "restarted": "Tıklamalar yeniden başladı: her hoparlörü bir kez daha kaydet."
-    },
-    "prep": {
-      "failed": "Bu işe yaramadı ({code}).",
-      "group": {
-        "playing": "Çalıyor",
-        "idle": "Durduruldu",
-        "paused": "Duraklatıldı",
-        "unknown": "Bilinmiyor"
-      },
-      "clicker": {
-        "help": "Tıklama parçası, Music Assistant üzerinden grubun her hoparlöründe 3 dakika çalar. Durursa yeniden başlat.",
-        "start": "Tıklamaları başlat",
-        "again": "Tıklamaları yeniden başlat",
-        "playing": "Tıklamalar çalıyor.",
-        "stopped": "Tıklamalar çalmıyor.",
-        "groupPlaying": "Grup başka bir şey çalıyor: önce onu durdur.",
-        "whyDisabled": "Sürdürmek için tıklamaları başlat.",
-        "left": "Tıklamalar: {time} kaldı",
-        "helpStop": "Grup bir şey çalıyor. Tıklamaları başlatmak önce onu durdurur, sonra grubun her hoparlöründe 3 dakika tıklama parçası çalar.",
-        "groupState": "Grup:",
-        "stopAndStart": "Müziği durdur ve tıklamaları başlat",
-        "confirmTitle": "Grubun müziği durdurulsun mu?",
-        "confirmMessage": "Grubun çaldığı şey durur ve kuyruğu tıklama parçasıyla değiştirilir. Ardından müziğini yeniden başlat."
-      },
-      "volume": {
-        "help": "Tıklamaların ölçüm yaptığın yerde net duyulacağı bir düzey ayarla.",
-        "noVolume": "Ses düzeyi denetimi yok",
-        "silent": "Sessiz: ölçmek için sesini aç",
-        "back": "Bitirdiğinde ses düzeyleri eskisine döner."
-      },
-      "skip": "Atla"
-    },
-    "mute": {
-      "unsupported": "{name} sessize alınamıyor, bu yüzden o gruptayken diğer hoparlörler tek tek ölçülemez. Onları atla veya Elle ayarlama bölümünde kulakla ayarla.",
-      "unsupportedManual": "{name} sessize alınamıyor, bu yüzden diğer hoparlörler tek başına duyulamaz. Herkes ve yalnızca {name} hâlâ çalışır."
-    },
-    "ready": {
-      "title": "Ölçümden önce",
-      "unmutable": "{name} sessize alınamıyor. O gruptayken diğer hoparlörler tek tek ölçülemez. {name} öğesini yine de ölçebilir veya Elle ayarlama bölümünde kulakla ayarlayabilirsin.",
-      "unavailable": "{name} Music Assistant’ta kullanılamıyor (kapalı veya bağlı değil), bu yüzden ölçülemez.",
-      "silent": "{name} %0 düzeyinde: duyulmayacak. Ses düzeyi adımında aç veya atla.",
-      "muted": "{name} Music Assistant’ta sessize alınmış. Köprü onu sessize alınmış bırakır, bu yüzden duyulmayacak: sesini aç veya atla.",
-      "skip": "Ölçerken {name} öğesini atla",
-      "skipped": "{name} atlanacak (ölçmek için dokun)"
-    },
-    "badge": {
-      "unmutable": "Sessize alınamıyor",
-      "unavailable": "Kullanılamıyor",
-      "silent": "Ses düzeyi %0",
-      "muted": "Sessize alındı"
-    },
-    "phone": {
-      "help": "Telefonda yakalama sayfasını aç. Köprü sonra telefon bir kez kayıt yaparken tıklamaları sırayla her hoparlörde tek başına çalar.",
-      "qr": "Telefon yakalama bağlantısının QR kodu",
-      "scan": "Telefonun kamerasıyla okut veya bağlantıyı telefonda aç",
-      "copy": "Bağlantıyı kopyala",
-      "newLink": "Yeni bağlantı",
-      "linkFailed": "Bağlantı oluşturulamadı ({code}).",
-      "security": "Bağlantı, telefona yalnızca hangi hoparlörün çaldığını görmesine ve kaydını bu ölçüm için göndermesine izin verir. {min} dakika çalışır ve ölçüm bitince durur.",
-      "sameNetwork": "Telefon köprüyle aynı ağda olmalı.",
-      "step1": "Telefonda Başlat’a bas: kayıt yapar ve hoparlörler sırayla çalar.",
-      "step2": "Ya da telefon kayıt yaparken burada “Diziyi çal”a bas.",
-      "step3": "Dizi bittiğinde telefon kaydı gönderir; sonuçlar burada görünür.",
-      "play": "Diziyi çal ({n})",
-      "measureIt": "Ölç",
-      "notYet": "Henüz ölçülmedi",
-      "lead": "Başlıyor: her hoparlör bir an sessiz…",
-      "now": "Şimdi: yalnızca {name} ({n}/{total})",
-      "pause": "Duraklat: sonraki hoparlöre geç…",
-      "measured": "Telefonun kaydı ölçüldü.",
-      "waitingUpload": "Dizi bitti: telefonun kaydı bekleniyor…",
-      "failed": "Dizi durdu ({code}).",
-      "certificate": "Telefonun sertifika için bir kez uyarır — doğrudan tarayıcıda kayıt yapmak için kabul et.",
-      "httpFallback": "Sertifika olmadan düz bağlantıyı kullan (telefonun kayıt aracı):",
-      "keepsDelay": "Ölçülmedi, bunlar mevcut gecikmelerini korur: {names}"
-    },
-    "input": {
-      "help": "Köprü, her hoparlör sırayla tek başına çalarken {name} üzerinden tıklamaları kaydeder ve tüm hoparlörleri bu tek kayıttan ölçer.",
-      "recording": "Köprü diziyi kaydediyor…",
-      "play": "Köprüden kaydet ({n})",
-      "measuring": "Kayıt ölçülüyor…",
-      "measured": "Köprünün kaydı ölçüldü.",
-      "unavailable": "Dinleme cihazı “{name}” artık kullanılamıyor. Bunun yerine telefonla ölçün.",
-      "busy": "Dinleme cihazı “{name}” kaynak akışı tarafından kullanılıyor. Bunun yerine telefonla ölçün.",
-      "latencyNote": "Not: Giriş gecikmesi kalibre edilmedi — sabit bir gecikme tüm hoparlörleri aynı şekilde kaydırdığı için göreli sonuç etkilenmez."
-    },
-    "tuneLink": "Grubunla birlikte ayarla →",
-    "noGroupHelp": "{name} bir eşitleme grubunda değil. Diğerleriyle birlikte ayarlamak için Gruplar bölümünde bir eşitleme grubu oluştur ve bu hoparlörü ona ekle.",
-    "noGroupLink": "Grupları aç →"
   },
   "server": {
     "action": {

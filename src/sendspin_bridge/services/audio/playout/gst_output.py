@@ -282,7 +282,6 @@ class PlayoutPlayer:
         port_factory: Callable[[Any], PortClock] = GstPortClock,
         thread_factory: Callable[..., Any] = threading.Thread,
         air_tap: WrittenEnvelope | None = None,
-        output_delay_us: Callable[[], float] | None = None,
         on_engine_event: Callable[[str], None] | None = None,
         air_feed: AirFeed | None = None,
     ) -> None:
@@ -294,7 +293,6 @@ class PlayoutPlayer:
         self._thread_factory = thread_factory
         # The air sensor's tap on the written PCM; None (switch off) = no hook at all.
         self._air_tap = air_tap
-        self._output_delay_us = output_delay_us
         # The air sensor's listener for output reopens and engine events (feeder or caller
         # thread); None (switch off) = the engine's counters are never even compared.
         self._on_engine_event = on_engine_event
@@ -308,6 +306,7 @@ class PlayoutPlayer:
         self._sink: Any = None
         self._format: PcmFormat | None = None
         self._volume: tuple[float, bool] | None = None
+        self._measurement_mode = False
         self._generation = 0
         self._first_lead_us: float | None = None
         self._stream_closed = False
@@ -331,6 +330,7 @@ class PlayoutPlayer:
         self._feeder_volume: tuple[float, bool] | None = None  # the user's, as last applied
         self._tail_until_ns: int | None = None  # muted until the port passes this x
         self._input_format: InputFormat | None = None
+        self._active_appsrc_fmt: InputFormat | None = None  # the caps appsrc currently carries
         self._air_muted: bool | None = None  # effective mute last handed to the air tap
         self._air_seen = _EngineMarks()  # engine counters last forwarded to the listener
 
@@ -428,6 +428,7 @@ class PlayoutPlayer:
         self._feeder_volume = None
         self._tail_until_ns = None
         self._input_format = None
+        self._active_appsrc_fmt = None
         self._air_muted = None
         self._air_seen = _EngineMarks()
         self._generation += 1
@@ -445,6 +446,8 @@ class PlayoutPlayer:
             self._enqueue_format(audio_format)
         if self._volume is not None:
             self._enqueue(("volume", *self._volume))
+        if self._measurement_mode:
+            self._enqueue(("measurement", True))
         logger.info(
             "playout output open: %d Hz, buffer %d ms, k0 %d ns",
             output.out_rate,
@@ -516,10 +519,17 @@ class PlayoutPlayer:
             self._first_lead_us = play_time_us - self._raw_now_us()
         self._enqueue(("submit", play_time_us, payload))
 
-    def clear(self) -> None:
+    def clear(self, from_play_us: int | None = None) -> None:
+        """Drop queued audio; from ``from_play_us`` onward (a splice) when given."""
         if self._out is None:
             return
-        self._enqueue(("clear",))
+        self._enqueue(("clear", from_play_us))
+
+    def set_measurement_mode(self, enabled: bool) -> None:
+        """Freeze rate/jump actuation while an external measurement sweep runs."""
+        self._measurement_mode = bool(enabled)
+        if self._out is not None:
+            self._enqueue(("measurement", self._measurement_mode))
 
     def resync(self, shift_us: int) -> bool:
         """Shift queued audio by ``shift_us`` on the running output; True if audio was queued.
@@ -534,8 +544,11 @@ class PlayoutPlayer:
         return playing
 
     def end_stream(self) -> None:
-        """Stage 1: the same as ``stop()`` (Stage 2 holds the output warm instead)."""
-        self.stop("end of stream")
+        """Drop the stream's queued audio and keep the output warm; the daemon's warm-hold
+        timer closes it with ``stop()``."""
+        if self._out is None:
+            return
+        self._enqueue(("clear", None))
 
     def close_stream(self) -> None:
         """Compatibility no-op: marks the stream closed, keeps the output running."""
@@ -652,24 +665,26 @@ class PlayoutPlayer:
             if commands:
                 with self._pub_lock:
                     self._queued = engine.queued
-        if self._playing_at_us is None:
-            self._playing_at_us = now_us
         self._poll_bus(out, engine)
-        if self._input_format_set:
-            self._feed(out, engine, now_us)
-        # Every tick (R3): what the sink took, and when the data that ends a starve arrived.
         arrivals = self._arrivals
-        if arrivals is not None:
-            for x_ns, sample in arrivals.drain():
-                engine.note_arrival(x_ns, sample)
-        engine.delivered(now_us, max(0, self._x_w_ns - _level_time_ns(out.appsrc)))
         sensed = False
-        if self._next_sense_us is None or now_us >= self._next_sense_us:
-            self._next_sense_us = now_us + SENSE_INTERVAL_US
-            self._sense(out, engine, port, now_us)
-            sensed = True
-        if arrivals is not None:
-            arrivals.arm(engine.arrival_wanted(now_us))
+        # Nothing is sensed before the first format: with no program written yet, the idle port
+        # would read as a stall.
+        if self._input_format_set:
+            if self._playing_at_us is None:
+                self._playing_at_us = now_us
+            self._feed(out, engine, now_us)
+            # Every tick (R3): what the sink took, and when the data that ends a starve arrived.
+            if arrivals is not None:
+                for x_ns, sample in arrivals.drain():
+                    engine.note_arrival(x_ns, sample)
+            engine.delivered(now_us, max(0, self._x_w_ns - _level_time_ns(out.appsrc)))
+            if self._next_sense_us is None or now_us >= self._next_sense_us:
+                self._next_sense_us = now_us + SENSE_INTERVAL_US
+                self._sense(out, engine, port, now_us)
+                sensed = True
+            if arrivals is not None:
+                arrivals.arm(engine.arrival_wanted(now_us))
         with self._pub_lock:
             self._queued = engine.queued
             self._counters.queued_chunks = engine.queued_chunks
@@ -709,19 +724,19 @@ class PlayoutPlayer:
         if kind == "submit":
             engine.submit(cmd[1], cmd[2])
         elif kind == "clear":
-            self._tail_until_ns = engine.clear() + TAIL_MUTE_MARGIN_NS
-            self._apply_output_volume()
+            from_play_us = cmd[1] if len(cmd) > 1 else None
+            x_end = engine.clear(from_play_us)
+            if from_play_us is None:
+                self._tail_until_ns = x_end + TAIL_MUTE_MARGIN_NS
+                self._apply_output_volume()
+        elif kind == "measurement":
+            engine.set_measurement_mode(bool(cmd[1]))
         elif kind == "resync":
             engine.resync(cmd[1])
             with self._pub_lock:
                 self._counters.resyncs += 1
         elif kind == "format":
-            from sendspin_bridge.services.audio.player.pipeline import pcm_caps
-
             fmt: PcmFormat = cmd[1]
-            out.appsrc.set_property(
-                "caps", pcm_caps(sample_rate=fmt.sample_rate, channels=fmt.channels, bit_depth=fmt.bit_depth)
-            )
             self._input_format = InputFormat(
                 sample_rate=fmt.sample_rate, channels=fmt.channels, sample_bytes=fmt.bit_depth // 8
             )
@@ -750,6 +765,18 @@ class PlayoutPlayer:
     def _push(self, out: PlayoutOutput, block: Block) -> None:
         from sendspin_bridge.services.audio.player.gst_support import Gst
 
+        if block.fmt is not None and block.fmt != self._active_appsrc_fmt:
+            from sendspin_bridge.services.audio.player.pipeline import pcm_caps
+
+            out.appsrc.set_property(
+                "caps",
+                pcm_caps(
+                    sample_rate=block.fmt.sample_rate,
+                    channels=block.fmt.channels,
+                    bit_depth=block.fmt.sample_bytes * 8,
+                ),
+            )
+            self._active_appsrc_fmt = block.fmt
         buf = Gst.Buffer.new_wrapped(block.pcm)  # already bytes (scheduler joins the parts)
         buf.pts = block.x0_ns
         buf.duration = block.duration_ns
@@ -768,12 +795,12 @@ class PlayoutPlayer:
 
     def _tap_block(self, tap: WrittenEnvelope, block: Block) -> None:
         """Hand a pushed block to the air tap; nothing it does reaches the feeder."""
-        engine, fmt = self._engine, self._input_format
+        engine = self._engine
+        fmt = block.fmt or self._input_format
         if engine is None or fmt is None or tap.error is not None:
             return
         try:
-            d_out_us = self._output_delay_us() if self._output_delay_us is not None else 0.0
-            tap.add_block(block, fmt, engine.schedule_at, engine.kind_at, d_out_us)
+            tap.add_block(block, fmt, engine.schedule_at, engine.kind_at, 0.0)
         except Exception:
             self._air_tap_failed(tap)
 
@@ -839,7 +866,7 @@ class PlayoutPlayer:
         for cmd in self._commands:
             if cmd[0] == "submit":
                 queued = True
-            elif cmd[0] in ("clear", "format"):  # a format change drops queued audio
+            elif cmd[0] == "clear" and (len(cmd) < 2 or cmd[1] is None):  # a partial splice keeps its prefix
                 queued = False
         return queued
 

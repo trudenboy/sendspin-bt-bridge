@@ -78,7 +78,14 @@ class LoopController:
     def holdoff_until_s(self) -> float:
         return self._holdoff_until_s
 
-    def placed(self, t_s: float, residual_us: float = 0.0, *, quiet_wait: bool = False) -> None:
+    def placed(
+        self,
+        t_s: float,
+        residual_us: float = 0.0,
+        *,
+        quiet_wait: bool = False,
+        rate_ref_us: float | None = None,
+    ) -> None:
         """A placement or steady jump happened: reset EMA and Hampel to residual, hold P off.
 
         ``quiet_wait``: a persistent error that waits for the 10 s interval after this event is
@@ -90,7 +97,7 @@ class LoopController:
         self._outliers = 0
         self._run.clear()
         self._last_event_s = t_s
-        self._rate_ref_us = residual_us
+        self._rate_ref_us = residual_us if rate_ref_us is None else rate_ref_us
         self._holdoff_until_s = t_s + HOLDOFF_S
         self._quiet_wait = quiet_wait
 
@@ -133,11 +140,14 @@ class LoopController:
             return True
         return False
 
+    def commit_jump(self, t_s: float, *, clamped: bool = False) -> None:
+        """Record that a steady jump returned by update() was actually applied."""
+        self.placed(t_s, quiet_wait=clamped)
+
     def update(self, t_s: float, e_w_us: float) -> Decision:
         jump, degraded = self._check_jump(t_s, e_w_us)
         if jump is not None:
             clamped = abs(jump) > MAX_STEADY_JUMP_US
-            self.placed(t_s, quiet_wait=clamped)
             if clamped:
                 return Decision(0.0, math.copysign(MAX_STEADY_JUMP_US, jump), self._ema, False, False, False, jump)
             return Decision(0.0, jump, self._ema, False, False, False)

@@ -64,7 +64,7 @@ LEVEL_PUBLISH_INTERVAL_S = 0.1
 LEVEL_DECAY = 0.98
 
 #: Keep in sync with the exact aiosendspin pin in pyproject.toml.
-AIOSENDSPIN_PIN = "aiosendspin==12.1.1"
+AIOSENDSPIN_PIN = "aiosendspin==13.1.0"
 
 
 class SourceError(RuntimeError):

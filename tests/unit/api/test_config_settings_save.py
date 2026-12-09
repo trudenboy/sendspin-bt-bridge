@@ -17,9 +17,7 @@ PLAYER = {
     "backend": {"type": "bluetooth_a2dp", "mac": "AA:BB:CC:DD:EE:FF", "adapter": ""},
     "static_delay_ms": 40,
     "static_delay_source": "music_assistant",
-    "air_to_sound_latency": [
-        {"codec": "sbc", "rate": 48000, "adapter": "C0:FB:F9:62:D6:9D", "latency_ms": 152.0, "d_ref_ms": 0}
-    ],
+    "required_lead_time_ms": 400,
 }
 
 

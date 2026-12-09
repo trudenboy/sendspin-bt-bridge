@@ -33,4 +33,4 @@ def test_players_are_player_definitions_with_every_model_field():
 def test_player_state_shape():
     state = SCHEMA["properties"]["PLAYER_STATE"]["additionalProperties"]["properties"]
     assert state["volume"] == {"type": "integer", "minimum": 0, "maximum": 100}
-    assert set(state) == {"volume", "sink", "released", "released_by"}
+    assert set(state) == {"volume", "sink", "released", "released_by", "air_host_offset"}

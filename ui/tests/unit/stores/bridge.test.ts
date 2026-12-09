@@ -18,7 +18,6 @@ import { getStatus, restartBridge } from '@/api/status'
 import { useBridgeStore } from '@/stores/bridge'
 import { useJobsStore } from '@/stores/jobs'
 import { useSourceStore } from '@/stores/source'
-import { useSyncStore } from '@/stores/sync'
 
 describe('useBridgeStore', () => {
   beforeEach(() => {
@@ -62,24 +61,6 @@ describe('useBridgeStore', () => {
     expect(store.bridge?.sendspin_source).toEqual(status.bridge.sendspin_source)
     expect(source.status?.state).toBe('waiting')
     expect(source.status?.ma_paired).toBe(true)
-  })
-
-  it('subscribes to sync events and hands them to the sync store', () => {
-    useBridgeStore()
-    expect((stream.options as unknown as { types: string[] }).types).toEqual(expect.arrayContaining(['status', 'job', 'sync']))
-    const sync = useSyncStore()
-    const spy = vi.spyOn(sync, 'applyEvent')
-    const session = { id: 's1', group_id: 'g', state: 'measuring' }
-    stream.options!.onEvent!({ type: 'sync', data: session })
-    expect(spy).toHaveBeenCalledWith(session)
-  })
-
-  it('resyncs group sync state when the event stream comes back', () => {
-    useBridgeStore()
-    const sync = useSyncStore()
-    const spy = vi.spyOn(sync, 'resync').mockResolvedValue(undefined)
-    stream.options!.onConnect!()
-    expect(spy).toHaveBeenCalledTimes(1)
   })
 
   it('tracks a restart from stopping to ready', async () => {

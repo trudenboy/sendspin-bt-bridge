@@ -17,7 +17,7 @@ def test_confirmed_compensation_is_not_replaced_by_an_absolute_report(source):
     assert result.source == "already_tuned"
 
 
-@pytest.mark.parametrize("context", [{"air_target_active": True}, {"grouped": True}])
+@pytest.mark.parametrize("context", [{"grouped": True}])
 def test_auto_pending_is_not_permission_to_compensate_a_second_time(context):
     result = build_latency_recommendation(
         reported_bt_delay_ms=150,

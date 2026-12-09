@@ -1510,9 +1510,9 @@
         "label": "헤드셋 프로파일(통화) 허용",
         "help": "끄면 음악 재생 시 스피커를 A2DP로 유지하고, 호스트가 헤드셋 프로파일을 되살리면 카드를 다시 전환합니다. 켜면 다른 앱이 통화용으로 스피커의 마이크를 사용할 수 있으며, 해당 프로파일이 활성화된 동안 소리는 8 kHz 모노로 떨어집니다."
       },
-      "calibration_bed": {
-        "label": "튜닝 중 이 스피커를 깨어 있게 유지",
-        "help": "일부 앰프는 무음 후 짧은 보정 클릭에 음소거를 해제하지 않아 튜닝 소리가 들리지 않습니다. 켜면 그룹 튜닝 세션이 실행되는 동안에만 이 스피커로 부드러운 노이즈를 재생하며, 다른 스피커는 깨끗한 클릭을 유지합니다."
+      "warm_hold_seconds": {
+        "label": "정지 후 웜 홀드",
+        "help": "트랙이나 스윕 사이에 오디오 싱크를 열어 두는 시간(초)입니다."
       }
     },
     "deviceGroups": {
@@ -1560,7 +1560,9 @@
         "hostLatency": "호스트 지연",
         "sinkRate": "싱크 레이트",
         "clockSlew": "클록 슬루",
-        "warm": "웜업"
+        "warm": "웜업",
+        "warmHold": "웜 홀드",
+        "measurementMode": "측정 모드"
       }
     },
     "air": {
@@ -1581,13 +1583,10 @@
       "rows": {
         "state": "상태",
         "host": "호스트 배치",
-        "air": "공중 오차",
         "confidence": "신뢰도",
         "psr": "피크 비율 (PSR)",
-        "lock": "마지막 확인",
-        "learnedTarget": "공중 목표"
+        "lock": "마지막 확인"
       },
-      "needsCalibration": "보정 필요",
       "agoSeconds": "{s}초 전",
       "reasons": {
         "needs_measure": "측정 또는 루프 모드의 플레이아웃 동기화가 필요합니다.",
@@ -1604,34 +1603,25 @@
         "codec": "스피커 코덱: {codec}. SBC만 지원됩니다.",
         "unknown": "이유: {reason}"
       },
-      "calibration": {
-        "title": "보정 기록",
-        "line": "공중-소리 지연: {latency} ms · {codec} {rate} kHz · {adapter} · {age}",
-        "forget": "삭제",
-        "forgetTitle": "이 보정을 삭제할까요?",
-        "forgetConfirm": "동기화 마법사가 다시 측정할 때까지 {adapter}의 {codec} {rate} kHz에 대한 {name}의 보정이 없는 것으로 보고됩니다."
-      },
       "correction": {
-        "target": "공중 보정: {target}",
-        "calibrated": "보정됨 ({ms} ms)",
-        "learned": "학습됨 ({n}회 시작)",
-        "noData": "데이터 없음 (학습: {need}회 중 {n}회 시작)",
-        "inactive": "비활성: 잠기지 않음",
         "bias": "공중 편향 {value} ms",
         "corrections": "공중 보정 {n}회",
-        "trimEarly": "보정 조정 {value} ms (목표 {ms} ms 빠르게)",
-        "trimLate": "보정 조정 {value} ms (목표 {ms} ms 늦게)"
-      },
-      "learned": {
-        "title": "학습된 지연",
-        "line": "학습됨: 보정 {delay} ms에서 {latency} ms · {codec} · {adapter} · {starts}회 시작",
-        "forget": "삭제",
-        "forgetTitle": "이 학습된 지연을 삭제할까요?",
-        "forgetConfirm": "{adapter}의 {codec} {rate} kHz에 대한 {name}의 지연 학습이 다시 시작됩니다. 해당 보정도 함께 삭제됩니다."
-      },
-      "learnedValue": "≈{ms} ms (학습됨)"
+        "state": "에어 바이어스: {state}",
+        "states": {
+          "none": "없음",
+          "seeded": "사전 시드",
+          "seeding": "초기화 중",
+          "active": "활성",
+          "held": "유지됨"
+        }
+      }
     },
-    "details": "기술 세부정보"
+    "details": "기술 세부정보",
+    "maSync": {
+      "label": "그룹 동기화 보정",
+      "help": "스피커 지연 보정 및 룸 보정은 Music Assistant(설정 -> Sendspin Sync)에서 실행됩니다.",
+      "open": "Music Assistant에서 보정"
+    }
   },
   "system": {
     "bridge": "브리지",
@@ -1694,8 +1684,7 @@
     "diagnostics": "진단",
     "diagnosticsShort": "상태",
     "hardware": "하드웨어",
-    "hardwareShort": "하드웨어",
-    "sync": "그룹 동기화"
+    "hardwareShort": "하드웨어"
   },
   "home": {
     "connected": "{total}개 중 {n}개 Bluetooth 연결됨",
@@ -1814,471 +1803,6 @@
     "removeMessage": "해당 플레이어가 Music Assistant에서 사라지고 Bluetooth 페어링이 삭제됩니다. 다시 사용하려면 새 스피커로 추가하세요.",
     "settings": "설정",
     "repairTitle": "{name} 다시 페어링할까요?"
-  },
-  "sync": {
-    "open": "동기화",
-    "tuneGroup": "그룹 전체 튜닝",
-    "tuneGroupHelp": "이 플레이어의 Music Assistant 그룹에 속한 모든 스피커를 한 번에 맞춥니다.",
-    "backToGroups": "그룹으로 돌아가기",
-    "tabs": {
-      "group": "그룹",
-      "manual": "수동",
-      "measure": "측정"
-    },
-    "members": "멤버",
-    "delay": "{ms} ms",
-    "delayHeading": "지연 보정 (클수록 빠르게)",
-    "sign": "+ 빠르게 재생 · − 늦게 재생",
-    "noMembers": "이 그룹에는 멤버가 없습니다.",
-    "loadError": "그룹 멤버를 읽지 못했습니다 ({code}).",
-    "restoreFailed": "그룹을 복원하지 못했습니다",
-    "restoreFailedHelp": "다시 시작으로 튜닝이 중단되어 일부 스피커가 아직 음소거 상태일 수 있습니다 ({code}). 브리지가 계속 시도합니다.",
-    "manualIntro": "그룹에서 클릭을 재생하고 각 스피커를 귀로 들으며 조정하세요.",
-    "measureIntro": "마이크로 각 스피커를 측정한 뒤 귀로 미세 조정하세요.",
-    "switchToManual": "마이크가 없나요? 대신 귀로 튜닝하세요.",
-    "switchToMeasure": "마이크가 있는 스마트폰이나 노트북이 있나요? 대신 측정하세요.",
-    "state": {
-      "idle": "진행 중인 튜닝 없음",
-      "created": "시작 중",
-      "measuring": "측정 중",
-      "proposed": "측정됨",
-      "applying": "지연 적용 중",
-      "tuning": "귀로 튜닝 중",
-      "restoring": "그룹 복원 중",
-      "done": "완료",
-      "cancelled": "취소됨",
-      "failed": "실패"
-    },
-    "status": {
-      "prepare": "그룹 준비 중",
-      "measure": "측정 중",
-      "tune": "귀로 튜닝 중",
-      "done": "완료",
-      "elsewhere": "다른 기기에서 튜닝 중"
-    },
-    "groupError": "이 그룹을 열지 못했습니다 ({code}). Music Assistant에 연결할 수 있고 그룹이 아직 있는지 확인하세요.",
-    "origin": {
-      "other": "조정할 수 없음"
-    },
-    "measuredAgo": "{age}에 측정됨",
-    "noDelay": "보고된 지연 없음",
-    "actions": {
-      "title": "튜닝",
-      "manual": "수동 튜닝",
-      "semi": "마이크로 측정",
-      "manualHelp": "마이크가 필요 없습니다. 들리는 작은 차이를 고칠 때 가장 좋습니다.",
-      "semiHelp": "스피커당 약 1분입니다. 마치기 전에 측정된 지연을 들어 보고 조정할 수 있습니다."
-    },
-    "profiles": {
-      "title": "프로파일",
-      "apply": "적용",
-      "saveCurrent": "현재 값을 다른 이름으로 저장…",
-      "rename": "이름 변경",
-      "delete": "삭제",
-      "empty": "아직 프로파일이 없습니다. 현재 지연을 저장해 두면 나중에 다시 불러올 수 있습니다.",
-      "skipped": "{n}개 멤버 건너뜀 | {n}개 멤버 건너뜀",
-      "notInGroup": "그룹에 없음: {names}",
-      "name": "이름",
-      "notes": "메모 (선택 사항)",
-      "save": "저장",
-      "cancel": "취소",
-      "applyTitle": "“{name}” 적용",
-      "confirmApply": "이 지연 값 적용",
-      "member": "스피커",
-      "change": "현재 → 프로파일",
-      "noChanges": "이 프로파일에 그룹 스피커가 하나도 없습니다.",
-      "unchanged": "변경 없음",
-      "applied": "“{name}” 적용 완료.",
-      "saved": "“{name}” 저장 완료.",
-      "renamed": "새 이름: “{name}”.",
-      "deleted": "“{name}” 삭제 완료.",
-      "deleteTitle": "“{name}” 삭제할까요?",
-      "deleteMessage": "지연 값은 그대로 유지되며 저장된 프로파일만 삭제됩니다.",
-      "renameLabel": "“{name}”의 새 이름",
-      "failed": "작업에 실패했습니다 ({code}).",
-      "kind": {
-        "device": "스피커 위치에서",
-        "position": "청취 위치에서"
-      },
-      "playerId": "플레이어 ID {id}",
-      "nameRequired": "이름을 입력하세요."
-    },
-    "listen": {
-      "title": "듣기",
-      "play": "클릭 재생",
-      "stop": "클릭 중지",
-      "solo": "이 스피커만",
-      "soloHelp": "한 스피커만 듣거나(나머지는 음소거) 모두를 선택하세요.",
-      "soloMember": "{name}만",
-      "everyone": "모두",
-      "ab": "두 개 비교",
-      "abA": "A",
-      "abB": "B",
-      "abHelp": "두 스피커가 4초마다 번갈아 재생합니다.",
-      "idle": "클릭을 중지했습니다.",
-      "playing": "모든 스피커에서 클릭을 재생 중입니다.",
-      "soloed": "{name}에서만 클릭을 재생 중입니다.",
-      "alternating": "{a}와 {b}를 번갈아 재생합니다.",
-      "failed": "작업에 실패했습니다 ({code}).",
-      "needsClicks": "스피커를 하나씩 듣거나 비교하려면 클릭을 재생하세요.",
-      "playHelp": "그룹에서 클릭 트랙을 재생합니다(3분이며 중지되면 다시 재생하면 됩니다). 그룹의 대기열을 대체합니다. 클릭 중지는 클릭 트랙만 중지합니다."
-    },
-    "sound": {
-      "label": "소리",
-      "clicks": "클릭",
-      "accent": "강조 클릭",
-      "noise": "노이즈",
-      "hint": {
-        "clicks": "1초에 한 번 클릭합니다. 모든 스피커의 클릭이 하나로 들릴 때까지 지연을 조정하세요.",
-        "accent": "4번째 클릭마다 더 크고 높게 재생됩니다. 스피커가 수백 ms 어긋났을 때 드러납니다.",
-        "noise": "스피커 두 개용입니다. 중간에 서세요. 정렬되면 노이즈가 가운데에서 들리고, 아니면 비어 있고 위상이 겹친 듯 들립니다."
-      }
-    },
-    "manual": {
-      "title": "지연 보정",
-      "help": "값이 클수록 스피커가 더 빠르게 재생합니다. 변경 사항은 즉시 적용·저장되며 페이지를 닫아도 유지됩니다. 변경 버리기는 시작 값으로 되돌리고, 튜닝 종료는 클릭을 중지합니다.",
-      "reset": "처음 지연 값으로 되돌리기",
-      "resetDone": "지연이 이번 튜닝 시작 시점으로 돌아갔습니다.",
-      "minus": "−{n} ms (늦게)",
-      "plus": "+{n} ms (빠르게)",
-      "valueLabel": "{name}의 지연 보정 (ms)",
-      "departed": "그룹을 떠남",
-      "startFailed": "수동 튜닝을 시작하지 못했습니다 ({code}).",
-      "busy": "이 그룹에서 측정이 진행 중입니다. 먼저 측정 탭에서 마치세요.",
-      "saveOnLeave": "지연 변경 사항을 유지할까요?",
-      "saveOnLeaveHelp": "지연 변경 사항은 이미 적용되었습니다. 유지하거나 이번 튜닝 시작 시점의 값으로 되돌리세요.",
-      "saveConfirm": "변경 유지",
-      "saveDecline": "변경 버리기",
-      "nudges": "{name} 조정",
-      "writeForbidden": "Music Assistant가 {name} 변경을 거부했습니다. 이 계정에는 플레이어 설정을 변경할 권한이 없습니다.",
-      "writeFailed": "{name} 변경 실패 ({code}). 표시된 지연은 Music Assistant에 저장된 값입니다.",
-      "ended": "이번 튜닝이 종료되었습니다(시간 초과 또는 다른 기기에서 닫힘). 지연 값은 그대로 유지됩니다. 다시 튜닝하려면 클릭 시작을 누르세요.",
-      "measured": "측정값: {ms} ms ({change})",
-      "resetMeasured": "측정값으로 재설정",
-      "resetMeasuredMember": "{name}: 측정된 지연으로 재설정",
-      "endedNotice": "수동 튜닝이 종료되었습니다. 클릭이 중지되고 모든 스피커의 음소거가 해제되었으며 볼륨도 원래대로 돌아왔습니다.",
-      "startHelp": "시작하면 그룹에서 재생 중인 항목이 중지되고 클릭 트랙이 재생됩니다. 버튼을 누르기 전에는 아무것도 시작되지 않습니다.",
-      "startClicks": "클릭 시작",
-      "volumes": "볼륨",
-      "needStart": "조정하려면 클릭 시작을 누르세요.",
-      "save": "튜닝 종료",
-      "saved": "튜닝 종료됨",
-      "discard": "변경 버리기",
-      "unsaved": "튜닝 시작 이후 변경됨",
-      "listenOne": "스피커 하나 듣기 / 두 개 비교",
-      "stillRestoring": "마지막 튜닝 후 그룹을 아직 복원하는 중입니다. 잠시 후 다시 시도하세요."
-    },
-    "capture": {
-      "errors": {
-        "unsupported": "이 브라우저에서는 녹음할 수 없습니다. 마이크를 사용하려면 HTTPS(또는 localhost)와 최신 브라우저가 필요합니다.",
-        "permission": "마이크 접근이 거부되었습니다. 브라우저 설정에서 이 페이지의 마이크를 허용한 뒤 다시 시도하세요.",
-        "no_microphone": "이 기기에서 마이크를 찾지 못했습니다.",
-        "mic_busy": "마이크를 다른 앱이 사용 중이거나 시작하지 못했습니다.",
-        "worklet": "녹음 모듈을 불러오지 못했습니다. 페이지를 새로 고친 뒤 다시 시도하세요.",
-        "not_open": "마이크가 열려 있지 않습니다.",
-        "busy": "이미 녹음이 진행 중입니다.",
-        "interrupted": "오디오가 중단되었습니다(페이지가 백그라운드에 있었거나 다른 앱이 오디오를 가져갔습니다). 계속하려면 탭하세요. 해당 스피커는 다시 측정됩니다.",
-        "timeout": "녹음이 제시간에 끝나지 않았습니다.",
-        "mic_lost": "마이크가 중지되었습니다(분리되었거나 접근이 취소됨). 계속하려면 다시 여세요. 해당 스피커는 다시 측정됩니다.",
-        "failed": "녹음에 실패했습니다."
-      }
-    },
-    "wizard": {
-      "stageOf": "{stage} ({n}/{total}) · {name}",
-      "stages": {
-        "prepare": "준비",
-        "measure": "측정",
-        "tune": "튜닝",
-        "done": "완료"
-      },
-      "steps": {
-        "prepare": "위치와 방법",
-        "clicker": "음악을 멈추고 클릭 시작",
-        "volume": "볼륨 설정",
-        "members": "스피커별로",
-        "tune": "듣고 조정",
-        "done": "완료"
-      },
-      "notice": {
-        "title": "측정하는 동안 다른 소리는 재생되지 않습니다.",
-        "help": "클릭을 시작하면 그룹에서 클릭 트랙이 재생됩니다. 그룹이 재생 중이면 먼저 중지합니다. 한 스피커를 측정하는 동안 나머지는 음소거됩니다. 마치면 브리지가 음소거한 모든 스피커의 음소거가 해제되고, 볼륨이 원래대로 돌아가며 클릭이 중지됩니다.",
-        "queue": "보정은 그룹의 대기열을 클릭 트랙으로 대체합니다. 끝난 후 음악을 다시 시작하세요."
-      },
-      "point": {
-        "legend": "어디에서 측정할까요?",
-        "device": "각 스피커 위치에서",
-        "deviceHelp": "스마트폰을 각 스피커 가까이에 차례로 대세요. 스피커당 6초이며 기기 자체를 맞춥니다.",
-        "position": "청취 위치에서",
-        "positionHelp": "평소 듣는 위치에 그대로 있으세요. 스피커당 12초이며 소리가 여러분에게 도달하는 시간이 포함됩니다."
-      },
-      "micPermission": "브라우저가 마이크 권한을 요청합니다. 녹음은 메모리에만 남고 이 브리지로만 전송됩니다.",
-      "holdStill": "팁: 방을 조용하게 유지하고 녹음하는 동안 스마트폰을 움직이지 마세요.",
-      "estimate": "약 {min}분 걸립니다.",
-      "byEar": "귀로 튜닝할 수도 있습니다:",
-      "start": "마이크 허용하고 시작",
-      "micDenied": "마이크를 사용하지 못했습니다.",
-      "startFailed": "측정을 시작하지 못했습니다 ({code}).",
-      "level": {
-        "help": "마이크 미터가 클릭마다 반응해야 합니다.",
-        "meter": "마이크",
-        "tooQuiet": "너무 조용합니다: 그룹 볼륨을 높이거나 가까이 이동하세요.",
-        "tooLoud": "너무 큽니다: 그룹 볼륨을 조금 낮추거나 멀리 이동하세요.",
-        "fine": "마이크가 클릭을 감지합니다.",
-        "value": "{pct}%"
-      },
-      "members": {
-        "help": "각 스피커를 따로 측정합니다. 원하는 스피커를 다시 측정할 수 있습니다.",
-        "order": "순서는 편의를 위한 것일 뿐이며(방을 돌며 측정) 결과에는 영향을 주지 않습니다.",
-        "moveUp": "{name} 위로 이동",
-        "moveDown": "{name} 아래로 이동",
-        "notMeasured": "측정되지 않음(조정 불가): {names}",
-        "left": "계속하려면 모든 스피커를 녹음하거나 건너뛰세요({n}개 남음). | 계속하려면 모든 스피커를 녹음하거나 건너뛰세요({n}개 남음)."
-      },
-      "hint": {
-        "notHeard": "들리지 않음: {name}의 볼륨을 높이거나 가까이 이동한 뒤 다시 시도를 누르거나 건너뛰세요.",
-        "unstable": "불안정: 방을 조용하게 하고 스마트폰을 움직이지 않은 뒤 다시 시도를 누르거나 건너뛰세요.",
-        "reason": {
-          "clipped": "녹음이 클리핑되었습니다: 스마트폰이 너무 가까웠거나 {name}의 볼륨이 너무 컸습니다. 조금 멀리하거나 {name}의 볼륨을 낮춘 뒤 다시 시도하세요.",
-          "quiet": "녹음이 거의 무음입니다: 스마트폰을 {name} 가까이 대고 다시 시도하세요.",
-          "lowSnr": "클릭이 방의 소음에 묻혔습니다: 방을 조용하게 하거나 스마트폰을 {name} 가까이 옮긴 뒤 다시 시도하세요.",
-          "noClicks": "녹음에서 {name}의 클릭을 찾지 못했습니다: 클릭이 재생되는지 확인하고 스마트폰을 더 가까이 댄 뒤 다시 시도하세요.",
-          "tooFewClicks": "{name}의 클릭이 너무 적게 들렸습니다: 스마트폰이 구간 일부를 놓쳤을 수 있습니다 — 다시 시도하세요."
-        }
-      },
-      "holdNear": "스마트폰을 {name}에서 30–50 cm 거리에 두세요",
-      "stayPut": "그 자리에 있으세요",
-      "record": "녹음",
-      "recordMember": "{name} 녹음",
-      "repeat": "다시 시도",
-      "repeatMember": "{name} 다시 시도",
-      "skip": "건너뛰기",
-      "skipMember": "{name} 건너뛰기",
-      "soloing": "{name}만 재생 중…",
-      "recording": "{name} 녹음 중…",
-      "heard": "들림",
-      "notHeard": "들리지 않음",
-      "unstable": "불안정",
-      "skipped": "건너뜀",
-      "departed": "그룹을 떠남",
-      "confidence": "{pct}%",
-      "redo": "다시 녹음",
-      "result": "{name}: {result}",
-      "restartRound": "마이크 클록이 중단되어 “다시 녹음”으로 표시된 스피커를 한 번 더 녹음하세요.",
-      "tapToContinue": "계속하려면 탭하세요",
-      "micLost": "마이크가 중지되었습니다(분리되었거나 접근이 취소됨).",
-      "reopen": "마이크 다시 열기",
-      "failed": "작업에 실패했습니다 ({code}).",
-      "ended": "측정이 종료되었습니다(시간 초과 또는 다른 기기에서 닫힘). 음소거했던 스피커의 음소거가 해제되고 클릭이 중지되었습니다.",
-      "next": "다음",
-      "back": "뒤로",
-      "cancel": "취소",
-      "toTune": "측정된 지연을 적용하고 듣기",
-      "memberGone": "{name} 그룹 이탈. 이 스피커 없이 측정을 계속합니다.",
-      "computing": "지연을 계산하는 중…",
-      "proposalFailed": "지연을 계산하지 못했습니다 ({code}).",
-      "retry": "다시 시도",
-      "applying": "측정된 지연을 적용하는 중…",
-      "applyFailed": "지연을 적용하지 못했습니다 ({code}).",
-      "capture": {
-        "legend": "무엇으로 녹음할까요?",
-        "device": "이 기기의 마이크",
-        "deviceHelp": "이 기기를 각 스피커로 가져가세요. 마이크를 사용하려면 HTTPS(또는 localhost)가 필요합니다.",
-        "phone": "스마트폰 (QR 코드 스캔)",
-        "phoneHelp": "스마트폰에서 캡처 페이지를 여세요. 모든 스피커를 한 번에 녹음해 전송합니다. 일반 HTTP에서도 작동합니다(스마트폰 녹음기 사용).",
-        "inputHelp": "브리지가 “{name}”에서 클릭 소리를 녹음합니다. 아무것도 들고 다닐 필요도, 마이크 권한도 필요 없습니다.",
-        "inputMissing": "브리지가 녹음할 수 있는 청취 장치를 선택하세요.",
-        "usePhone": "대신 스마트폰으로 측정"
-      },
-      "startPhone": "시작"
-    },
-    "verification": {
-      "start": "새 녹음으로 검증",
-      "help": "브리지 입력 또는 전화로 클릭을 다시 녹음하여 적용 후 남은 차이를 측정합니다. 검증은 적용된 지연을 변경하지 않습니다.",
-      "predicted": "적용 전 측정값: {before} ms. 원래 제안의 예상 잔여 차이: {after} ms (재측정하지 않음).",
-      "measured": "측정한 잔여 차이: {ms} ms.",
-      "passed": "검증 대상 스피커가 모두 허용 범위 안에 있습니다.",
-      "needsWork": "검증이 불완전하거나 그룹에 추가 조정이 필요합니다.",
-      "changed": "검증 중 타이밍이 변경되었습니다. 다시 검증하세요. 적용된 지연은 유지되었습니다."
-    },
-    "tune": {
-      "help": "측정된 지연이 적용되고 클릭이 계속 재생됩니다. 각 스피커를 하나씩 듣거나 두 개를 비교하고, 필요하면 지연을 직접 조정한 뒤 마치세요.",
-      "kept": "들리지 않았거나 건너뛰어 지연이 그대로인 스피커: {names}",
-      "ready": "측정된 지연이 적용되었습니다. 듣고 조정하세요.",
-      "finish": "마치기",
-      "finishSave": "마치고 프로파일로 저장…",
-      "saveTitle": "마치고 프로파일로 저장",
-      "saveConfirm": "저장하고 마치기"
-    },
-    "air": {
-      "title": "측정된 Bluetooth 지연",
-      "help": "각 브리지 스피커가 Bluetooth로 오디오를 받은 뒤 재생하기까지 걸리는 시간을 스마트폰 녹음으로 측정한 값입니다. 소리가 제때 나는 기준(헤드폰으로 재생하는 웹 플레이어나 유선 출력 등)과 비교합니다. 자체 지연이 있는 기준(PC 스피커, Bluetooth 헤드셋)을 쓰면 모든 값이 그만큼 틀어집니다. 저장된 값은 브리지가 자체적으로 사용하며 스피커의 지연 설정과는 다릅니다.",
-      "reference": "기준",
-      "referencePick": "기준 선택…",
-      "referenceHint": "제때 재생되는 헤드셋, 유선 출력 또는 다른 기준을 선택하세요. 제안되는 지연의 기준도 됩니다.",
-      "referenceFailed": "기준을 설정하지 못했습니다 ({code}).",
-      "value": "측정된 Bluetooth 지연: {ms} ms",
-      "hint": "스피커 보고값 {ms} ms",
-      "save": "이 Bluetooth 지연 저장",
-      "saveButton": "저장",
-      "saveFailed": "저장하지 못했습니다 ({code}).",
-      "outOfRange": "{min}–{max} ms 범위를 벗어나 저장할 수 없습니다",
-      "reasons": {
-        "not_effective": "이 스피커에 공중 센서가 켜져 있지 않았습니다",
-        "no_reference": "먼저 기준을 선택하세요",
-        "not_measured": "이 스피커나 기준이 들리지 않았습니다",
-        "not_sbc": "스피커가 SBC로 재생하지 않습니다",
-        "air_epoch_changed": "측정 중에 이 스피커의 Bluetooth 스트림이 다시 시작되었습니다",
-        "air_delay_changed": "녹음 중에 스피커의 지연 보정이 변경되었습니다.",
-        "no_air_clicks": "공중에서 이 스피커의 클릭을 찾지 못했습니다",
-        "no_written_clicks": "브리지가 기록한 내용에서 이 스피커의 클릭을 찾지 못했습니다",
-        "fold_failed": "이 스피커의 공중 측정을 완료하지 못했습니다",
-        "no_air_frames": "측정 중에 이 스피커의 Bluetooth 오디오가 공중에서 감지되지 않았습니다"
-      },
-      "valueSaved": "측정된 Bluetooth 지연: {ms} ms, 저장됨"
-    },
-    "cancel": {
-      "title": "측정을 중지할까요?",
-      "message": "지금까지의 녹음은 사라집니다. 브리지가 음소거한 스피커의 음소거가 해제되고, 볼륨이 원래대로 돌아가며 클릭이 중지됩니다.",
-      "tuneTitle": "중지하고 지연을 되돌릴까요?",
-      "tuneMessage": "지연이 측정 전 값으로 돌아갑니다. 브리지가 음소거한 스피커의 음소거가 해제되고, 볼륨이 원래대로 돌아가며 클릭이 중지됩니다.",
-      "confirm": "중지",
-      "keep": "계속",
-      "done": "측정을 취소했습니다. 스피커 음소거 해제, 볼륨 복원, 클릭 중지가 완료되었습니다.",
-      "resetFailed": "지연을 되돌리지 못했습니다 ({code}). 튜닝은 계속 열려 있습니다. 다시 시도하세요."
-    },
-    "reloaded": {
-      "manual": "페이지를 새로 고치면서 수동 튜닝이 종료되었습니다. 지연 값은 그대로 유지됩니다.",
-      "measure": "페이지를 새로 고치면서 측정이 종료되었습니다."
-    },
-    "joinManual": {
-      "title": "다른 기기에서 수동 튜닝이 열려 있습니다",
-      "help": "여기에서 참여해 듣고 조정하거나 종료하세요. 이 페이지를 떠나도 세션은 끝나지 않습니다.",
-      "join": "참여"
-    },
-    "readOnly": "다른 기기에서 튜닝 진행 중",
-    "readOnlyHelp": "그 튜닝이 끝날 때까지 이 페이지는 그룹만 표시합니다.",
-    "restoreRetrying": "Music Assistant에 연결할 수 없어({code}) 일부 스피커가 아직 음소거 상태이거나 클릭을 재생 중일 수 있습니다. 브리지가 계속 시도합니다.",
-    "proposal": {
-      "name": "프로파일 이름",
-      "nameRequired": "이름을 입력하세요.",
-      "defaultName": "측정 {date}",
-      "warnings": "경고",
-      "clampedWarning": "일부 지연이 0–5000 ms로 제한되었습니다. 남은 차이는 약 {ms} ms입니다.",
-      "largeWarning": "2000 ms를 넘는 지연을 사용하려면 Music Assistant가 오디오를 훨씬 미리 보내야 하며, 버퍼가 작은 스피커는 끊길 수 있습니다.",
-      "forbidden": "Music Assistant가 지연 변경을 거부했습니다. 이 계정은 플레이어 설정을 변경할 수 없습니다. Music Assistant에서 이 값을 직접 설정하세요:",
-      "forbiddenHint": "또는 브리지 설정에서 관리자 계정으로 Music Assistant를 다시 연결한 뒤 시도하세요.",
-      "copy": "값 복사",
-      "copied": "복사했습니다.",
-      "copyFailed": "복사하지 못했습니다. 값을 선택해 직접 복사하세요."
-    },
-    "done": {
-      "restoring": "그룹 복원 중…",
-      "restoringHelp": "볼륨을 되돌리고 스피커 음소거를 해제하며 클릭을 중지하는 중입니다. 지연 값은 그대로 유지됩니다.",
-      "restored": "그룹 복원됨",
-      "restoredHelp": "모든 스피커의 음소거가 해제되고 볼륨이 되돌아갔으며 클릭이 중지되었습니다. 새 지연 값은 유지됩니다. Music Assistant에서 음악을 다시 시작하세요.",
-      "saved": "프로파일 “{name}”에 저장했습니다.",
-      "saveFailed": "지연 값은 유지되지만 프로파일을 저장하지 못했습니다 ({code}).",
-      "listen": "간단히 듣기",
-      "listenHelp": "그룹 전체에서 10초 동안 클릭이 재생된 후 중지됩니다.",
-      "listening": "그룹 전체에서 클릭을 재생 중…",
-      "listenFailed": "클릭을 재생하지 못했습니다 ({code}).",
-      "again": "다시 측정",
-      "queue": "이제 그룹의 대기열에는 클릭 트랙만 있습니다. Music Assistant에서 음악을 다시 시작하세요."
-    },
-    "endForeign": "해당 세션 종료",
-    "endForeignTitle": "다른 기기의 튜닝을 종료할까요?",
-    "endForeignMessage": "클릭이 중지되고 그룹이 복원됩니다. 이미 적용된 지연 값은 그대로 유지됩니다.",
-    "signal": {
-      "restarted": "클릭이 다시 시작되었습니다. 모든 스피커를 한 번 더 녹음하세요."
-    },
-    "prep": {
-      "failed": "작업에 실패했습니다 ({code}).",
-      "group": {
-        "playing": "재생 중",
-        "idle": "중지됨",
-        "paused": "일시정지됨",
-        "unknown": "알 수 없음"
-      },
-      "clicker": {
-        "help": "Music Assistant를 통해 그룹의 모든 스피커에서 3분 동안 클릭 트랙이 재생됩니다. 중지되면 다시 시작하세요.",
-        "start": "클릭 시작",
-        "again": "클릭 다시 시작",
-        "playing": "클릭이 재생 중입니다.",
-        "stopped": "클릭이 재생 중이 아닙니다.",
-        "groupPlaying": "그룹이 다른 것을 재생 중입니다. 먼저 중지하세요.",
-        "whyDisabled": "계속하려면 클릭을 시작하세요.",
-        "left": "클릭: {time} 남음",
-        "helpStop": "그룹이 무언가를 재생 중입니다. 클릭을 시작하면 먼저 재생이 중지된 뒤 그룹의 모든 스피커에서 3분 동안 클릭 트랙이 재생됩니다.",
-        "groupState": "그룹:",
-        "stopAndStart": "음악을 멈추고 클릭 시작",
-        "confirmTitle": "그룹의 음악을 중지할까요?",
-        "confirmMessage": "그룹에서 재생 중인 항목이 중지되고 대기열이 클릭 트랙으로 대체됩니다. 끝난 후 음악을 다시 시작하세요."
-      },
-      "volume": {
-        "help": "측정하는 위치에서 클릭이 또렷하게 들리는 수준으로 설정하세요.",
-        "noVolume": "볼륨 제어 없음",
-        "silent": "무음: 측정하려면 볼륨을 높이세요",
-        "back": "마치면 볼륨이 원래대로 돌아갑니다."
-      },
-      "skip": "건너뛰기"
-    },
-    "mute": {
-      "unsupported": "{name}은(는) 음소거할 수 없어, 그룹에 있는 동안 다른 스피커를 하나씩 측정할 수 없습니다. 해당 스피커를 건너뛰거나 수동 튜닝에서 귀로 맞추세요.",
-      "unsupportedManual": "{name}은(는) 음소거할 수 없어 다른 스피커를 단독으로 들을 수 없습니다. 모두 재생과 {name} 단독 재생은 여전히 가능합니다."
-    },
-    "ready": {
-      "title": "측정 전 확인",
-      "unmutable": "{name}은(는) 음소거할 수 없습니다. 그룹에 있는 동안 다른 스피커를 하나씩 측정할 수 없습니다. {name} 자체는 측정할 수 있으며, 수동 튜닝에서 귀로 맞출 수도 있습니다.",
-      "unavailable": "{name}: Music Assistant에서 사용할 수 없습니다(꺼졌거나 연결 끊김). 따라서 측정할 수 없습니다.",
-      "silent": "{name}의 볼륨이 0%입니다. 소리가 들리지 않습니다. 볼륨 단계에서 높이거나 건너뛰세요.",
-      "muted": "{name}: Music Assistant에서 음소거되어 있습니다. 브리지는 이 상태를 유지하므로 소리가 들리지 않습니다. 음소거를 해제하거나 건너뛰세요.",
-      "skip": "측정할 때 {name} 건너뛰기",
-      "skipped": "{name}은(는) 건너뜁니다(탭하면 측정)"
-    },
-    "badge": {
-      "unmutable": "음소거 불가",
-      "unavailable": "사용 불가",
-      "silent": "볼륨 0%",
-      "muted": "음소거됨"
-    },
-    "phone": {
-      "help": "스마트폰에서 캡처 페이지를 여세요. 그러면 브리지가 각 스피커에서 차례로 클릭을 재생하고 스마트폰은 한 번만 녹음합니다.",
-      "qr": "스마트폰 캡처 링크 QR 코드",
-      "scan": "스마트폰 카메라로 스캔하거나 스마트폰에서 링크를 여세요",
-      "copy": "링크 복사",
-      "newLink": "새 링크",
-      "linkFailed": "링크를 만들지 못했습니다 ({code}).",
-      "security": "이 링크로 스마트폰은 어떤 스피커가 재생하는지 확인하고 이번 측정의 녹음을 보낼 수만 있습니다. {min}분 동안 유효하며 측정이 끝나면 중지됩니다.",
-      "sameNetwork": "스마트폰은 브리지와 같은 네트워크에 있어야 합니다.",
-      "step1": "스마트폰에서 시작을 누르세요. 녹음이 시작되고 스피커가 하나씩 재생됩니다.",
-      "step2": "또는 스마트폰이 녹음하는 동안 여기에서 “시퀀스 재생”을 누르세요.",
-      "step3": "시퀀스가 끝나면 스마트폰이 녹음을 보내고 결과가 여기에 나타납니다.",
-      "play": "시퀀스 재생 ({n})",
-      "measureIt": "측정하기",
-      "notYet": "아직 측정되지 않음",
-      "lead": "시작 중: 모든 스피커가 잠시 조용해집니다…",
-      "now": "현재: {name}만 ({n}/{total})",
-      "pause": "대기: 다음 스피커로 이동하세요…",
-      "measured": "스마트폰 녹음을 측정합니다.",
-      "waitingUpload": "시퀀스가 끝났습니다. 스마트폰 녹음을 기다리는 중…",
-      "failed": "시퀀스가 중지되었습니다 ({code}).",
-      "certificate": "스마트폰에 인증서 경고가 한 번 표시됩니다. 수락하면 브라우저에서 바로 녹음할 수 있습니다.",
-      "httpFallback": "인증서가 없으면 일반 링크(스마트폰 녹음기)를 사용하세요:",
-      "keepsDelay": "측정하지 않아 현재 지연을 유지하는 스피커: {names}"
-    },
-    "input": {
-      "help": "브리지는 각 스피커가 차례로 혼자 재생되는 동안 {name}에서 클릭 소리를 녹음한 뒤, 그 한 번의 녹음으로 모든 스피커를 측정합니다.",
-      "recording": "브리지가 시퀀스를 녹음하는 중…",
-      "play": "브리지에서 녹음 ({n})",
-      "measuring": "녹음을 측정하는 중…",
-      "measured": "브리지 녹음 측정이 끝났습니다.",
-      "unavailable": "청취 장치 “{name}”을(를) 더 이상 사용할 수 없습니다. 대신 휴대폰으로 측정하세요.",
-      "busy": "청취 장치 “{name}”이(가) 소스 피드에서 사용 중입니다. 대신 휴대폰으로 측정하세요.",
-      "latencyNote": "참고: 입력 지연 시간은 보정되지 않았습니다. 일정한 지연은 모든 스피커를 똑같이 밀어내므로 상대 결과에는 영향을 주지 않습니다."
-    },
-    "tuneLink": "그룹과 함께 튜닝 →",
-    "noGroupHelp": "{name}은(는) 동기화 그룹에 없습니다. 다른 스피커와 함께 튜닝하려면 그룹에서 동기화 그룹을 만들어 이 스피커를 추가하세요.",
-    "noGroupLink": "그룹 열기 →"
   },
   "server": {
     "action": {

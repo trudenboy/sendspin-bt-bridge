@@ -710,7 +710,7 @@ class TestSchedulePersist:
         client._PERSIST_DEBOUNCE_SECS = 0.02
         calls = []
         for i in range(3):
-            client._schedule_persist(f"air_learned:{i}", lambda m, v: calls.append(v), "AA:BB", i)
+            client._schedule_persist(f"air_host_offset:{i}", lambda m, v: calls.append(v), "AA:BB", i)
         time.sleep(0.3)
         assert sorted(calls) == [0, 1, 2]
         assert client._persist_timers == {}

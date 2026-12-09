@@ -41,7 +41,7 @@ from sendspin_bridge.services.audio.playout.engine import PlayoutSettings
 from sendspin_bridge.services.audio.playout.gst_output import LEAD_MS as _PLAYOUT_LEAD_MS
 from sendspin_bridge.services.audio.playout.gst_output import PlayoutPlayer, raw_now_us
 from sendspin_bridge.services.audio.playout.stats import RateLimitedLog
-from sendspin_bridge.services.ipc.commands import AIR_ENVELOPE_VERSION, SetAirCalibration
+from sendspin_bridge.services.ipc.commands import AIR_ENVELOPE_VERSION, SetAirHostOffset
 from sendspin_bridge.services.ipc.own_server import OwnServer, ServerGate, normalize_host, peer_host_var
 from sendspin_bridge.services.ipc.status_store import StatusStore
 
@@ -67,6 +67,7 @@ PLAYOUT_MODES = ("measure", "loop")
 # appsrc lead and this margin ahead of its play time: the declared start lead is
 # raised to cover them.
 _PLAYOUT_LEAD_MARGIN_MS = 100.0
+_LEAD_BUDGET_WARN_MS = 1500.0
 _monotonic = time.monotonic
 # Opening a PulseAudio output can take a second or more (a Bluetooth sink waits
 # for its A2DP transport). It runs in a worker thread; the chunks that arrive
@@ -143,27 +144,26 @@ class DaemonArgs:
     # The player's idle mode: ``power_save``/``auto_disconnect`` mean the speaker is meant to
     # sleep, so the output is not pre-opened (#555) and held against its idle timers.
     idle_mode: str = "default"
-    # The spawn's ``air_sensor`` dict ({"enabled": True, "latency_ms": …}), sent only when the
+    # The spawn's ``air_sensor`` dict ({"enabled": True, "host_offset_ms": …}), sent only when the
     # sensor is effective for this speaker; None (switch off) = no sensor, no tap, no air commands.
     air_sensor: dict | None = None
+    # How long the output stays open after stream/end (0..300 s), the power-save idle delay it is
+    # capped by, and whether an external measurement (MA calibration / room correction) is running.
+    warm_hold_seconds: int = 30
+    power_save_delay_minutes: int = 1
+    measurement_mode: bool = False
 
 
 class _AirCalibrationTee:
-    """The air sink: every command goes to the sensor; a calibration also sets the feed's target."""
+    """The air sink: every command goes to the sensor; a host offset also seeds the feed."""
 
-    def __init__(self, sensor: AirSensor, calibrate: Callable[..., None]) -> None:
+    def __init__(self, sensor: AirSensor, set_host_offset: Callable[[float | None], None]) -> None:
         self._sensor = sensor
-        self._calibrate = calibrate
+        self._set_host_offset = set_host_offset
 
     def submit(self, command: AirCommand) -> None:
-        if isinstance(command, SetAirCalibration):
-            self._calibrate(
-                command.latency_ms,
-                command.d_ref_ms,
-                command.learned_ms,
-                command.learned_d_ref_ms,
-                command.learned_starts,
-            )
+        if isinstance(command, SetAirHostOffset):
+            self._set_host_offset(command.offset_ms)
         else:
             self._sensor.submit(command)
 
@@ -275,6 +275,7 @@ class BridgeDaemon:
         self._warned_hung_open = False
         self._first_arrival_lead_us: int | None = None
         self._warned_min_latency = False
+        self._warned_lead_budget = False
         # Air commands from the parent: validated ones go to the sink; without
         # one they are counted as ignored (R-6: the parent should not send them).
         self._air_sink: AirSink | None = None
@@ -287,6 +288,11 @@ class BridgeDaemon:
         self._air_feed: AirFeed | None = None
         self._air_loop: asyncio.AbstractEventLoop | None = None
         self._air_no_loop_logged = False
+        # Warm hold (output kept open after stream/end) and the measurement-mode flag.
+        self._warm_hold_seconds = int(self._args.warm_hold_seconds)
+        self._measurement_mode = bool(self._args.measurement_mode)
+        self._warm_hold_active = False
+        self._warm_hold_handle: asyncio.TimerHandle | None = None
         self._build_air_sensor()
 
     def _build_air_sensor(self) -> None:
@@ -299,46 +305,18 @@ class BridgeDaemon:
         self._air_tap = WrittenEnvelope()
         if self._args.playout_mode == "loop":
             self._air_feed = AirFeed()
-            self._air_feed.set_output_delay(self._air_output_delay_ms())
+            self._air_feed.set_host_offset(params.get("host_offset_ms"))
         self._air_sensor = AirSensor(
             tap=self._air_tap,
             now_us=raw_now_us,
-            output_delay_ms=self._air_output_delay_ms,
             on_window=self._air_feed_push if self._air_feed is not None else None,
         )
-        latency = params.get("latency_ms")
-        self._air_calibrate(
-            float(latency) if isinstance(latency, int | float) and not isinstance(latency, bool) else None,
-            params.get("d_ref_ms"),
-            params.get("learned_ms"),
-            params.get("learned_d_ref_ms"),
-            params.get("learned_starts"),
-            sensor_unset_is_noop=True,
-        )
-        self.attach_air_sink(_AirCalibrationTee(self._air_sensor, self._air_calibrate))
+        self.attach_air_sink(_AirCalibrationTee(self._air_sensor, self._air_set_host_offset))
 
-    def _air_calibrate(
-        self,
-        latency_ms: float | None,
-        d_ref_ms: float | None = None,
-        learned_ms: float | None = None,
-        learned_d_ref_ms: float | None = None,
-        learned_starts: int | None = None,
-        *,
-        sensor_unset_is_noop: bool = False,
-    ) -> None:
-        """The calibration to the sensor and, in loop mode, the target to the feed."""
-        sensor = self._air_sensor
-        if sensor is not None and not (sensor_unset_is_noop and latency_ms is None):
-            sensor.set_calibration(latency_ms)
+    def _air_set_host_offset(self, offset_ms: float | None) -> None:
+        """A remembered clean-start host offset seeds the bias of the next engine (loop mode)."""
         if self._air_feed is not None:
-            self._air_feed.set_target(
-                latency_ms=latency_ms,
-                d_ref_ms=d_ref_ms,
-                learned_ms=learned_ms,
-                learned_d_ref_ms=learned_d_ref_ms,
-                learned_starts=learned_starts,
-            )
+            self._air_feed.set_host_offset(offset_ms)
 
     def _air_feed_push(self, win: AirWindow, confidence: float | None) -> None:
         """The sensor's ``on_window`` hook (daemon loop): one accepted window to the engine's feed."""
@@ -352,18 +330,9 @@ class BridgeDaemon:
                 x_hi_ns=win.x_hi_ns,
                 at_us=win.at_us,
                 h_us=win.h_us,
-                d_out_us=win.d_out_us,
                 confidence=confidence,
             )
         )
-
-    def _air_output_delay_ms(self) -> float:
-        """``D_out``: the output delay the queued audio is timed with (the static delay before the client runs)."""
-        delay = self._player_delay_ms
-        return float(self._static_delay_ms if delay is None else delay)
-
-    def _air_output_delay_us(self) -> float:
-        return self._air_output_delay_ms() * 1000.0
 
     def _air_engine_event(self, kind: str) -> None:
         """The player's listener (feeder or caller thread): the sensor sees the event on the loop.
@@ -729,7 +698,6 @@ class BridgeDaemon:
                 self._air_loop = asyncio.get_running_loop()
             air = {
                 "air_tap": self._air_tap,
-                "output_delay_us": self._air_output_delay_us,
                 "on_engine_event": self._air_engine_event,
                 "air_feed": self._air_feed,
             }
@@ -908,12 +876,43 @@ class BridgeDaemon:
 
     # ── Client creation ──────────────────────────────────────────────────────
 
+    def _check_lead_budget(self, declared_lead_ms: float | None = None, *, delay_ms: float | None = None) -> None:
+        """Warn when declared lead time plus static delay exceeds 1500 ms."""
+        lead = (
+            self.declared_lead_time_ms(getattr(self, "_required_lead_time_ms", 250.0))
+            if declared_lead_ms is None
+            else float(declared_lead_ms)
+        )
+        target_delay = getattr(self, "_target_delay_ms", None)
+        if delay_ms is not None:
+            delay = float(delay_ms)
+        elif target_delay is not None:
+            delay = float(target_delay)
+        else:
+            delay = float(getattr(self, "_static_delay_ms", 0.0))
+        total = lead + delay
+        if total <= _LEAD_BUDGET_WARN_MS:
+            self._warned_lead_budget = False
+            return
+        if self._warned_lead_budget:
+            return
+        self._warned_lead_budget = True
+        logger.warning(
+            "Combined declared lead time (%.0f ms) + static delay (%.0f ms) = %.0f ms exceeds %.0f ms; "
+            "playback start or sync may degrade",
+            lead,
+            delay,
+            total,
+            _LEAD_BUDGET_WARN_MS,
+        )
+
     def _declared_lead_for_client(self) -> float:
         lead = self.declared_lead_time_ms(getattr(self, "_required_lead_time_ms", 250.0))
         status = getattr(self, "_bridge_status", None)
         if status is not None:
             status["declared_lead_time_ms"] = round(lead)
             status["effective_required_lead_time_ms"] = round(self._effective_lead_ms())
+        self._check_lead_budget(lead)
         return lead
 
     def _create_client(self, static_delay_ms: float = 0.0):
@@ -989,8 +988,6 @@ class BridgeDaemon:
                 self._delay_resync_handle = None
             self._player_delay_ms = float(getattr(client, "output_delay_ms", static_delay_ms))
             self._target_delay_ms = self._player_delay_ms
-            if self._air_feed is not None:
-                self._air_feed.set_output_delay(self._player_delay_ms)
             client.add_output_delay_listener(self._on_output_delay_change)
 
         # Register visualizer listener if available
@@ -1369,6 +1366,7 @@ class BridgeDaemon:
         being dragged) is applied once, after a short quiet period.
         """
         self._target_delay_ms = delay_ms
+        self._check_lead_budget(delay_ms=delay_ms)
         if self._delay_resync_handle is not None:
             self._delay_resync_handle.cancel()
             self._delay_resync_handle = None
@@ -1399,8 +1397,6 @@ class BridgeDaemon:
             return
         shift_us = round((old_ms - new_ms) * 1000)
         self._player_delay_ms = new_ms
-        if self._air_feed is not None:
-            self._air_feed.set_output_delay(float(new_ms))
         if self._pending_play_time_us is not None:
             self._pending_play_time_us += shift_us
         if self._next_play_time_us is not None:
@@ -1615,6 +1611,7 @@ class BridgeDaemon:
         header = getattr(player_cfg, "codec_header", None)
         began = _monotonic()
         self._cancel_preopen()
+        self._cancel_warm_hold()
         self._reset_decoder(codec_name, sample_rate, bit_depth, channels, header)
         self._handle_format_change(codec_name, sample_rate, bit_depth, channels)
         if self._player is not None:
@@ -1897,21 +1894,131 @@ class BridgeDaemon:
         duration_us = (len(payload) // frame_bytes) * 1_000_000 // fmt.sample_rate if frame_bytes else 0
         self._next_play_time_us = play_time_us + duration_us
 
-    def _on_stream_clear(self, _roles: object = None) -> None:
+    @staticmethod
+    def _roles_include_player(roles: object) -> bool:
+        """Does a stream/end or stream/clear role list address the player role (None = all)?"""
+        if roles is None:
+            return True
+        if isinstance(roles, (list, tuple, set, frozenset)):
+            return any(str(getattr(role, "value", role)).split("@")[0] == "player" for role in roles)
+        return True
+
+    def _on_stream_clear(self, message: object = None) -> None:
+        """``stream/clear``: drop all buffered audio, or only what plays from ``from_timestamp``.
+
+        A partial clear (MA seek/skip and Live DSP re-render) keeps the audio before the cut so
+        playback continues without a gap; the audio received after it is trimmed where it overlaps.
+        """
+        payload = getattr(message, "payload", message)
+        roles = getattr(payload, "roles", payload if isinstance(payload, (list, tuple, set, frozenset)) else None)
+        if not self._roles_include_player(roles):
+            return
+        from_ts = getattr(payload, "from_timestamp", None)
+        from_play_us: int | None = None
+        if isinstance(from_ts, int) and not isinstance(from_ts, bool):
+            client = self._client
+            if client is not None and hasattr(client, "compute_play_time"):
+                from_play_us = int(client.compute_play_time(from_ts)) + self._queued_delay_correction_us()
+            else:
+                from_play_us = from_ts + self._queued_delay_correction_us()
         self._decoder = None
         self._decoder_format = None
-        self._next_play_time_us = None
         self._pending_play_time_us = None
-        self._opening_chunks.clear()
+        if from_play_us is None:
+            self._next_play_time_us = None
+            self._opening_chunks.clear()
+        else:
+            kept = [item for item in self._opening_chunks if item[0] < from_play_us]
+            self._opening_chunks.clear()
+            self._opening_chunks.extend(kept)
+            if self._next_play_time_us is not None and self._next_play_time_us > from_play_us:
+                self._next_play_time_us = from_play_us
         if self._player is not None:
-            self._player.clear()
+            self._player.clear(from_play_us)
 
-    def _on_stream_end(self, _roles: object = None) -> None:
+    # -- warm hold ------------------------------------------------------------------------
+
+    def _effective_warm_hold_s(self) -> float:
+        """Seconds the output stays open after stream/end.
+
+        A measurement (MA calibration / room correction) holds it for at least 120 s unless the
+        speaker is meant to disconnect; a power-save speaker must be able to idle out, so the
+        hold stays 5 s below its idle delay.
+        """
+        hold = float(max(0, self._warm_hold_seconds))
+        idle_mode = getattr(self._args, "idle_mode", "default")
+        if self._measurement_mode and idle_mode != "auto_disconnect":
+            hold = max(hold, 120.0)
+        if idle_mode == "power_save":
+            hold = min(hold, max(0.0, int(self._args.power_save_delay_minutes) * 60.0 - 5.0))
+        return hold
+
+    def set_warm_hold_seconds(self, value: int) -> None:
+        self._warm_hold_seconds = max(0, min(300, int(value)))
+        if self._warm_hold_handle is not None:
+            self._cancel_warm_hold()
+            self._arm_warm_hold()
+
+    def set_measurement_mode(self, enabled: bool) -> None:
+        """Freeze the loop's rate/jump actuation while an external measurement runs."""
+        self._measurement_mode = bool(enabled)
+        player = self._player
+        setter = getattr(player, "set_measurement_mode", None)
+        if callable(setter):
+            setter(self._measurement_mode)
+        self._notify()
+
+    @property
+    def measurement_mode(self) -> bool:
+        return self._measurement_mode
+
+    @property
+    def warm_hold_active(self) -> bool:
+        return self._warm_hold_active
+
+    def _arm_warm_hold(self) -> None:
+        player = self._player
+        self._cancel_warm_hold()
+        if not isinstance(player, PlayoutPlayer) or player.needs_output() is True:
+            return
+        hold = self._effective_warm_hold_s()
+        if hold <= 0:
+            player.stop("end of stream")
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._warm_hold_active = True
+        self._warm_hold_handle = loop.call_later(hold, self._expire_warm_hold)
+
+    def _cancel_warm_hold(self) -> None:
+        if self._warm_hold_handle is not None:
+            self._warm_hold_handle.cancel()
+            self._warm_hold_handle = None
+        self._warm_hold_active = False
+
+    def _expire_warm_hold(self) -> None:
+        """The hold ran out with no new stream: close the output so the speaker can idle."""
+        self._warm_hold_handle = None
+        self._warm_hold_active = False
+        player = self._player
+        if not isinstance(player, PlayoutPlayer) or self._bridge_status.get("playing"):
+            return
+        if player.needs_output() is True:
+            return
+        logger.info("playout output closed after the warm hold: no stream arrived")
+        player.stop("warm hold expired")
+
+    def _on_stream_end(self, roles: object = None) -> None:
         # The player role defines no completion behaviour, so stream/end means
         # stop output and clear buffers (Sendspin spec). Playing out what was
-        # queued made Pause/Stop lag by the send-ahead, 5-30 s (#464). Tear the
-        # pipeline down rather than flush it: flush events deadlocked the
-        # daemon on some A2DP sinks, and the next stream/start rebuilds it.
+        # queued made Pause/Stop lag by the send-ahead, 5-30 s (#464). The queue is
+        # cleared at once; the playout engine's output then stays open for the warm
+        # hold (so the next track starts on a running sink), while the legacy player
+        # is torn down: flush events deadlocked the daemon on some A2DP sinks.
+        if not self._roles_include_player(roles):
+            return
         self._decoder = None
         self._decoder_format = None
         self._next_play_time_us = None
@@ -1919,8 +2026,14 @@ class BridgeDaemon:
         if self._opening is not None:
             self._opening_discard = True
             self._opening_chunks.clear()
-        if self._player is not None:
-            self._player.stop()
+        player = self._player
+        if isinstance(player, PlayoutPlayer):
+            player.end_stream()
+            self._on_stream_event("stop")
+            self._arm_warm_hold()
+            return
+        if player is not None:
+            player.stop()
         self._on_stream_event("stop")
 
     def metrics(self) -> dict[str, object]:
@@ -2005,6 +2118,7 @@ class BridgeDaemon:
             return
         client.set_required_lead_time_ms(lead)
         self._bridge_status["declared_lead_time_ms"] = round(lead)
+        self._check_lead_budget(lead)
         self._notify()
         self._report_player_state()
         logger.info(

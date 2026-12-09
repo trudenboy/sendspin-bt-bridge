@@ -133,7 +133,7 @@ async def lifecycle_env(monkeypatch):
 
     envs = []
 
-    async def build(*, calibration_ms=None, switch=True):
+    async def build(*, host_offset_map=None, switch=True):
         loop = asyncio.get_running_loop()
         monkeypatch.setattr(bridge_state, "get_main_loop", lambda: loop)
         recs = list(read_btsnoop(FIX))
@@ -141,7 +141,7 @@ async def lifecycle_env(monkeypatch):
         writes: list[bytes] = []
         client = SendspinClient("ENEBY20", "localhost", 9000, bt_manager=_bt_manager())
         client.config_id = "eneby"
-        client.air_calibration_ms = calibration_ms
+        client.air_host_offset_map = dict(host_offset_map) if host_offset_map else None
         registry = [client]
         env = SimpleNamespace(mac=ENEBY, client=client, hub=hub, writes=writes, service=None, registry=registry)
         env.now_us = recs[0].t * 1e6 - OFFSET_US
@@ -289,21 +289,33 @@ async def lifecycle_env(monkeypatch):
             await env.service.stop()
 
 
-async def test_daemon_respawn_resubscribes_and_resends_calibration(lifecycle_env):
-    env = await lifecycle_env(calibration_ms=203.0)
+async def test_daemon_respawn_resubscribes_and_resends_host_offset(lifecycle_env):
+    env = await lifecycle_env(host_offset_map={f"sbc:44100:{ADAPTER}": _entry(44100, 23.0)})
+    env.client._update_status(_air_status(rate=44100))
+    await _settle()
     await env.daemon_exits()
     assert not env.service.is_subscribed(env.mac)
     await env.daemon_starts(accepts=[1])
     assert env.service.is_subscribed(env.mac)
-    assert env.sent_dicts()[-1] == {"cmd": "set_air_calibration", "v": 1, "latency_ms": 203.0, "protocol_version": 2}
+    assert env.sent_dicts()[-1] == {
+        "cmd": "set_air_host_offset",
+        "v": 1,
+        "offset_ms": 23.0,
+        "codec": "sbc",
+        "rate": 44100,
+        "adapter": ADAPTER,
+        "protocol_version": 2,
+    }
 
 
-async def test_calibration_goes_out_once_per_daemon(lifecycle_env):
-    env = await lifecycle_env(calibration_ms=203.0)
-    first = [d for d in env.sent_dicts() if d["cmd"] == "set_air_calibration"]
-    env.client._update_status({"air_sensor": {"state": "locked", "accepts": [1]}})
+async def test_host_offset_goes_out_once_per_daemon(lifecycle_env):
+    env = await lifecycle_env(host_offset_map={f"sbc:44100:{ADAPTER}": _entry(44100, 23.0)})
+    env.client._update_status(_air_status(rate=44100))
+    await _settle()
+    first = [d for d in env.sent_dicts() if d["cmd"] == "set_air_host_offset" and d["offset_ms"] == 23.0]
+    env.client._update_status(_air_status(rate=44100, host_placement_ms=1.0))
     await asyncio.sleep(0)
-    assert [d for d in env.sent_dicts() if d["cmd"] == "set_air_calibration"] == first
+    assert [d for d in env.sent_dicts() if d["cmd"] == "set_air_host_offset" and d["offset_ms"] == 23.0] == first
     assert len(first) == 1
 
 
@@ -427,27 +439,36 @@ async def test_an_unsubscribe_off_the_loop_cancels_the_sender_on_the_loop():
     await service.stop()
 
 
-# ── Calibration: the stored entry for the current codec, SBC rate and adapter, applied live (A15) ──
+# ── Host-offset cache: per codec, SBC rate and adapter, applied live ──
 
 ADAPTER = "C0:FB:F9:62:D7:D6"
 
 
-def _entry(rate=44100, latency=203.4, adapter=ADAPTER):
+def _entry(rate=44100, offset_ms=23.4, adapter=ADAPTER):
     return {
-        "codec": "sbc",
-        "rate": rate,
-        "adapter": adapter,
-        "latency_ms": latency,
-        "measured_at": "2026-10-28T09:00:00+00:00",
+        "samples_ms": [offset_ms - 1.0, offset_ms, offset_ms + 1.0],
+        "offset_ms": offset_ms,
+        "updated_at": "2026-10-28T09:00:00+00:00",
     }
 
 
-def _cal(latency):
-    return {"cmd": "set_air_calibration", "v": 1, "latency_ms": latency, "protocol_version": 2}
+def _host_key(rate=44100, adapter=ADAPTER):
+    return f"sbc:{rate}:{adapter}"
+
+
+def _cal(offset_ms, *, rate=44100, adapter=ADAPTER, codec="sbc"):
+    msg = {"cmd": "set_air_host_offset", "v": 1, "offset_ms": offset_ms, "protocol_version": 2}
+    if codec is not None:
+        msg["codec"] = codec
+    if rate is not None:
+        msg["rate"] = rate
+    if adapter is not None:
+        msg["adapter"] = adapter
+    return msg
 
 
 def _cals(env):
-    return [d for d in env.sent_dicts() if d["cmd"] == "set_air_calibration"]
+    return [d for d in env.sent_dicts() if d["cmd"] == "set_air_host_offset"]
 
 
 def _air_status(**extra):
@@ -456,65 +477,52 @@ def _air_status(**extra):
 
 async def test_the_entry_for_the_current_codec_rate_and_adapter_is_sent(lifecycle_env):
     env = await lifecycle_env()
-    env.client.air_to_sound_latency = [_entry(44100, 203.4), _entry(48000, 150.0)]
+    env.client.air_host_offset_map = {
+        _host_key(44100): _entry(44100, 23.4),
+        _host_key(48000): _entry(48000, -15.0),
+    }
     env.client._update_status(_air_status(rate=44100))
     await _settle()
-    assert _cals(env)[-1] == _cal(203.4)
+    assert _cals(env)[-1] == _cal(23.4, rate=44100)
     env.client._update_status(_air_status(rate=48000))
     await _settle()
-    assert _cals(env)[-1] == _cal(150.0)
-    # No entry for this rate: the daemon is told it is uncalibrated.
+    assert _cals(env)[-1] == _cal(-15.0, rate=48000)
+    # No entry for this rate: the daemon gets offset_ms=None.
     env.client._update_status(_air_status(rate=32000))
     await _settle()
-    assert _cals(env)[-1] == _cal(None)
+    assert _cals(env)[-1] == _cal(None, rate=32000)
     count = len(_cals(env))
     env.client._update_status(_air_status(rate=32000, host_placement_ms=3.0))
     await _settle()
     assert len(_cals(env)) == count
-    assert env.client.air_calibration_ms is None
+    assert env.client._resolve_air_host_target()[0] is None
 
 
 async def test_another_adapter_does_not_match(lifecycle_env):
     env = await lifecycle_env()
-    env.client.air_to_sound_latency = [_entry(adapter="C0:FB:F9:62:D6:9D")]
+    env.client.air_host_offset_map = {_host_key(adapter="C0:FB:F9:62:D6:9D"): _entry(adapter="C0:FB:F9:62:D6:9D")}
     env.client._update_status(_air_status(rate=44100))
     await _settle()
-    assert _cals(env)[-1] == _cal(None)
-
-
-async def test_a_live_change_is_resent_to_the_running_daemon(lifecycle_env):
-    env = await lifecycle_env()
-    env.client.air_to_sound_latency = []
-    env.client._update_status(_air_status(rate=44100))
-    await _settle()
-    assert _cals(env)[-1] == _cal(None)
-    applied = await env.client.apply_hot_config({"air_to_sound_latency": [_entry(latency=199.0)]})
-    assert applied == ["air_to_sound_latency"]
-    assert _cals(env)[-1] == _cal(199.0)
-    assert env.client.air_calibration_ms == 199.0
-    applied = await env.client.apply_hot_config({"air_to_sound_latency": None})
-    assert applied == ["air_to_sound_latency"]
-    assert _cals(env)[-1] == _cal(None)
-    assert env.client.air_to_sound_latency == []
+    assert _cals(env)[-1] == _cal(None, rate=44100)
 
 
 async def test_codec_and_adapter_fall_back_to_the_connection(lifecycle_env):
     env = await lifecycle_env()
     env.client.bt_manager.effective_adapter_mac = ADAPTER.lower()
-    env.client.air_to_sound_latency = [_entry()]
+    env.client.air_host_offset_map = {_host_key(): _entry()}
     env.client._update_status(
         {"bt_codec_name": "SBC", "air_sensor": {"state": "acquiring", "accepts": [1], "rate": 44100}}
     )
     await _settle()
-    assert _cals(env)[-1] == _cal(203.4)
+    assert _cals(env)[-1] == _cal(23.4, rate=44100)
 
 
 async def test_no_send_is_scheduled_while_the_daemon_has_the_value(lifecycle_env):
     env = await lifecycle_env()
-    env.client.air_to_sound_latency = [_entry()]
+    env.client.air_host_offset_map = {_host_key(): _entry()}
     env.client._update_status(_air_status(rate=44100))
     await _settle()
-    assert _cals(env)[-1] == _cal(203.4)
+    assert _cals(env)[-1] == _cal(23.4, rate=44100)
     loop = asyncio.get_running_loop()
     scheduled = []
     real = loop.call_soon_threadsafe
@@ -535,23 +543,15 @@ async def test_no_send_is_scheduled_while_the_daemon_has_the_value(lifecycle_env
     finally:
         del loop.call_soon_threadsafe
     await _settle()
-    assert _cals(env)[-1] == _cal(None)
-
-
-async def test_switch_off_stores_the_calibration_but_sends_nothing(lifecycle_env):
-    env = await lifecycle_env(switch=False)
-    applied = await env.client.apply_hot_config({"air_to_sound_latency": [_entry()]})
-    assert applied == ["air_to_sound_latency"]
-    assert env.client.air_to_sound_latency == [_entry()]
-    assert env.client_sent_air_commands() == []
+    assert _cals(env)[-1] == _cal(None, rate=48000)
 
 
 async def test_a_respawn_keeps_the_last_seen_rate_for_the_spawn_value(lifecycle_env):
     env = await lifecycle_env()
-    env.client.air_to_sound_latency = [_entry()]
+    env.client.air_host_offset_map = {_host_key(): _entry()}
     env.client._update_status(_air_status(rate=44100))
     await _settle()
     await env.daemon_exits()
     env.client._update_status({"air_sensor": None})
     # Before the new daemon reports a rate the last one seen still picks the entry.
-    assert env.client._resolve_air_calibration() == 203.4
+    assert env.client._resolve_air_host_target()[0] == 23.4

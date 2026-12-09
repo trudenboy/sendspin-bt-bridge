@@ -1,25 +1,25 @@
-def test_a_scattered_learned_sample_is_kept_and_still_learns():
-    """A start that disagrees must not lock learning out of its third sample."""
-    from sendspin_bridge.config.players import record_air_learned_sample
+from sendspin_bridge.config.players import (
+    record_air_host_offset,
+    resolve_air_host_offset,
+    valid_air_host_offset_map,
+)
 
+
+def test_host_offset_requires_three_samples_and_low_mad():
     key = ("sbc", 48000, "00:02:72:0A:E4:3B")
-    entries = [
-        {
-            "codec": "sbc",
-            "rate": 48000,
-            "adapter": key[2],
-            "source": "learned",
-            "samples_ms": [243.8],
-            "d_out_ms": [0.0],
-            "latency_ms": 243.8,
-            "d_ref_ms": 0.0,
-            "starts": 1,
-            "measured_at": "2026-10-30T12:52:39+00:00",
-        }
-    ]
+    m = record_air_host_offset(None, key, 12.0, "2026-10-30T12:52:39+00:00")
+    assert resolve_air_host_offset({"air_host_offset": m}, *key) is None
+    m = record_air_host_offset(m, key, 14.0, "2026-10-30T12:53:39+00:00")
+    assert resolve_air_host_offset({"air_host_offset": m}, *key) is None
+    m = record_air_host_offset(m, key, 13.0, "2026-10-30T12:54:39+00:00")
+    assert resolve_air_host_offset({"air_host_offset": m}, *key) == 13.0
 
-    out = record_air_learned_sample(entries, key, 120.0, 0.0, "2026-10-30T13:00:00+00:00")
 
-    entry = next(e for e in out if (e["codec"], e["rate"], e["adapter"]) == key)
-    assert entry["samples_ms"] == [243.8, 120.0]
-    assert entry["starts"] == 2
+def test_host_offset_rejects_high_mad_and_clamps_to_300_ms():
+    key = ("sbc", 44100, "00:02:72:0A:E4:3B")
+    m = record_air_host_offset(None, key, 500.0, "2026-10-30T12:52:39+00:00")
+    assert valid_air_host_offset_map(m)["sbc:44100:00:02:72:0A:E4:3B"]["offset_ms"] == 300.0
+    m = record_air_host_offset(m, key, 10.0, "2026-10-30T12:53:39+00:00")
+    m = record_air_host_offset(m, key, -200.0, "2026-10-30T12:54:39+00:00")
+    # MAD > 15 ms -> returns None rather than seeding a noisy offset
+    assert resolve_air_host_offset({"air_host_offset": m}, *key) is None

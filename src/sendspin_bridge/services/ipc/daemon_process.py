@@ -43,7 +43,7 @@ from sendspin_bridge.services.ipc.commands import (
     AirFold,
     AirSource,
     InvalidCommand,
-    SetAirCalibration,
+    SetAirHostOffset,
     UnknownCommand,
     decode_command,
 )
@@ -366,11 +366,7 @@ def _read_playout(audio_handler: object) -> dict | None:
     return dict(playout) if isinstance(playout, dict) else None
 
 
-# Calibration latency bounds (R-12); the parent clamps too, the daemon never trusts it.
-_AIR_LATENCY_MAX_MS = 2000.0
-
-
-_AIR_D_REF_MAX_MS = 5000.0
+_AIR_HOST_OFFSET_MAX_MS = 300.0
 
 
 def _air_number(value: object, low: float, high: float) -> float | None:
@@ -388,26 +384,8 @@ def _air_sensor_args(raw: object) -> dict | None:
     """The spawn's ``air_sensor`` param, validated: None unless it asks for the sensor."""
     if not isinstance(raw, dict) or raw.get("enabled") is not True:
         return None
-    latency = raw.get("latency_ms")
-    latency_ms: float | None = None
-    if isinstance(latency, int | float) and not isinstance(latency, bool) and math.isfinite(latency):
-        latency_ms = min(_AIR_LATENCY_MAX_MS, max(0.0, float(latency)))
-    out: dict = {"enabled": True, "latency_ms": latency_ms}
-    d_ref = _air_number(raw.get("d_ref_ms"), 0.0, _AIR_D_REF_MAX_MS)
-    if d_ref is not None:
-        out["d_ref_ms"] = d_ref
-    learned = _air_number(raw.get("learned_ms"), -math.inf, math.inf)
-    learned_ref = _air_number(raw.get("learned_d_ref_ms"), 0.0, _AIR_D_REF_MAX_MS)
-    starts = raw.get("learned_starts")
-    if (
-        learned is not None
-        and learned_ref is not None
-        and type(starts) is int
-        and 2 <= starts <= 2**31
-        and abs(learned - learned_ref) <= 1000.0
-    ):
-        out.update(learned_ms=learned, learned_d_ref_ms=learned_ref, learned_starts=starts)
-    return out
+    host_offset_ms = _air_number(raw.get("host_offset_ms"), -_AIR_HOST_OFFSET_MAX_MS, _AIR_HOST_OFFSET_MAX_MS)
+    return {"enabled": True, "host_offset_ms": host_offset_ms}
 
 
 def _air_step_done(task: asyncio.Future) -> None:
@@ -475,6 +453,7 @@ async def _timing_telemetry_watcher(
     next_playout_at = 0.0
     fell_back = False
     playout_error_ms: float | None = None
+    last_playout_flags: tuple[bool, bool] | None = None
     air_published: dict | None = None
     air_stepper = _AirStepper()
     try:
@@ -495,26 +474,37 @@ async def _timing_telemetry_watcher(
                         playout = _read_playout(getattr(daemon, "_audio_handler", None))
                         if playout is None:
                             playout_error_ms = None
-                        elif playout.get("state") == "fallback" and not fell_back:
-                            fell_back = True
-                            playout_error_ms = None
-                            _patch_status(status, {"playout": playout})
-                            playout_changed = True
-                            try:
-                                daemon.fall_back_to_legacy(
-                                    str(playout.get("fallback_reason") or "playout engine fallback")
-                                )
-                            except Exception as exc:
-                                logger.warning("Falling back to the legacy player failed: %s", exc)
-                        elif time.monotonic() >= next_playout_at:
-                            playing = bool(status.get("playing"))
-                            next_playout_at = time.monotonic() + (
-                                _PLAYOUT_STATUS_PLAYING_S if playing else _PLAYOUT_STATUS_IDLE_S
+                        else:
+                            warm_hold_active = bool(getattr(daemon, "warm_hold_active", False))
+                            measurement_mode = bool(
+                                getattr(daemon, "measurement_mode", playout.get("measurement_mode", False))
                             )
-                            error = playout.get("error_ms")
-                            playout_error_ms = float(error) if isinstance(error, int | float) else None
-                            _patch_status(status, {"playout": playout, "playback_sync_error_ms": playout_error_ms})
-                            playout_changed = True
+                            playout["warm_hold_active"] = warm_hold_active
+                            playout["measurement_mode"] = measurement_mode
+                            cur_flags = (warm_hold_active, measurement_mode)
+                            flags_changed = last_playout_flags is not None and cur_flags != last_playout_flags
+                            if playout.get("state") == "fallback" and not fell_back:
+                                fell_back = True
+                                playout_error_ms = None
+                                last_playout_flags = cur_flags
+                                _patch_status(status, {"playout": playout})
+                                playout_changed = True
+                                try:
+                                    daemon.fall_back_to_legacy(
+                                        str(playout.get("fallback_reason") or "playout engine fallback")
+                                    )
+                                except Exception as exc:
+                                    logger.warning("Falling back to the legacy player failed: %s", exc)
+                            elif flags_changed or time.monotonic() >= next_playout_at:
+                                playing = bool(status.get("playing"))
+                                next_playout_at = time.monotonic() + (
+                                    _PLAYOUT_STATUS_PLAYING_S if playing else _PLAYOUT_STATUS_IDLE_S
+                                )
+                                last_playout_flags = cur_flags
+                                error = playout.get("error_ms")
+                                playout_error_ms = float(error) if isinstance(error, int | float) else None
+                                _patch_status(status, {"playout": playout, "playback_sync_error_ms": playout_error_ms})
+                                playout_changed = True
                     except Exception as exc:
                         logger.debug("playout status update failed: %s", exc)
                 audio_handler = getattr(daemon, "_audio_handler", None)
@@ -637,7 +627,7 @@ def _dispatch_air_command(daemon: Any, raw: dict) -> None:
     except Exception:
         daemon.air_note_invalid("undecodable")
         return
-    if not isinstance(command, (AirEnvelope, AirSource, SetAirCalibration, AirFold)):
+    if not isinstance(command, (AirEnvelope, AirSource, SetAirHostOffset, AirFold)):
         return
     try:
         daemon.air_intake(command)
@@ -800,6 +790,9 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
                 # notification republishes the previous value and the parent
                 # process persists that stale value back to config.
                 daemon._bridge_status["static_delay_ms"] = round(delay_ms)
+                check_budget = getattr(daemon, "_check_lead_budget", None)
+                if callable(check_budget):
+                    check_budget()
                 daemon._notify()
             # Push the updated player state to MA so its slider repaints.
             # aiosendspin.set_output_delay_ms updates the delay locally
@@ -849,6 +842,9 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
                 effective = getattr(daemon, "_effective_lead_ms", None)
                 if attr == "required_lead_time_ms" and callable(effective):
                     daemon._bridge_status["effective_required_lead_time_ms"] = round(effective())
+                check_budget = getattr(daemon, "_check_lead_budget", None)
+                if callable(check_budget):
+                    check_budget()
                 daemon._notify()
                 if getattr(client, "connected", False):
                     volume = int(getattr(daemon, "_volume", 100))
@@ -901,6 +897,25 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
             if daemon is not None and hasattr(daemon, "open_pairing_window"):
                 daemon.open_pairing_window()
                 logger.info("Opened Sendspin pairing window")
+        elif cmd.cmd == "set_warm_hold_seconds":
+            daemon = daemon_ref[0] if daemon_ref else None
+            raw_val = cmd.payload.get("value")
+            if isinstance(raw_val, bool) or not isinstance(raw_val, int | float):
+                logger.warning("Invalid warm_hold_seconds value: %r", raw_val)
+                continue
+            seconds = max(0, min(300, int(raw_val)))
+            if daemon is not None and hasattr(daemon, "set_warm_hold_seconds"):
+                daemon.set_warm_hold_seconds(seconds)
+                daemon._bridge_status["warm_hold_seconds"] = seconds
+                daemon._notify()
+        elif cmd.cmd == "set_measurement_mode":
+            daemon = daemon_ref[0] if daemon_ref else None
+            enabled = cmd.payload.get("enabled")
+            if not isinstance(enabled, bool):
+                logger.warning("Invalid measurement_mode value: %r", enabled)
+                continue
+            if daemon is not None and hasattr(daemon, "set_measurement_mode"):
+                daemon.set_measurement_mode(enabled)
 
 
 # ---------------------------------------------------------------------------
@@ -999,6 +1014,10 @@ async def _run(params: dict) -> None:
         playout_diag=_env_flag("SENDSPIN_PLAYOUT_DIAG", default=bool(params.get("playout_diag", False))),
         playout_mode=playout_mode,
         playout=playout_params,
+        idle_mode=str(params.get("idle_mode") or "default"),
+        power_save_delay_minutes=max(0, int(params.get("power_save_delay_minutes", 1) or 0)),
+        warm_hold_seconds=max(0, min(300, int(params.get("warm_hold_seconds", 30)))),
+        measurement_mode=bool(params.get("measurement_mode", False)),
         air_sensor=_air_sensor_args(params.get("air_sensor")),
     )
 

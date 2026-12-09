@@ -160,30 +160,6 @@ def test_a_local_outputs_latency_setting_is_saved(api_client, running, tmp_confi
     assert player[field] == value
 
 
-def test_a_tuning_session_blocks_external_latency_edits(
-    api_client, running, tmp_config, bridge_loop, monkeypatch, tmp_path
-):
-    from dataclasses import replace
-
-    from sendspin_bridge.sync_tuning import session_store
-    from tests.support.sync_fakes import FakeControl, FakeHost
-
-    control = FakeControl()
-    control.member_list = [replace(m, client_id="dac-1") if m.ma_player_id == "a" else m for m in control.member_list]
-    store = session_store.SessionStore(
-        control_factory=lambda: control, host=FakeHost(), publish=lambda _data: None, snapshot_dir=lambda: tmp_path
-    )
-    monkeypatch.setattr(session_store, "_store", store)
-    store.create("g", "semi", "device")
-    host = _with_hot_apply(_pulse_client(sink=SINK))
-    running.append(host)
-    before = tmp_config.read_bytes()
-    response = api_client.put("/api/v1/devices/dac-1/latency", json={"value": 120})
-    assert response.status_code == 409 and response.json()["code"] == "session_active"
-    assert host.sent == []
-    assert tmp_config.read_bytes() == before
-
-
 def test_home_assistant_uses_the_same_timing_owner(running, tmp_config, bridge_loop, monkeypatch):
     from sendspin_bridge.services.bluetooth import bt_commands
 

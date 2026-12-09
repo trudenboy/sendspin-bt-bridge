@@ -59,8 +59,6 @@ export const DEVICE_GROUPS: readonly DeviceGroup[] = [
       { key: 'volume_controller', kind: 'select', options: ['pa', 'sendspin'], default: 'pa', advanced: true },
       // Off by default: HFP is used only for the microphone or an external call.
       { key: 'allow_call_mode', kind: 'toggle', default: false, backend: 'bluetooth_a2dp' },
-      // Off by default: only speakers whose amp sleeps through the clicks need the noise stream.
-      { key: 'calibration_bed', kind: 'toggle', default: false, backend: 'bluetooth_a2dp' },
       { key: 'listen_port', kind: 'number', min: 1024, max: 65535, nullable: true, placeholder: 'auto', advanced: true },
     ],
   },
@@ -73,6 +71,7 @@ export const DEVICE_GROUPS: readonly DeviceGroup[] = [
       { key: 'start_in_standby', kind: 'toggle', default: false, backend: 'bluetooth_a2dp' },
       { key: 'keep_alive_method', kind: 'select', options: ['infrasound', 'silence', 'none'], default: 'infrasound', visible: idle('keep_alive') },
       { key: 'keepalive_interval', kind: 'number', min: 30, unit: 's', default: 30, visible: idle('keep_alive') },
+      { key: 'warm_hold_seconds', kind: 'number', min: 0, max: 300, unit: 's', default: 30, advanced: true },
     ],
   },
   {
@@ -102,9 +101,6 @@ export const DEVICE_MANAGED_KEYS: readonly string[] = [
   'static_delay_source',
   'static_delay_codec',
   'static_delay_calibrated_at',
-  // Written by the sync wizard or learned by the bridge; forgotten from the Timing panel.
-  'air_to_sound_latency',
-  'air_learned_latency',
 ]
 
 export const DEVICE_FIELDS: readonly DeviceField[] = DEVICE_GROUPS.flatMap((g) => g.fields)

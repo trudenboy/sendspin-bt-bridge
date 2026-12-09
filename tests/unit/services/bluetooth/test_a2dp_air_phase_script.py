@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from sendspin_bridge.services.bluetooth import a2dp_air as air
-from sendspin_sync import click_track as ct
+from tests.support import click_track as ct
 
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPT = ROOT / "scripts" / "a2dp_air_phase.py"

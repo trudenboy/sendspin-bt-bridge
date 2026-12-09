@@ -3,7 +3,7 @@
 import pytest
 
 from sendspin_bridge.services.bluetooth.a2dp_air_fold import click_fold_found, click_phase_ms
-from sendspin_sync import click_track as ct
+from tests.support import click_track as ct
 
 FRAME_S = 128 / 44100
 

@@ -30,7 +30,6 @@ import sendspin_bridge.bridge.state as _state
 from sendspin_bridge.bluetooth.adapter_session import bt_executor
 from sendspin_bridge.bluetooth.manager import BluetoothManager
 from sendspin_bridge.bluetooth.vendor_map import vendor_from_modalias
-from sendspin_bridge.bridge.calibration_metronome import CalibrationMetronome
 from sendspin_bridge.bridge.daemon_supervisor import DaemonSupervisor, Halted, RestartAfter, SpawnRecord
 from sendspin_bridge.bridge.exceptions import IPCError
 from sendspin_bridge.bridge.idle_machine import (
@@ -54,8 +53,8 @@ from sendspin_bridge.config import (
     get_runtime_version,
     load_config,
     load_player_volume,
-    resolve_air_learned,
-    save_air_learned_sample,
+    resolve_air_host_offset,
+    save_air_host_offset_sample,
     save_device_volume,
     save_player_volume,
 )
@@ -65,11 +64,9 @@ from sendspin_bridge.config.players import (
     find_player_by_id,
     find_player_by_mac,
     normalize_mac,
-    record_air_learned_sample,
-    resolve_air_d_ref,
-    resolve_air_latency,
-    valid_air_latency_entries,
-    valid_air_learned_entries,
+    player_state,
+    record_air_host_offset,
+    valid_air_host_offset_map,
 )
 from sendspin_bridge.services.audio.latency_calibration import (
     build_calibration_pcm,
@@ -96,8 +93,10 @@ from sendspin_bridge.services.ipc.commands import (
     Command,
     Pause,
     Reconnect,
-    SetAirCalibration,
+    SetAirHostOffset,
+    SetMeasurementMode,
     SetStandby,
+    SetWarmHoldSeconds,
     Transport,
     encode_command,
 )
@@ -468,7 +467,7 @@ class DeviceStatus:
     latency_suggestion_explanation: str = ""
     latency_suggestion_revision: str | None = None
     latency_double_count_risk: bool = False
-    calibration_metronome_active: bool = False
+    warm_hold_seconds: int = 30
     reanchor_count: int = 0
     reanchor_count_session: int = 0
     reanchor_count_5m: int = 0
@@ -668,26 +667,16 @@ class SendspinClient:
     D-Bus callbacks all read/write status through this single gate.
     """
 
-    # Air sensor (switch on only): the current air-to-sound calibration (ms, None = none),
-    # resent to every daemon that advertises ``accepts``; the service this speaker is
-    # subscribed to; the daemon process that already has the calibration. Class defaults so a
-    # client built without ``__init__`` (tests) behaves as "never subscribed".
-    #
-    # ``air_to_sound_latency`` holds the player's stored entries (from the config at spawn and
-    # from live reconfiguration); ``air_calibration_ms`` is then the entry matching the current
-    # codec, SBC rate and adapter (None when none matches). While the entries were never loaded
-    # (None), ``air_calibration_ms`` is used as set.
-    air_calibration_ms: float | None = None
-    air_to_sound_latency: list[dict[str, Any]] | None = None
-    # The player's learned entries (config at spawn and live reconfiguration, plus samples this
-    # process persisted); the daemon gets the one for the current key from the 2nd sample on.
-    air_learned_latency: list[dict[str, Any]] | None = None
-    _air_learned_seen: tuple[object, int] | None = None  # (daemon process, seq) last handled
-    _air_learned_writes: int = 0
+    # Air sensor (switch on only): cached per-key host-side A2DP offset ``P`` (ms) stored in
+    # volatile ``PLAYER_STATE``, resent to every daemon that advertises ``accepts``. Class
+    # defaults so a client built without ``__init__`` behaves as "never subscribed".
+    air_host_offset_map: dict[str, dict[str, Any]] | None = None
+    _air_host_offset_seen: tuple[object, int] | None = None  # (daemon process, seq) last handled
+    _air_host_offset_writes: int = 0
     _air_subscribed_to: Any | None = None
     _air_subscribed_mac: str | None = None
     _air_calibrated_proc: object | None = None
-    _air_calibrated_value: tuple | None = None  # the target the daemon has, see _resolve_air_target
+    _air_calibrated_value: tuple[float | None, str | None, int | None, str | None] | None = None
     _air_last_seen: dict[str, Any] | None = None  # codec/rate/adapter of the last daemon snapshot
     _air_retired: bool = False
 
@@ -706,6 +695,7 @@ class SendspinClient:
         keepalive_interval: int = 30,
         idle_disconnect_minutes: int = 0,
         idle_mode: str = "default",
+        warm_hold_seconds: int = 30,
         start_in_standby: bool = False,
         power_save_delay_minutes: int = 1,
         keep_alive_method: str = "infrasound",
@@ -735,6 +725,7 @@ class SendspinClient:
         self.preferred_format = preferred_format  # preferred audio format string (e.g. "flac:44100:16:2")
         self._effective_bridge = effective_bridge  # bridge instance label for MA device info
         self.idle_mode = idle_mode  # default | power_save | auto_disconnect | keep_alive
+        self.warm_hold_seconds = max(0, min(300, int(warm_hold_seconds)))
         self.start_in_standby = bool(start_in_standby)
         self.keepalive_enabled = idle_mode == "keep_alive" or keepalive_enabled
         self.keepalive_interval = max(30, keepalive_interval)  # seconds between keepalive bursts
@@ -747,6 +738,8 @@ class SendspinClient:
         self.power_save_delay_minutes = max(0, power_save_delay_minutes)
         self.required_lead_time_ms = max(0, min(30000, int(required_lead_time_ms)))
         self.min_buffer_ms = max(0, min(30000, int(min_buffer_ms)))
+        self.measurement_mode: bool = False
+        self._measurement_mode_timer: asyncio.TimerHandle | None = None
 
         # Status tracking
         self.status = DeviceStatus(
@@ -754,6 +747,7 @@ class SendspinClient:
             ip_address=listen_host or self.get_ip_address(),
             hostname=socket.gethostname(),
             idle_mode=idle_mode,
+            warm_hold_seconds=self.warm_hold_seconds,
             required_lead_time_ms=self.required_lead_time_ms,
             min_buffer_ms=self.min_buffer_ms,
             static_delay_ms=float(static_delay_ms or 0.0),
@@ -801,7 +795,6 @@ class SendspinClient:
         self._stderr_task: asyncio.Task | None = None  # stderr reader task
         self._monitor_task: asyncio.Task | None = None
         self._ma_reconnect_task: asyncio.Task | None = None
-        self._calibration_metronome: CalibrationMetronome | None = None
         self._supervisor = DaemonSupervisor()
         self._start_sendspin_lock: asyncio.Lock | None = None  # set in run(), guards concurrent starts
         self._start_sendspin_requests = 0
@@ -958,7 +951,7 @@ class SendspinClient:
         if "sink_muted" in updates:
             self._apply_idle_actions(self._idle_machine.on_sink_mute_change(IdlePlaybackState.from_status(self.status)))
         if "playout" in updates:
-            self._take_air_learned(updates["playout"])
+            self._take_air_host_offset(updates["playout"])
         self.sync_air_subscription()
 
     # ── Air sensor subscription ──────────────────────────────────────────
@@ -1047,72 +1040,49 @@ class SendspinClient:
             adapter or None,
         )
 
-    def _resolve_air_calibration(self) -> float | None:
-        """The calibration the daemon should have now; updates ``air_calibration_ms``."""
-        entries = self.air_to_sound_latency
-        if entries is None:
-            return self.air_calibration_ms
+    def _resolve_air_host_target(self) -> tuple[float | None, str | None, int | None, str | None]:
+        """Cached host-side A2DP offset ``P`` (ms) and key for the active codec/rate/adapter."""
         codec, rate, adapter = self._air_calibration_key()
-        value = resolve_air_latency({"air_to_sound_latency": entries}, codec, rate, adapter)
-        self.air_calibration_ms = value
-        return value
-
-    def _resolve_air_target(self) -> tuple[float | None, float | None, float | None, float | None, int | None]:
-        """What the daemon should have: ``(latency, d_ref, learned_ms, learned_d_ref_ms, learned_starts)``.
-
-        The daemon replaces the feed's whole target on every command, so the learned three
-        (all or none) go with every calibration whenever known.
-        """
-        latency = self._resolve_air_calibration()
-        codec, rate, adapter = self._air_calibration_key()
-        d_ref = None
-        if latency is not None and self.air_to_sound_latency is not None:
-            d_ref = resolve_air_d_ref({"air_to_sound_latency": self.air_to_sound_latency}, codec, rate, adapter)
-        learned = None
-        if self.air_learned_latency:
-            learned = resolve_air_learned({"air_learned_latency": self.air_learned_latency}, codec, rate, adapter)
-        if learned is None:
-            return latency, d_ref, None, None, None
-        return latency, d_ref, learned[0], learned[1], learned[2]
+        if not self.air_host_offset_map:
+            return None, codec, rate, adapter
+        offset = resolve_air_host_offset({"air_host_offset": self.air_host_offset_map}, codec, rate, adapter)
+        return offset, codec, rate, adapter
 
     def _air_calibration_current(self) -> bool:
-        """Whether the running daemon already has the current calibration (nothing to schedule)."""
+        """Whether the running daemon already has the current host-offset seed."""
         proc = self._daemon_proc
         return (
             proc is not None
             and proc is self._air_calibrated_proc
-            and self._resolve_air_target() == self._air_calibrated_value
+            and self._resolve_air_host_target() == self._air_calibrated_value
         )
 
     def _send_air_calibration_once(self) -> None:
-        """Loop only: the current calibration, to every daemon that advertises ``accepts`` and lacks it."""
+        """Loop only: push cached host-offset seed to every daemon advertising ``accepts``."""
         proc = self._daemon_proc
         if not self.is_running() or AIR_ENVELOPE_VERSION not in self.air_accepts or self._air_retired:
             self._air_calibrated_proc = None
             return
-        target = self._resolve_air_target()
+        target = self._resolve_air_host_target()
         if proc is self._air_calibrated_proc and target == self._air_calibrated_value:
             return
         changed = target != self._air_calibrated_value
-        value = target[0]
-        if self.send_air_command(SetAirCalibration(*target)):
+        offset_ms, codec, rate, adapter = target
+        if self.send_air_command(SetAirHostOffset(offset_ms=offset_ms, codec=codec, rate=rate, adapter=adapter)):
             self._air_calibrated_proc, self._air_calibrated_value = proc, target
             if changed:
-                key = self._air_calibration_key()
                 logger.info(
-                    "[%s] Air calibration applied: %s (codec %s, rate %s, adapter %s)",
+                    "[%s] Air host-offset seed applied: %s (codec %s, rate %s, adapter %s)",
                     self.player_name,
-                    "none" if value is None else f"{value:g} ms",
-                    *key,
+                    "none" if offset_ms is None else f"{offset_ms:+.1f} ms",
+                    codec,
+                    rate,
+                    adapter,
                 )
 
-    def _take_air_learned(self, playout: object) -> None:
-        """A daemon's learned sample (``playout.air_learned``): validate, persist once, use it now.
-
-        One sample per daemon process and sequence number; an invalid one is dropped with a
-        DEBUG line.  The write runs off the loop; the resend follows the subscription sync.
-        """
-        sample = playout.get("air_learned") if isinstance(playout, dict) else None
+    def _take_air_host_offset(self, playout: object) -> None:
+        """Persist one clean-start host-offset sample from ``playout.air_host_offset``."""
+        sample = playout.get("air_host_offset") if isinstance(playout, dict) else None
         proc = self._daemon_proc
         if not isinstance(sample, dict) or self._air_retired or proc is None:
             return
@@ -1120,70 +1090,64 @@ class SendspinClient:
         if not isinstance(seq, int) or isinstance(seq, bool):
             return
         parsed = None
-        # ``_air_lock`` (never held across a call back into this client) keeps the seen marker and
-        # the entries consistent when two status updates race (loop and API worker threads).
         with self._air_lock:
-            seen = self._air_learned_seen
+            seen = self._air_host_offset_seen
             if seen is not None and seen[0] is proc and seen[1] == seq:
                 return
-            self._air_learned_seen = (proc, seq)
-            parsed = self._valid_air_learned_sample(sample)
+            self._air_host_offset_seen = (proc, seq)
+            parsed = self._valid_air_host_offset_sample(sample)
             if parsed is not None:
-                key, x_ms, d_out_ms = parsed
+                key, offset_ms = parsed
                 try:
-                    self.air_learned_latency = record_air_learned_sample(
-                        self.air_learned_latency,
+                    self.air_host_offset_map = record_air_host_offset(
+                        self.air_host_offset_map,
                         key,
-                        x_ms,
-                        d_out_ms,
+                        offset_ms,
                         datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     )
-                except Exception as exc:  # a sample that makes an invalid entry; nothing to keep
+                except Exception as exc:
                     logger.debug(
-                        "[%s] Learned air sample not usable: %s (%r)",
+                        "[%s] Air host-offset sample not usable: %s (%r)",
                         self.player_name,
                         type(exc).__name__,
                         sample,
                     )
                     return
         if parsed is None:
-            logger.debug("[%s] Ignoring an invalid learned air sample: %r", self.player_name, sample)
+            logger.debug("[%s] Ignoring invalid air host-offset sample: %r", self.player_name, sample)
             return
-        key, x_ms, d_out_ms = parsed
-        if self.config_id:
-            self._air_learned_writes += 1
+        key, offset_ms = parsed
+        owner_id = self.config_id or self.player_id
+        if owner_id:
+            self._air_host_offset_writes += 1
             self._schedule_persist(
-                f"air_learned:{self._air_learned_writes}",
-                lambda pid, d_out: save_air_learned_sample(pid, key, x_ms, d_out),
-                self.config_id,
-                d_out_ms,
+                f"air_host_offset:{self._air_host_offset_writes}",
+                lambda pid, val: save_air_host_offset_sample(pid, key, val),
+                owner_id,
+                offset_ms,
             )
         logger.info(
-            "[%s] Learned air sample %.1f ms at output delay %.1f ms (codec %s, rate %s, adapter %s)",
+            "[%s] Recorded air host-offset sample %+.1f ms (codec %s, rate %s, adapter %s)",
             self.player_name,
-            x_ms,
-            d_out_ms,
+            offset_ms,
             *key,
         )
 
     @staticmethod
-    def _valid_air_learned_sample(sample: dict) -> tuple[tuple[str, int, str], float, float] | None:
-        """``(key, x_ms, d_out_ms)`` of a complete, in-range sample, else None."""
+    def _valid_air_host_offset_sample(sample: dict) -> tuple[tuple[str, int, str], float] | None:
+        """``(key, offset_ms)`` of a valid clean-start host-offset sample, else ``None``."""
         codec, rate, adapter = sample.get("codec"), sample.get("rate"), normalize_mac(sample.get("adapter"))
         if not isinstance(codec, str) or not codec.strip() or not adapter:
             return None
         if not isinstance(rate, int) or isinstance(rate, bool) or rate <= 0:
             return None
-        values: list[float] = []
-        for name in ("x_ms", "d_out_ms"):
-            value = sample.get(name)
-            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
-                return None
-            values.append(float(value))
-        x_ms, d_out_ms = values
-        if not 0.0 <= d_out_ms <= 5000.0 or abs(x_ms - d_out_ms) > 1000.0:
+        value = sample.get("offset_ms")
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
             return None
-        return (codec.strip().lower(), rate, adapter), x_ms, d_out_ms
+        offset_ms = float(value)
+        if not -300.0 <= offset_ms <= 300.0:
+            return None
+        return (codec.strip().lower(), rate, adapter), offset_ms
 
     def retire_air_subscription(self) -> None:
         """The player was removed: unsubscribe now and never again (late daemon status included)."""
@@ -2493,8 +2457,9 @@ class SendspinClient:
                 air_effective, air_reason = air_sensor_effective(
                     player_cfg, {**spawn_config, "EXPERIMENTAL_AIR_SENSOR": get_air_sensor_service() is not None}
                 )
-                self.air_to_sound_latency = valid_air_latency_entries(player_cfg.get("air_to_sound_latency"))
-                self.air_learned_latency = valid_air_learned_entries(player_cfg.get("air_learned_latency"))
+                state_owner_id = str((player_cfg or {}).get("id") or self.config_id or self.player_id or "")
+                state_entry = player_state(spawn_config, state_owner_id) if state_owner_id else {}
+                self.air_host_offset_map = valid_air_host_offset_map(state_entry.get("air_host_offset"))
                 if air_reason != "switch_off":
                     # Switch on: a speaker the sensor is not effective for reports why (its daemon
                     # never builds the sensor); an effective one leaves the value to its daemon.
@@ -2502,21 +2467,8 @@ class SendspinClient:
                     self._update_status(
                         {"air_sensor": None if air_effective else {"state": "off", "reason": air_reason}}
                     )
-                # The calibration for the codec, rate and adapter last seen; the daemon reports
-                # what it actually plays and the parent resends when that picks another entry.
-                spawn_air_target = self._resolve_air_target() if air_effective else None
-                spawn_air_sensor: dict[str, Any] = {"enabled": True, "latency_ms": None}
-                if spawn_air_target is not None:
-                    latency, d_ref, learned_ms, learned_d_ref, learned_starts = spawn_air_target
-                    spawn_air_sensor["latency_ms"] = latency
-                    for name, value in (
-                        ("d_ref_ms", d_ref),
-                        ("learned_ms", learned_ms),
-                        ("learned_d_ref_ms", learned_d_ref),
-                        ("learned_starts", learned_starts),
-                    ):
-                        if value is not None:
-                            spawn_air_sensor[name] = value
+                spawn_air_target = self._resolve_air_host_target() if air_effective else (None, None, None, None)
+                spawn_air_sensor: dict[str, Any] = {"enabled": True, "host_offset_ms": spawn_air_target[0]}
                 params = json.dumps(
                     with_protocol_version(
                         {
@@ -2549,6 +2501,9 @@ class SendspinClient:
                             "playout": {"mode": effective_playout_mode(player_cfg, spawn_config)},
                             # The pre-open (#555) is skipped when the speaker is meant to sleep.
                             "idle_mode": str(getattr(self, "idle_mode", "default") or "default"),
+                            "power_save_delay_minutes": int(getattr(self, "power_save_delay_minutes", 1) or 0),
+                            "warm_hold_seconds": int(getattr(self, "warm_hold_seconds", 30)),
+                            "measurement_mode": bool(getattr(self, "measurement_mode", False)),
                             # EXPERIMENTAL_AIR_SENSOR: only a speaker the sensor is effective for
                             # gets the key; without it the daemon builds nothing (switch off).
                             **({"air_sensor": spawn_air_sensor} if air_effective else {}),
@@ -2980,9 +2935,6 @@ class SendspinClient:
         unconditionally.
         """
         applied: list[str] = []
-        restart_metronome = bool(
-            "static_delay_ms" in fields_payload and self.status.get("calibration_metronome_active")
-        )
 
         for key, value in fields_payload.items():
             if key in ("static_delay_ms", "required_lead_time_ms", "min_buffer_ms"):
@@ -3018,28 +2970,25 @@ class SendspinClient:
                 self.keepalive_enabled = new_mode == "keep_alive" or explicit_keepalive
                 self._update_status({"idle_mode": new_mode})
                 applied.append(key)
+            elif key == "warm_hold_seconds":
+                try:
+                    seconds = max(0, min(300, int(30 if value is None else value)))  # type: ignore[call-overload]
+                except (TypeError, ValueError):
+                    logger.warning("[%s] Ignoring invalid warm_hold_seconds: %r", self.player_name, value)
+                    continue
+                self.warm_hold_seconds = seconds
+                self._update_status({"warm_hold_seconds": seconds})
+                if self.is_running():
+                    with contextlib.suppress(IPCError):
+                        await self._send_subprocess_command(SetWarmHoldSeconds(value=seconds))
+                applied.append(key)
             elif key in {"static_delay_source", "static_delay_calibrated_at", "static_delay_codec"}:
                 self._update_status({key: value})
-                applied.append(key)
-            elif key == "air_to_sound_latency":
-                # Resent below to the running daemon (switch on only), the entry for the current
-                # codec, rate and adapter or null.
-                self.air_to_sound_latency = valid_air_latency_entries(value)
-                applied.append(key)
-            elif key == "air_learned_latency":
-                self.air_learned_latency = valid_air_learned_entries(value)
                 applied.append(key)
             elif key in self._RECONFIG_PARENT_ONLY_FIELDS:
                 if hasattr(self, key):
                     setattr(self, key, value)
                     applied.append(key)
-
-        if "air_to_sound_latency" in applied or "air_learned_latency" in applied:
-            self.sync_air_subscription()
-
-        if restart_metronome and "static_delay_ms" in applied:
-            await self.stop_calibration_metronome()
-            await self.start_calibration_metronome()
 
         self._sync_keepalive_task()
         return applied
@@ -3128,6 +3077,17 @@ class SendspinClient:
         for hot_key in self._RECONFIG_PARENT_ONLY_FIELDS:
             if hot_key in device and hasattr(self, hot_key):
                 setattr(self, hot_key, device[hot_key])
+        if "warm_hold_seconds" in device:
+            raw_wh = device.get("warm_hold_seconds")
+            if isinstance(raw_wh, bool):
+                self.warm_hold_seconds = 30
+            elif isinstance(raw_wh, int | float | str):
+                try:
+                    self.warm_hold_seconds = max(0, min(300, int(raw_wh)))
+                except (TypeError, ValueError):
+                    self.warm_hold_seconds = 30
+            else:
+                self.warm_hold_seconds = 30
         if "keepalive_interval" in device:
             # Same floor as __init__ and the hot path: a fresh UI row carries
             # 0, and the burst loop would spin on asyncio.sleep(0).
@@ -3149,6 +3109,7 @@ class SendspinClient:
         self._update_status(
             {
                 "idle_mode": self.idle_mode,
+                "warm_hold_seconds": self.warm_hold_seconds,
                 "listen_port": self.listen_port,
                 **{
                     key: device[key]
@@ -3368,44 +3329,36 @@ class SendspinClient:
             logger.warning("[%s] Calibration tone failed: %s", self.player_name, exc)
             return False
 
-    async def _metronome_for_current_sink(self) -> CalibrationMetronome:
-        """This device's click train, rebuilt when the sink changes.
-
-        A running train owns a player process, so the one built for the old
-        sink has to be stopped rather than dropped: letting go of the only
-        reference leaves that player clicking with nothing able to stop it,
-        and the next start puts a second one on top of it.
-        """
-        sink = self.bluetooth_sink_name or ""
-        existing = self._calibration_metronome
-        if existing is not None and existing.sink_name == sink:
-            return existing
-        if existing is not None:
-            await existing.stop()
-        metronome = CalibrationMetronome(
-            sink_name=sink,
-            player_name=self.player_name,
-            static_delay_ms=lambda: float(self.status.get("static_delay_ms") or 0.0),
-            on_active_change=lambda active: self._update_status({"calibration_metronome_active": active}),
-        )
-        self._calibration_metronome = metronome
-        return metronome
-
-    async def start_calibration_metronome(self) -> bool:
-        """Start a phase-aligned continuous metronome on this device's sink."""
-        if self._calibration_sink() is None:
-            return False
-        metronome = await self._metronome_for_current_sink()
-        return await metronome.start()
-
-    async def stop_calibration_metronome(self) -> None:
-        """Stop this device's continuous calibration metronome immediately."""
-        if self._calibration_metronome is not None:
-            await self._calibration_metronome.stop()
+    async def set_measurement_mode(self, enabled: bool, *, ttl_s: float | None = None) -> None:
+        """Freeze rate/jump actuation and extend warm-hold during MA calibration / Room Correction."""
+        flag = bool(enabled)
+        timer = getattr(self, "_measurement_mode_timer", None)
+        if timer is not None:
+            timer.cancel()
+            self._measurement_mode_timer = None
+        self.measurement_mode = flag
+        if flag and ttl_s is not None and ttl_s > 0:
+            with contextlib.suppress(RuntimeError):
+                loop = asyncio.get_running_loop()
+                self._measurement_mode_timer = loop.call_later(
+                    ttl_s,
+                    lambda: schedule_on_bridge_loop(
+                        self.set_measurement_mode(False),
+                        description=f"measurement mode TTL expire ({self.player_name})",
+                    ),
+                )
+        if self.is_running():
+            try:
+                await self._send_subprocess_command(SetMeasurementMode(enabled=flag))
+            except IPCError as exc:
+                logger.debug("[%s] set_measurement_mode(%s) IPC skipped: %s", self.player_name, flag, exc)
 
     async def stop_sendspin(self) -> None:
         """Stop the daemon subprocess gracefully."""
-        await self.stop_calibration_metronome()
+        timer = getattr(self, "_measurement_mode_timer", None)
+        if timer is not None:
+            timer.cancel()
+            self._measurement_mode_timer = None
         await self._flush_persist_timers()
         # Flag the upcoming death as expected so the death-handler does NOT
         # populate ``last_error`` or emit the "exited unexpectedly" log.  Only

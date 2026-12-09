@@ -6,30 +6,20 @@ import DeviceTimingPanel from '@/components/devices/DeviceTimingPanel.vue'
 import en from '@/i18n/locales/en.json'
 import { setLatency } from '@/api/devices'
 import { makeDevice } from '../../fixtures/device'
-import { createRouter, createMemoryHistory } from 'vue-router'
 
 vi.mock('@/api/devices', () => ({ setLatency: vi.fn().mockResolvedValue({ field: 'static_delay_ms', value: 0 }) }))
 vi.mock('@/api/calibration', () => ({
   getLatencyHistory: vi.fn().mockResolvedValue({ samples: [] }),
-  createSession: vi.fn(),
-  uploadRecording: vi.fn(),
-  endSession: vi.fn(),
 }))
-vi.mock('@/stores/bridge', () => ({ useBridgeStore: () => ({ devices: [] }) }))
-
-const router = createRouter({
-  history: createMemoryHistory(),
-  routes: [
-    { path: '/', component: { template: '<div />' } },
-    { path: '/groups', name: 'groups', component: { template: '<div />' } },
-    { path: '/sync/:groupId', name: 'sync', component: { template: '<div />' } },
-  ],
-})
+let mockBridgeUrl: string | null = 'http://ma:8095'
+vi.mock('@/stores/bridge', () => ({
+  useBridgeStore: () => ({ devices: [], bridge: mockBridgeUrl ? { ma_web_url: mockBridgeUrl } : null }),
+}))
 
 function mountPanel(overrides: Parameters<typeof makeDevice>[0] = {}) {
   return mount(DeviceTimingPanel, {
     props: { device: makeDevice({ audio: { static_delay_ms: 120, has_sink: true }, ...overrides }) },
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } }), router] },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
   })
 }
 
@@ -37,6 +27,7 @@ describe('DeviceTimingPanel', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    mockBridgeUrl = 'http://ma:8095'
   })
 
   it('applies a new speaker delay at once', async () => {
@@ -74,27 +65,31 @@ describe('DeviceTimingPanel', () => {
     expect(w.findAll('button').some((b) => b.text() === 'Start')).toBe(false)
   })
 
-  it('links to tuning the whole Music Assistant group the player is in', async () => {
-    await router.push('/')
-    const w = mountPanel({ music_assistant: { syncgroup_id: 'syncgroup_abc' } })
-    const link = w.findAll('a').find((a) => a.attributes('href') === '/sync/syncgroup_abc')
-    expect(link).toBeTruthy()
-    expect(link!.text()).toBe('Tune with your group →')
+  it('links to Music Assistant Sendspin Sync for group calibration when MA URL is known', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const w = mountPanel()
+    expect(w.text()).toContain('Group sync calibration')
+    const btn = w.find('[data-testid="ma-sync-link"]')
+    expect(btn.exists()).toBe(true)
+    await btn.trigger('click')
+    expect(open).toHaveBeenCalledWith('http://ma:8095/#/settings/sendspin/sync', '_blank', 'noopener,noreferrer')
+    open.mockRestore()
   })
 
-  it('explains how to make a sync group, with a link to Groups, when the player is in none', async () => {
-    await router.push('/')
+  it('hides the external button when the Music Assistant URL is absent', () => {
+    mockBridgeUrl = null
     const w = mountPanel()
-    expect(w.text()).toContain('is not in a sync group')
-    expect(w.findAll('a').find((a) => a.attributes('href') === '/groups')).toBeTruthy()
-    expect(w.findAll('a').some((a) => a.attributes('href')?.startsWith('/sync/'))).toBe(false)
+    expect(w.text()).toContain('Group sync calibration')
+    expect(w.find('[data-testid="ma-sync-link"]').exists()).toBe(false)
   })
-  it('lists the playout measurements, with the fallback reason when it fell back', () => {
-    const playout = { mode: 'measure', state: 'playing', warm: true, warm_s: 90, warmup_s: 60, error_ms: 0.4, error_p95_ms: 1.1, error_slope_ms_per_s: 0.02, corrections_per_s: 0.5, jumps: 1, underruns: 0, pa_latency_ms: 800, host_latency_ms: 12, sink_rate_ppm: 3, clock_slew_ppm: -2 }
+  it('lists the playout measurements including warm hold and measurement mode, with fallback reason when set', () => {
+    const playout = { mode: 'measure', state: 'playing', warm: true, warm_s: 90, warmup_s: 60, warm_hold_active: true, measurement_mode: true, error_ms: 0.4, error_p95_ms: 1.1, error_slope_ms_per_s: 0.02, corrections_per_s: 0.5, jumps: 1, underruns: 0, pa_latency_ms: 800, host_latency_ms: 12, sink_rate_ppm: 3, clock_slew_ppm: -2 }
     const w = mountPanel({ timing: { playout } })
     expect(w.text()).toContain('Playout')
     expect(w.text()).toContain('0.4 ms')
     expect(w.text()).toContain('p95')
+    expect(w.text()).toContain('Warm hold')
+    expect(w.text()).toContain('Measurement mode')
     expect(w.find('[data-testid="timing-latency"]').text()).toContain('800 ms')
     expect(w.find('[data-testid="playout-fallback"]').exists()).toBe(false)
     const f = mountPanel({ timing: { playout: { ...playout, state: 'fallback', fallback_reason: 'no_sink' } } })

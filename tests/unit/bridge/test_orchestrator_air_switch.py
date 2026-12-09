@@ -89,9 +89,6 @@ def orchestrator_with_fakes(monkeypatch):
         async def fake_initialize_ma(config_data, clients, *, server_host):
             return SimpleNamespace(ma_monitor_task=None)
 
-        async def fake_start_sync_tuning():
-            return None
-
         async def fake_run_runtime(clients, **_kwargs):
             return "done"
 
@@ -102,10 +99,8 @@ def orchestrator_with_fakes(monkeypatch):
         monkeypatch.setattr(orchestrator, "initialize_devices", lambda *a, **k: SimpleNamespace(clients=[]))
         monkeypatch.setattr(orchestrator, "start_web_server", fake_start_web_server)
         monkeypatch.setattr(orchestrator, "configure_executor", fake_configure_executor)
-        monkeypatch.setattr(orchestrator, "load_sync_tuning", lambda: None)
         monkeypatch.setattr(orchestrator, "install_signal_handlers", lambda *_a, **_k: None)
         monkeypatch.setattr(orchestrator, "initialize_ma_integration", fake_initialize_ma)
-        monkeypatch.setattr(orchestrator, "start_sync_tuning", fake_start_sync_tuning)
         monkeypatch.setattr(orchestrator, "_run_duplicate_device_check", fake_duplicate_check)
         monkeypatch.setattr(orchestrator, "run_runtime", fake_run_runtime)
 

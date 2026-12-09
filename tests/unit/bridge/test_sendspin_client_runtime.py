@@ -97,28 +97,6 @@ async def test_send_subprocess_command_delegates_to_command_service():
 
 
 @pytest.mark.asyncio
-async def test_active_metronome_rejoins_shared_phase_after_delay_nudge(monkeypatch):
-    client = SendspinClient("Test Player", "localhost", 9000)
-    client.status.update({"calibration_metronome_active": True})
-    calls: list[object] = []
-
-    async def _stop():
-        calls.append("stop")
-
-    async def _start():
-        calls.append(("start", client.status.get("static_delay_ms")))
-        return True
-
-    monkeypatch.setattr(client, "stop_calibration_metronome", _stop)
-    monkeypatch.setattr(client, "start_calibration_metronome", _start)
-
-    applied = await client.apply_hot_config({"static_delay_ms": 180})
-
-    assert applied == ["static_delay_ms"]
-    assert calls == ["stop", ("start", 180)]
-
-
-@pytest.mark.asyncio
 async def test_send_reconnect_marks_expected_ma_reconnect_and_clears_on_server_connect():
     client = SendspinClient("Test Player", "localhost", 9000)
     proc = SimpleNamespace(returncode=None, stdin=object())

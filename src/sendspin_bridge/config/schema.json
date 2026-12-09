@@ -133,6 +133,10 @@
           },
           "released_by": {
             "type": "string"
+          },
+          "air_host_offset": {
+            "type": "object",
+            "description": "Cached host-side A2DP offset samples keyed by codec:rate:adapter."
           }
         }
       }
@@ -519,27 +523,6 @@
         }
       }
     },
-    "SYNC_PROFILES": {
-      "type": "array",
-      "default": [],
-      "description": "Named per-group delay profiles for Music Assistant sync groups (managed by the Sync screen, not the settings form).",
-      "items": {
-        "type": "object",
-        "required": ["id", "name", "group_id", "delays"],
-        "properties": {
-          "id": {"type": "string"},
-          "name": {"type": "string"},
-          "group_id": {"type": "string"},
-          "kind": {"type": "string", "enum": ["device", "position"]},
-          "delays": {
-            "type": "object",
-            "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 5000}
-          },
-          "created_at": {"type": "string"},
-          "notes": {"type": "string"}
-        }
-      }
-    },
     "AUTH_TOKENS": {
       "type": "array",
       "default": [],
@@ -741,6 +724,20 @@
           "default": null,
           "description": "Per-device idle behavior: 'default' (no action), 'power_save' (suspend PA sink to release A2DP), 'auto_disconnect' (full BT disconnect after timeout), 'keep_alive' (periodic infrasound bursts)."
         },
+        "warm_hold_seconds": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 30,
+          "description": "Seconds to hold the playout output warm after stream/end before closing (0 disables; capped by power_save_delay_minutes and disabled under auto_disconnect)."
+        },
         "start_in_standby": {
           "anyOf": [
             {
@@ -822,18 +819,6 @@
           "default": true,
           "description": "false runs this speaker the way it worked before playout sync (legacy player, not held warm, no automatic offset); true or null follows PLAYOUT_SYNC."
         },
-        "calibration_bed": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "true plays a soft continuous noise into this speaker's output for the duration of a group tuning session, so an amplifier that sleeps through the silence between clicks is awake when the clicks arrive."
-        },
         "allow_call_mode": {
           "anyOf": [
             {
@@ -845,38 +830,6 @@
           ],
           "default": null,
           "description": "true allows this device's HFP/HSP profile to be used for its microphone or an external call; false blocks it. null decides from the device class."
-        },
-        "air_to_sound_latency": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/AirLatencyEntry"
-              },
-              "maxItems": 8
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Air sensor calibrations: the speaker's air-to-sound latency per codec, SBC rate and adapter MAC (at most 8, one per key), measured in the sync wizard and applied live."
-        },
-        "air_learned_latency": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/AirLearnedEntry"
-              },
-              "maxItems": 8
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Learned air latency per codec, SBC rate and adapter MAC (at most 8, one per key): the bridge's own per-start samples, applied live."
         },
         "room_id": {
           "anyOf": [
@@ -924,127 +877,6 @@
       "required": ["id", "backend"],
       "type": "object",
       "description": "One player: a speaker the bridge keeps connected and fed with a Sendspin stream."
-    },
-    "AirLatencyEntry": {
-      "additionalProperties": false,
-      "description": "One air-to-sound calibration (R-12): keyed by codec, SBC sampling rate and adapter MAC.",
-      "properties": {
-        "codec": {
-          "enum": ["sbc"],
-          "type": "string"
-        },
-        "rate": {
-          "enum": [16000, 32000, 44100, 48000],
-          "type": "integer"
-        },
-        "adapter": {
-          "pattern": "^([0-9A-F]{2}:){5}[0-9A-F]{2}$",
-          "type": "string"
-        },
-        "latency_ms": {
-          "maximum": 2000,
-          "minimum": 0,
-          "type": "number"
-        },
-        "spread_ms": {
-          "anyOf": [
-            {
-              "maximum": 500,
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "measured_at": {
-          "type": "string"
-        },
-        "reference": {
-          "default": "",
-          "maxLength": 80,
-          "type": "string"
-        },
-        "source": {
-          "default": "sync_wizard",
-          "enum": ["sync_wizard", "manual"],
-          "type": "string"
-        },
-        "d_ref_ms": {
-          "anyOf": [
-            {
-              "maximum": 5000,
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The output delay (ms) the calibration was measured with."
-        }
-      },
-      "required": ["codec", "rate", "adapter", "latency_ms", "measured_at"],
-      "type": "object"
-    },
-    "AirLearnedEntry": {
-      "additionalProperties": false,
-      "description": "Learned air latency: per-start samples and the output delays they were taken at, keyed by codec, SBC rate and adapter MAC.",
-      "properties": {
-        "codec": {
-          "enum": ["sbc"],
-          "type": "string"
-        },
-        "rate": {
-          "enum": [16000, 32000, 44100, 48000],
-          "type": "integer"
-        },
-        "adapter": {
-          "pattern": "^([0-9A-F]{2}:){5}[0-9A-F]{2}$",
-          "type": "string"
-        },
-        "source": {
-          "const": "learned",
-          "default": "learned",
-          "type": "string"
-        },
-        "samples_ms": {
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 8,
-          "minItems": 1,
-          "type": "array"
-        },
-        "d_out_ms": {
-          "items": {
-            "maximum": 5000,
-            "minimum": 0,
-            "type": "number"
-          },
-          "maxItems": 8,
-          "minItems": 1,
-          "type": "array"
-        },
-        "latency_ms": {
-          "type": "number"
-        },
-        "d_ref_ms": {
-          "type": "number"
-        },
-        "starts": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "measured_at": {
-          "type": "string"
-        }
-      },
-      "required": ["codec", "rate", "adapter", "samples_ms", "d_out_ms", "latency_ms", "d_ref_ms", "starts", "measured_at"],
-      "type": "object"
     },
     "BluetoothBackend": {
       "additionalProperties": false,

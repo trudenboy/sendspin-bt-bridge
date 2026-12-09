@@ -174,32 +174,6 @@ class DeviceRef(BaseModel):
     device_id: str
 
 
-class MetronomeIn(BaseModel):
-    device_id: str
-    action: Literal["start", "stop"]
-
-
-class MetronomeOut(BaseModel):
-    active: bool
-
-
-class SessionOut(BaseModel):
-    session_id: str
-    expires_in_seconds: int
-
-
-class RecordingIn(BaseModel):
-    role: Literal["reference", "target"]
-    samples: list[float]
-    sample_rate: int
-
-
-_UI_DEPRECATED = (
-    "Deprecated for the web UI: the per-speaker click track and microphone compare were removed in favour of "
-    "group sync tuning (`/sync`). Kept for other clients such as the Home Assistant component."
-)
-
-
 @router.get("/calibration/tone.wav", response_class=Response, tags=["calibration"], summary="Click track")
 def tone() -> Response:
     return Response(cal.tone_wav(), media_type="audio/wav", headers={"Cache-Control": "public, max-age=86400"})
@@ -208,52 +182,6 @@ def tone() -> Response:
 @router.post("/calibration/play", status_code=204, tags=["calibration"], summary="Play the click track on a speaker")
 def play(body: DeviceRef) -> Response:
     cal.play_tone(body.device_id)
-    return Response(status_code=204)
-
-
-@router.post(
-    "/calibration/metronome",
-    response_model=MetronomeOut,
-    tags=["calibration"],
-    summary="Start or stop the metronome",
-    description=_UI_DEPRECATED,
-)
-def metronome(body: MetronomeIn) -> MetronomeOut:
-    return MetronomeOut(active=cal.set_metronome(body.device_id, body.action))
-
-
-@router.post(
-    "/calibration/sessions",
-    response_model=SessionOut,
-    status_code=201,
-    tags=["calibration"],
-    summary="Start a microphone session",
-    description=_UI_DEPRECATED,
-)
-def create_session() -> SessionOut:
-    return SessionOut(**cal.create_session())
-
-
-@router.post(
-    "/calibration/sessions/{session_id}/audio",
-    response_model=dict[str, Any],
-    tags=["calibration"],
-    summary="Upload a recording",
-    description=_UI_DEPRECATED,
-)
-def upload(session_id: str, body: RecordingIn) -> dict[str, Any]:
-    return cal.upload_recording(session_id, body.role, body.samples, body.sample_rate)
-
-
-@router.delete(
-    "/calibration/sessions/{session_id}",
-    status_code=204,
-    tags=["calibration"],
-    summary="End a session",
-    description=_UI_DEPRECATED,
-)
-def delete_session(session_id: str) -> Response:
-    cal.delete_session(session_id)
     return Response(status_code=204)
 
 

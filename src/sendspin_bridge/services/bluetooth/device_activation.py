@@ -450,6 +450,8 @@ def _client_kwargs(
     keepalive_interval = int(entry.get("keepalive_interval") or 0)
     keepalive_enabled = keepalive_interval > 0
     keepalive_interval = max(30, keepalive_interval) if keepalive_enabled else 30
+    raw_warm_hold = entry.get("warm_hold_seconds", 30)
+    warm_hold_seconds = 30 if raw_warm_hold is None else max(0, min(300, int(raw_warm_hold)))
     return filter_supported_call_kwargs(
         context.client_factory,
         {
@@ -462,6 +464,7 @@ def _client_kwargs(
             "keepalive_interval": keepalive_interval,
             "idle_disconnect_minutes": int(entry.get("idle_disconnect_minutes") or 0),
             "idle_mode": str(entry.get("idle_mode") or "default"),
+            "warm_hold_seconds": warm_hold_seconds,
             "start_in_standby": bool(entry.get("start_in_standby") or False),
             "power_save_delay_minutes": int(entry.get("power_save_delay_minutes") or 1),
             "keep_alive_method": str(entry.get("keep_alive_method") or keep_alive_default),

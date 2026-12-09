@@ -71,10 +71,9 @@ def _device(running_device, config: dict) -> Device:
     """
     from sendspin_bridge.config.players import (
         PULSE_SINK,
+        WARM_HOLD_DEFAULT_SECONDS,
         find_player_by_id,
         find_player_by_mac,
-        valid_air_latency_entries,
-        valid_air_learned_entries,
     )
 
     status = running_device.to_dict()
@@ -83,12 +82,14 @@ def _device(running_device, config: dict) -> Device:
         player = find_player_by_id(config, str(status.get("player_id") or ""))
     else:
         player = find_player_by_mac(config, str(mac)) if mac else None
+    warm_hold = player.get("warm_hold_seconds") if isinstance(player, dict) else None
     return Device.from_status(
         status,
         config_id=str(player["id"]) if player and player.get("id") else None,
         playout_sync_enabled=not (player and player.get("playout_sync_enabled") is False),
-        air_to_sound_latency=valid_air_latency_entries(player.get("air_to_sound_latency")) if player else [],
-        air_learned_latency=valid_air_learned_entries(player.get("air_learned_latency")) if player else [],
+        warm_hold_seconds=int(warm_hold)
+        if isinstance(warm_hold, int) and not isinstance(warm_hold, bool)
+        else WARM_HOLD_DEFAULT_SECONDS,
     )
 
 

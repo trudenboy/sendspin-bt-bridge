@@ -13,18 +13,18 @@ describe('french plural rule', () => {
   })
 })
 
-describe('profile skipped count plural', () => {
+describe('resync count plural', () => {
   afterEach(() => { i18n.global.locale.value = 'en' })
 
   it('uses one/other in English', () => {
     i18n.global.locale.value = 'en'
-    expect(t('sync.profiles.skipped', 1, { named: { n: 1 } })).toBe('1 member skipped')
-    expect(t('sync.profiles.skipped', 3, { named: { n: 3 } })).toBe('3 members skipped')
+    expect(t('drawer.signal.corrections', 1, { named: { n: 1 } })).toBe('1 correction')
+    expect(t('drawer.signal.corrections', 3, { named: { n: 3 } })).toBe('3 corrections')
   })
 
   it('uses the three Russian forms', () => {
     i18n.global.locale.value = 'ru'
-    const say = (n: number) => t('sync.profiles.skipped', n, { named: { n } }).replace(String(n), '#')
+    const say = (n: number) => t('drawer.signal.corrections', n, { named: { n } }).replace(String(n), '#')
     expect(say(1)).toBe(say(21))
     expect(say(2)).toBe(say(4))
     expect(say(2)).toBe(say(22))
@@ -32,6 +32,6 @@ describe('profile skipped count plural', () => {
     expect(say(5)).toBe(say(12))
     expect(say(5)).toBe(say(0))
     expect(new Set([say(1), say(2), say(5)]).size).toBe(3)
-    expect(t('sync.profiles.skipped', 21, { named: { n: 21 } })).toContain('21')
+    expect(t('drawer.signal.corrections', 21, { named: { n: 21 } })).toContain('21')
   })
 })

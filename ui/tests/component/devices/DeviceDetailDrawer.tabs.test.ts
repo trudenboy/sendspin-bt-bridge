@@ -107,11 +107,11 @@ describe('device drawer structure', () => {
     expect(w.find('[data-adapter-reboot]').exists()).toBe(false)
   })
 
-  it('Timing shows the single delay value and the group link, with the details folded', async () => {
+  it('Timing shows the single delay value and the MA calibration link, with the details folded', async () => {
     const w = await open()
     await w.get('[data-tab-id="timing"]').trigger('click')
     const timing = w.get('[data-timing-main]')
-    expect(timing.text()).toContain(en.sync.tuneLink)
+    expect(timing.text()).toContain(en.timing.maSync.label)
     const folded = w.get('details[data-timing-details]')
     expect(folded.attributes('open')).toBeUndefined()
   })

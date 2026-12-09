@@ -12,7 +12,7 @@ import hashlib
 import json
 from typing import Any
 
-TIMING_FIELDS = frozenset({"required_lead_time_ms", "min_buffer_ms", "air_to_sound_latency", "air_learned_latency"})
+TIMING_FIELDS = frozenset({"required_lead_time_ms", "min_buffer_ms"})
 
 
 def players_revision(config: dict[str, Any]) -> str:

@@ -201,7 +201,6 @@ class AirSim:
         sensor = AirSensor(
             tap=tap,
             now_us=lambda: clock["now"],
-            output_delay_ms=lambda: 0.0,
             run_window=runner,
             wall_iso=lambda: "2026-10-28T12:00:00+00:00",
         )
@@ -365,7 +364,7 @@ class ClickSim:
         if self._result is not None:
             return self._result
         from scripts.a2dp_air_phase import analyze
-        from sendspin_sync import click_track as ct
+        from tests.support import click_track as ct
 
         sim = AirSim(self.records, index=1, handle=70)
         reports, _ = analyze(self.path, 1, 70, epoch_s=sim.shift_s)  # phase of RAW times

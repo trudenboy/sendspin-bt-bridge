@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 import weakref
 from collections import deque
@@ -90,6 +91,7 @@ class StreamPlayer:
         # (play_time_us, end_us, payload): ``resync`` re-times it after a delay change.
         self._queued: deque[tuple[int, int, bytes]] = deque(maxlen=_MAX_QUEUED_CHUNKS)
         self._resyncs = 0
+        self._splice_floor_us: int | None = None
         # Per-output start facts (see ``start_report``); a new output starts over.
         self._generation = 0
         self._first_lead_us: int | None = None
@@ -209,6 +211,19 @@ class StreamPlayer:
         rate = self._format.sample_rate
         n_frames = len(payload) // frame if frame else 0
         full_duration_us = n_frames * 1_000_000 // rate if n_frames else 0
+        if self._splice_floor_us is not None:
+            end_us = play_time_us + full_duration_us
+            if end_us <= self._splice_floor_us:
+                return
+            if play_time_us < self._splice_floor_us and frame and rate:
+                skip = min(n_frames, math.ceil((self._splice_floor_us - play_time_us) * rate / 1_000_000))
+                if skip >= n_frames:
+                    return
+                payload = payload[skip * frame :]
+                play_time_us += skip * 1_000_000 // rate
+                n_frames -= skip
+                full_duration_us = n_frames * 1_000_000 // rate
+            self._splice_floor_us = None
         # Kept whole for a resync: a later delay change may make its head due again.
         record = (play_time_us, play_time_us + full_duration_us, payload)
         handed_on = self._splice is not None and self._splice_take(play_time_us, payload, raw_now_us, gst_now_ns)
@@ -532,9 +547,34 @@ class StreamPlayer:
     def _forget_queued(self) -> None:
         self._queued.clear()
 
-    def clear(self) -> None:
+    def clear(self, from_play_us: int | None = None) -> None:
         from sendspin_bridge.services.audio.player.gst_support import Gst
 
+        if from_play_us is not None:
+            if self._reopen_audio and self._reopen_format is not None:
+                fb = self._reopen_format.frame_bytes()
+                sr = self._reopen_format.sample_rate
+                kept_reopen: list[tuple[int, bytes]] = []
+                for start_us, chunk in self._reopen_audio:
+                    if start_us >= from_play_us:
+                        continue
+                    if fb and sr:
+                        max_frames = max(0, (from_play_us - start_us) * sr // 1_000_000)
+                        if max_frames <= 0:
+                            continue
+                        chunk = chunk[: max_frames * fb]
+                    if chunk:
+                        kept_reopen.append((start_us, chunk))
+                self._reopen_audio = kept_reopen
+            if self._pipeline is None:
+                return
+            pushed_end_us = max((end_us for _, end_us, _ in self._queued), default=None)
+            self._splice_floor_us = (
+                pushed_end_us if pushed_end_us is not None and pushed_end_us > from_play_us else None
+            )
+            return
+
+        self._splice_floor_us = None
         self._reopen_audio = []
         self._reopen_format = None
         if self._pipeline is None:
@@ -547,6 +587,9 @@ class StreamPlayer:
         self._last_duration_ns = None
         self._sync_error_ns = None
         self._poll_bus()
+
+    def set_measurement_mode(self, enabled: bool) -> None:
+        """The legacy player has no loop to freeze; kept for the shared player interface."""
 
     def close_stream(self) -> None:
         if self._appsrc is None:
@@ -583,6 +626,7 @@ class StreamPlayer:
         self._format = None
         self._last_pts_ns = None
         self._last_duration_ns = None
+        self._splice_floor_us = None
         self._stream_closed = False
         self._forget_queued()
         self._forget_shift()
