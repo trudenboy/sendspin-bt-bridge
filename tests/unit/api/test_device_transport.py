@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import sendspin_bridge.application.status as status
-import sendspin_bridge.bridge.state as state
+import sendspin_bridge.services.music_assistant.ma_runtime_state as state
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
 
 ALL_COMMANDS = [

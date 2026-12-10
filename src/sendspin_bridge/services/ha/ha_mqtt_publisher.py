@@ -578,9 +578,9 @@ class HaMqttPublisher:
         except RuntimeError:
             try:
                 # Fall back to the bridge's main loop.
-                import sendspin_bridge.bridge.state as live_state
+                from sendspin_bridge.services.lifecycle import bridge_runtime_state
 
-                return live_state.get_main_loop()
+                return bridge_runtime_state.get_main_loop()
             except Exception:
                 return None
 

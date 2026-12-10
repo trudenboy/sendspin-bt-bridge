@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-import sendspin_bridge.bridge.state as state
 import sendspin_bridge.services.music_assistant.ma_monitor as ma_monitor
+import sendspin_bridge.services.music_assistant.ma_runtime_state as state
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
 from sendspin_bridge.services.music_assistant.ma_monitor import (
     MaMonitor,
@@ -603,7 +603,7 @@ async def test_a_new_token_reconnects_at_once_instead_of_waiting_out_the_backoff
         monitor._running = False
 
     monkeypatch.setattr(monitor, "_connect_and_run", _connect)
-    monkeypatch.setattr(ma_monitor._state, "get_ma_api_credentials", lambda: ("", ""))
+    monkeypatch.setattr(ma_monitor.ma_runtime_state, "get_ma_api_credentials", lambda: ("", ""))
 
     runner = asyncio.create_task(monitor.run())
     while not attempts:

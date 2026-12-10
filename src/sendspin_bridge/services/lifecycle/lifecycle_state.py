@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import sendspin_bridge.bridge.state as _state
 from sendspin_bridge.services.bluetooth.device_registry import set_active_clients, set_disabled_devices
+from sendspin_bridge.services.diagnostics import device_events
+from sendspin_bridge.services.lifecycle import bridge_runtime_state
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 
 if TYPE_CHECKING:
     from sendspin_bridge.services.lifecycle.exit_breadcrumb import BreadcrumbStore
@@ -28,27 +30,27 @@ class BridgeLifecycleState:
 
     def begin_startup(self, *, demo_mode: bool) -> None:
         """Publish initial runtime mode and startup progress."""
-        _state.set_runtime_mode_info(
+        bridge_runtime_state.set_runtime_mode_info(
             {
                 "mode": "demo" if demo_mode else "production",
                 "is_mocked": bool(demo_mode),
                 "simulator_active": bool(demo_mode),
             }
         )
-        _state.reset_startup_progress(self.startup_steps, message="Startup initiated")
-        _state.update_startup_progress(
+        bridge_runtime_state.reset_startup_progress(self.startup_steps, message="Startup initiated")
+        bridge_runtime_state.update_startup_progress(
             "config",
             "Loading configuration",
             current_step=1,
             details={"demo_mode": demo_mode},
         )
         self._mark_phase("config", message="Loading configuration")
-        _state.publish_bridge_event("bridge.startup.started", payload={"demo_mode": demo_mode})
+        device_events.publish_bridge_event("bridge.startup.started", payload={"demo_mode": demo_mode})
 
     def publish_main_loop(self, loop, *, web_thread_name: str = "") -> None:
         """Publish the main event loop and web readiness progress."""
-        _state.set_main_loop(loop)
-        _state.update_startup_progress(
+        bridge_runtime_state.set_main_loop(loop)
+        bridge_runtime_state.update_startup_progress(
             "web",
             "Web interface and event loop ready",
             current_step=4,
@@ -68,7 +70,7 @@ class BridgeLifecycleState:
         pulse_latency_msec: int,
     ) -> None:
         """Publish runtime configuration progress after device filtering."""
-        _state.update_startup_progress(
+        bridge_runtime_state.update_startup_progress(
             "runtime",
             "Runtime configuration prepared",
             current_step=2,
@@ -89,7 +91,7 @@ class BridgeLifecycleState:
     ) -> None:
         """Publish device registry inventory and related startup progress."""
         set_disabled_devices(disabled_devices)
-        _state.update_startup_progress(
+        bridge_runtime_state.update_startup_progress(
             "devices",
             "Device registry prepared",
             current_step=3,
@@ -113,12 +115,12 @@ class BridgeLifecycleState:
     ) -> None:
         """Publish MA credentials, optional group cache, and integration progress."""
         if ma_api_url and ma_api_token:
-            _state.set_ma_api_credentials(ma_api_url, ma_api_token)
+            ma_runtime_state.set_ma_api_credentials(ma_api_url, ma_api_token)
         if groups_loaded:
-            _state.set_ma_groups(name_map or {}, all_groups or [])
+            ma_runtime_state.set_ma_groups(name_map or {}, all_groups or [])
             if name_map:
-                _state.set_ma_connected(True)
-        _state.update_startup_progress(
+                ma_runtime_state.set_ma_connected(True)
+        bridge_runtime_state.update_startup_progress(
             "integrations",
             "Music Assistant integrations initialized",
             current_step=5,
@@ -140,9 +142,9 @@ class BridgeLifecycleState:
         payload = {"startup_phase": phase}
         if details:
             payload.update(details)
-        _state.fail_startup_progress(message, details=payload)
+        bridge_runtime_state.fail_startup_progress(message, details=payload)
         self._mark_phase(phase or "unknown", status="error", message=message)
-        _state.publish_bridge_event(
+        device_events.publish_bridge_event(
             "bridge.startup.failed",
             payload={"message": message, "startup_phase": phase, **payload},
         )
@@ -155,7 +157,7 @@ class BridgeLifecycleState:
         monitor_enabled: bool,
     ) -> None:
         """Mark bridge startup as complete with final runtime details."""
-        _state.complete_startup_progress(
+        bridge_runtime_state.complete_startup_progress(
             "Startup complete",
             details={
                 "active_clients": len(active_clients),
@@ -164,7 +166,7 @@ class BridgeLifecycleState:
             },
         )
         self._mark_phase("ready", status="ready", message="Startup complete")
-        _state.publish_bridge_event(
+        device_events.publish_bridge_event(
             "bridge.startup.completed",
             payload={
                 "active_clients": len(active_clients),
@@ -175,7 +177,7 @@ class BridgeLifecycleState:
 
     def publish_shutdown_started(self, *, active_clients: int) -> None:
         """Mark bridge shutdown as in progress with explicit lifecycle metadata."""
-        _state.update_startup_progress(
+        bridge_runtime_state.update_startup_progress(
             "shutdown",
             "Shutdown in progress",
             current_step=self.startup_steps,
@@ -185,19 +187,17 @@ class BridgeLifecycleState:
         )
         if self.breadcrumbs is not None:
             self.breadcrumbs.mark_shutdown_started()
-        _state.publish_bridge_event("bridge.shutdown.started", payload={"active_clients": active_clients})
+        device_events.publish_bridge_event("bridge.shutdown.started", payload={"active_clients": active_clients})
 
     def publish_shutdown_complete(self, *, stopped_clients: int) -> None:
         """Mark bridge shutdown as complete and clear loop publication."""
-        from sendspin_bridge.services.lifecycle.bridge_runtime_state import set_activation_context
-
-        _state.set_main_loop(None)
+        bridge_runtime_state.set_main_loop(None)
         # Clear the activation context the startup path published so Flask
         # threads that outlive the bridge process (e.g. in-test graceful
         # shutdown) can't accidentally materialize a new client against
         # torn-down factories.  Matches the set_main_loop(None) semantic.
-        set_activation_context(None)
-        _state.update_startup_progress(
+        bridge_runtime_state.set_activation_context(None)
+        bridge_runtime_state.update_startup_progress(
             "shutdown",
             "Shutdown complete",
             current_step=self.startup_steps,
@@ -207,4 +207,4 @@ class BridgeLifecycleState:
         )
         if self.breadcrumbs is not None:
             self.breadcrumbs.mark_shutdown_complete()
-        _state.publish_bridge_event("bridge.shutdown.completed", payload={"stopped_clients": stopped_clients})
+        device_events.publish_bridge_event("bridge.shutdown.completed", payload={"stopped_clients": stopped_clients})

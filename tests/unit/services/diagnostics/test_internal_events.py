@@ -4,7 +4,8 @@ import threading
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-import sendspin_bridge.bridge.state as state
+import sendspin_bridge.services.diagnostics.device_events as state
+from sendspin_bridge.services.bluetooth.device_registry import set_active_clients
 from sendspin_bridge.services.diagnostics.internal_events import (
     DeviceEventType,
     InternalEventPublisher,
@@ -96,7 +97,7 @@ def test_publish_device_event_enriches_details_with_room_and_readiness_context(m
             ]
         ),
     )
-    state.set_clients([client])
+    set_active_clients([client])
     state.clear_device_events("sendspin-kitchen")
 
     try:
@@ -108,7 +109,7 @@ def test_publish_device_event_enriches_details_with_room_and_readiness_context(m
         stored = state.get_device_events("sendspin-kitchen")
     finally:
         state.clear_device_events("sendspin-kitchen")
-        state.set_clients([])
+        set_active_clients([])
 
     assert event is not None
     assert stored[0]["details"]["attempt"] == 2
@@ -131,3 +132,20 @@ def test_normalize_device_event_applies_defaults_and_drops_none_details():
         "message": "Bluetooth reconnect succeeded",
         "details": {"attempt": 2},
     }
+
+
+def test_publish_device_event_uses_registered_context_provider_without_status_snapshot():
+    calls: list[str] = []
+    previous = state.register_device_event_context_provider(
+        lambda device_id: (calls.append(device_id), {"room_id": "den"})[1]
+    )
+    state.clear_device_events("den-speaker")
+    try:
+        state.publish_device_event("den-speaker", "runtime-error", details={"code": 42})
+        stored = state.get_device_events("den-speaker")
+    finally:
+        state.register_device_event_context_provider(previous)
+        state.clear_device_events("den-speaker")
+
+    assert calls == ["den-speaker"]
+    assert stored[0]["details"] == {"code": 42, "room_id": "den"}

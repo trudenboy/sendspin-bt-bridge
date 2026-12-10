@@ -6,7 +6,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import sendspin_bridge.bridge.state as state
+import sendspin_bridge.services.diagnostics.device_events as state
 from sendspin_bridge.services.audio.sink_inventory import LocalSink
 from sendspin_bridge.services.bluetooth.device_activation import DeviceActivationContext, activate_player
 

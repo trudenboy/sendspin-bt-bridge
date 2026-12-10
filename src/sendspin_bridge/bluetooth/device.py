@@ -409,7 +409,7 @@ class BluetoothDevice:
         always read them as "don't know".  Raises when called *from* the loop:
         waiting there is a deadlock, and a deadlock is a programming error.
         """
-        from sendspin_bridge.bridge import state as _state
+        from sendspin_bridge.services.lifecycle import bridge_runtime_state
 
         try:
             asyncio.get_running_loop()
@@ -421,7 +421,7 @@ class BluetoothDevice:
                 f"{type(self).__name__}.*_blocking() called from the event loop — await the async method instead"
             )
 
-        loop = _state.get_main_loop()
+        loop = bridge_runtime_state.get_main_loop()
         if loop is None or not loop.is_running():
             coro.close()
             return default

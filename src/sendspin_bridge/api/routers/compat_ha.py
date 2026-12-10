@@ -95,8 +95,6 @@ async def _json_object(request: Request) -> dict[str, Any]:
 @protected.get("/status/events")
 async def status_events(request: Request) -> StreamingResponse:
     """Typed ``InternalEvent`` records as SSE (``event:<type>`` / ``data:<json>``)."""
-    from sendspin_bridge.bridge.state import get_internal_event_publisher
-
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue(maxsize=_EVENT_QUEUE_MAXSIZE)
 
@@ -109,7 +107,7 @@ async def status_events(request: Request) -> StreamingResponse:
     def _on_event(event: Any) -> None:
         loop.call_soon_threadsafe(_offer, event)
 
-    unsubscribe = get_internal_event_publisher().subscribe(_on_event)
+    unsubscribe = ha.get_internal_event_publisher().subscribe(_on_event)
 
     async def _stream():
         try:

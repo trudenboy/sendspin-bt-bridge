@@ -41,11 +41,11 @@ def schedule_on_bridge_loop(
     windows where the bridge has no running loop, and a status update arriving
     in one of them is not a reason to fail the caller.
     """
-    from sendspin_bridge.bridge import state as _state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state
 
     label = description or getattr(coro, "__qualname__", "coroutine")
 
-    loop = _state.get_main_loop()
+    loop = bridge_runtime_state.get_main_loop()
     if loop is not None and loop.is_running():
         try:
             return asyncio.run_coroutine_threadsafe(coro, loop)

@@ -761,8 +761,8 @@ class BridgeOrchestrator:
             return
         bridge_name = str(config.get("BRIDGE_NAME") or "").strip()
         try:
-            from sendspin_bridge.bridge.state import set_duplicate_device_warnings
             from sendspin_bridge.services.bluetooth.duplicate_device_check import find_duplicate_devices
+            from sendspin_bridge.services.music_assistant.ma_runtime_state import set_duplicate_device_warnings
 
             warnings = await loop.run_in_executor(None, find_duplicate_devices, config, bridge_name)
             set_duplicate_device_warnings(warnings)
@@ -1037,7 +1037,10 @@ class BridgeOrchestrator:
         for the bridge's lifetime.
         """
         try:
-            from sendspin_bridge.bridge.state import get_clients_snapshot, get_internal_event_publisher
+            from sendspin_bridge.services.bluetooth.device_registry import (
+                get_active_clients_snapshot as get_clients_snapshot,
+            )
+            from sendspin_bridge.services.diagnostics.device_events import get_internal_event_publisher
             from sendspin_bridge.services.ha.ha_integration_lifecycle import (
                 HaIntegrationLifecycle,
                 set_default_lifecycle,

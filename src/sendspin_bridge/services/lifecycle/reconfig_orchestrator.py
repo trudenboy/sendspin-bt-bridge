@@ -601,11 +601,13 @@ class ReconfigOrchestrator:
         # re-reads the list under the registry lock to avoid the
         # read-modify-write race against concurrent ``POST /api/config``
         # request threads (Waitress runs requests in parallel).
-        import sendspin_bridge.bridge.state as _state
-        from sendspin_bridge.services.bluetooth.device_registry import mutate_active_clients
+        from sendspin_bridge.services.bluetooth.device_registry import (
+            get_active_clients_snapshot,
+            mutate_active_clients,
+        )
 
         try:
-            existing_clients = list(_state.get_clients_snapshot())
+            existing_clients = list(get_active_clients_snapshot())
         except Exception as exc:
             logger.exception("START_CLIENT registry read failed for %s", action.label or action.mac)
             summary.errors.append(
@@ -779,12 +781,14 @@ class ReconfigOrchestrator:
             logger.warning("START_CLIENT for %s ignored — the player is already running", action.label)
             return
 
-        import sendspin_bridge.bridge.state as _state
         from sendspin_bridge.services.audio.sink_inventory import match_players
         from sendspin_bridge.services.bluetooth.device_activation import activate_player, pulse_sink_identity
-        from sendspin_bridge.services.bluetooth.device_registry import mutate_active_clients
+        from sendspin_bridge.services.bluetooth.device_registry import (
+            get_active_clients_snapshot,
+            mutate_active_clients,
+        )
 
-        running = [c for c in _state.get_clients_snapshot() if _is_pulse_sink_client(c) and c is not after]
+        running = [c for c in get_active_clients_snapshot() if _is_pulse_sink_client(c) and c is not after]
         # Sinks other running players play to are taken, whatever their list position.
         claimed = {str(c.bluetooth_sink_name) for c in running if getattr(c, "bluetooth_sink_name", None)}
         # Running players still without their output match alongside the new
@@ -870,8 +874,8 @@ class ReconfigOrchestrator:
     def _drop_from_registry(self, player_id: str | None, mac: str | None) -> None:
         """Remove the client of the player from the registry and tell listeners."""
         try:
-            import sendspin_bridge.bridge.state as _state
             from sendspin_bridge.services.bluetooth.device_registry import mutate_active_clients
+            from sendspin_bridge.services.lifecycle.bridge_runtime_state import notify_status_changed
         except Exception:  # pragma: no cover — imports must succeed in practice
             return
 
@@ -890,7 +894,7 @@ class ReconfigOrchestrator:
             return
         if removed[0]:
             try:
-                _state.notify_status_changed()
+                notify_status_changed()
             except Exception as exc:  # pragma: no cover
                 logger.debug("notify_status_changed failed: %s", exc)
 

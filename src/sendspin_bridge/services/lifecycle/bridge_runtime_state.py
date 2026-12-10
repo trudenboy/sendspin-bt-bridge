@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import copy
 import logging
+import socket
 import threading
 import time as _time
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
+
+from sendspin_bridge.services.infrastructure.runtime_detection import detect_installation_type
 
 if TYPE_CHECKING:
     import asyncio
@@ -323,3 +326,26 @@ def get_bridge_uptime_seconds(now: datetime | None = None) -> float:
 def get_bridge_uptime_text(now: datetime | None = None) -> str:
     """Return bridge uptime formatted without fractional seconds."""
     return str(get_bridge_uptime(now)).split(".")[0]
+
+
+def _detect_runtime_type() -> str:
+    """Return the installation type displayed in status surfaces."""
+    return detect_installation_type()
+
+
+def get_bridge_system_info() -> dict[str, Any]:
+    """Return hostname, IP, uptime and version — always available."""
+    from sendspin_bridge.config import BUILD_DATE, CONFIG_SCHEMA_VERSION, get_local_ip, get_runtime_version
+    from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
+
+    uptime = datetime.now(tz=UTC) - bridge_start_time
+    return {
+        "version": get_runtime_version(),
+        "build_date": BUILD_DATE,
+        "hostname": socket.gethostname(),
+        "ip_address": get_local_ip(),
+        "uptime": str(timedelta(seconds=int(uptime.total_seconds()))),
+        "runtime": _detect_runtime_type(),
+        "config_schema_version": CONFIG_SCHEMA_VERSION,
+        "ipc_protocol_version": IPC_PROTOCOL_VERSION,
+    }

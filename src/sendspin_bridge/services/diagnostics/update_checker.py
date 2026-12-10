@@ -285,7 +285,7 @@ async def check_latest_version(channel: str | None = None) -> dict[str, Any] | N
 
 async def run_update_checker(current_version: str) -> None:
     """Long-running task: check for updates every CHECK_INTERVAL seconds."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import async_job_state
 
     await asyncio.sleep(30)
 
@@ -300,7 +300,7 @@ async def run_update_checker(current_version: str) -> None:
             latest = await check_latest_version(channel)
             if latest and _is_newer_version(latest["tag"], current_version):
                 latest["current_version"] = current_version
-                state.set_update_available(latest)
+                async_job_state.set_update_available(latest)
                 logger.info(
                     "Update available on %s channel: %s → %s (%s)",
                     channel,
@@ -311,7 +311,7 @@ async def run_update_checker(current_version: str) -> None:
                 if _should_auto_update():
                     await _auto_apply_update(latest)
             else:
-                state.set_update_available(None)
+                async_job_state.set_update_available(None)
                 if latest:
                     logger.debug(
                         "Version %s is current for %s channel (latest: %s)",

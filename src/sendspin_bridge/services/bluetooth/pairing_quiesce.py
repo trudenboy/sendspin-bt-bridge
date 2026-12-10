@@ -14,7 +14,7 @@ import time
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-import sendspin_bridge.bridge.state as state
+from sendspin_bridge.services.bluetooth import device_registry
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,7 +39,7 @@ def quiesce_adapter_peers(
     paused: list = []
     target = exclude_mac.upper() if exclude_mac else None
 
-    snapshot = state.get_clients_snapshot()
+    snapshot = device_registry.get_active_clients_snapshot()
 
     for client in snapshot:
         mgr = getattr(client, "bt_manager", None)

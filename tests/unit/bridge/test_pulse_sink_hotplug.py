@@ -78,7 +78,7 @@ class _Audio:
 
         monkeypatch.setattr("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", fake_move)
         monkeypatch.setattr("sendspin_bridge.services.audio.pulse.aensure_null_sink", fake_null_sink)
-        monkeypatch.setattr("sendspin_bridge.bridge.state.publish_device_event", fake_event)
+        monkeypatch.setattr("sendspin_bridge.services.diagnostics.device_events.publish_device_event", fake_event)
         monkeypatch.setattr("sendspin_bridge.config.update_config", fake_update_config)
         monkeypatch.setattr("sendspin_bridge.bridge.client.find_available_bind_port", lambda *a, **kw: 8930)
         monkeypatch.setattr("sendspin_bridge.bridge.client.asyncio.create_subprocess_exec", fake_exec)

@@ -185,7 +185,7 @@ def test_the_address_read_answers_from_the_loop_without_deadlocking(controller):
     """
     import asyncio
 
-    from sendspin_bridge.bridge import state as bridge_state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as bridge_state
 
     assert controller.adapter_address("hci1") == HCI1_MAC  # one live read, off the loop
 
@@ -199,7 +199,7 @@ def test_the_address_read_answers_from_the_loop_without_deadlocking(controller):
 def test_an_address_never_read_is_empty_from_the_loop(controller):
     import asyncio
 
-    from sendspin_bridge.bridge import state as bridge_state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as bridge_state
 
     async def _from_the_loop() -> str:
         return controller.adapter_address("hci0")

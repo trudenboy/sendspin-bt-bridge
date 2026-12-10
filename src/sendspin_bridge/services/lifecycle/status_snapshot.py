@@ -12,22 +12,22 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-import sendspin_bridge.bridge.state as state
-from sendspin_bridge.bridge.state import (
-    get_adapter_name,
-    get_ma_group_for_player_id,
-    get_ma_now_playing_for_group,
-    is_ma_connected,
-)
 from sendspin_bridge.config import BUILD_DATE, get_runtime_version, load_config, resolve_device_room_context
 from sendspin_bridge.config.players import device_entries
-from sendspin_bridge.services.bluetooth import _match_player_name
+from sendspin_bridge.services.bluetooth import _match_player_name, adapter_names
 from sendspin_bridge.services.bluetooth.device_health_state import (
     build_device_capabilities,
     compute_device_health_state,
 )
+from sendspin_bridge.services.bluetooth.device_registry import (
+    get_active_clients_snapshot,
+    get_disabled_devices_snapshot,
+)
+from sendspin_bridge.services.diagnostics import device_events
 from sendspin_bridge.services.ipc.bridge_state_model import build_normalized_device_state
 from sendspin_bridge.services.ipc.device_facts import DeviceFacts
+from sendspin_bridge.services.lifecycle import async_job_state, bridge_runtime_state
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 
 UTC = timezone.utc
 
@@ -236,19 +236,19 @@ def _enrich_device_snapshot_with_ma(device: DeviceSnapshot, client_or_player_id=
     # Whether Music Assistant is reachable at all is a bridge-wide fact, and
     # the device card needs it to tell "MA is down" apart from "MA has no
     # queue for this speaker" — two states that used to share one answer.
-    device.extra["ma_connected"] = bool(is_ma_connected())
+    device.extra["ma_connected"] = bool(ma_runtime_state.is_ma_connected())
     player_id = device.player_id or (
         client_or_player_id if isinstance(client_or_player_id, str) else getattr(client_or_player_id, "player_id", "")
     )
     if not player_id:
         return
-    ma_group = get_ma_group_for_player_id(player_id)
+    ma_group = ma_runtime_state.get_ma_group_for_player_id(player_id)
     if ma_group and ma_group.get("name"):
         device.extra["group_name"] = ma_group["name"]
     if ma_group and ma_group.get("id"):
         device.ma_syncgroup_id = ma_group["id"]
     elif device.extra.get("group_id"):
-        ma_group_by_id = state.get_ma_group_by_id(device.extra["group_id"])
+        ma_group_by_id = ma_runtime_state.get_ma_group_by_id(device.extra["group_id"])
         if ma_group_by_id and ma_group_by_id.get("id"):
             device.ma_syncgroup_id = ma_group_by_id["id"]
     device.ma_now_playing = ma_now_playing_for_player(player_id, device.extra.get("group_id"), ma_group=ma_group)
@@ -263,10 +263,14 @@ def ma_now_playing_for_player(
     the player's own id. ``ma_group`` saves a second lookup when the caller has it.
     """
     if ma_group is None and player_id:
-        ma_group = get_ma_group_for_player_id(player_id)
+        ma_group = ma_runtime_state.get_ma_group_for_player_id(player_id)
     if ma_group:
-        return get_ma_now_playing_for_group(ma_group["id"])
-    return get_ma_now_playing_for_group(str(group_id or "")) or get_ma_now_playing_for_group(player_id) or {}
+        return ma_runtime_state.get_ma_now_playing_for_group(ma_group["id"])
+    return (
+        ma_runtime_state.get_ma_now_playing_for_group(str(group_id or ""))
+        or ma_runtime_state.get_ma_now_playing_for_group(player_id)
+        or {}
+    )
 
 
 def _get_device_event_id(client_or_player_id, device: DeviceSnapshot) -> str:
@@ -305,7 +309,7 @@ def _build_health_summary(device: DeviceSnapshot) -> DeviceHealthSummary:
 
 def build_startup_progress_snapshot() -> StartupProgressSnapshot:
     """Build a typed startup progress snapshot from bridge state."""
-    progress = state.get_startup_progress()
+    progress = bridge_runtime_state.get_startup_progress()
     return StartupProgressSnapshot(
         status=str(progress.get("status") or "idle"),
         phase=str(progress.get("phase") or "idle"),
@@ -322,7 +326,7 @@ def build_startup_progress_snapshot() -> StartupProgressSnapshot:
 
 def build_mock_runtime_snapshot() -> MockRuntimeSnapshot:
     """Build a typed mock runtime snapshot from bridge state."""
-    runtime_info = state.get_runtime_mode_info()
+    runtime_info = bridge_runtime_state.get_runtime_mode_info()
     return MockRuntimeSnapshot(
         mode=str(runtime_info.get("mode") or "production"),
         is_mocked=bool(runtime_info.get("is_mocked", False)),
@@ -534,7 +538,7 @@ def build_device_snapshot(client, *, configured_enabled: dict[str, bool] | None 
     adapter_name = None
     lookup_mac = _snap_eff_adapter or _snap_adapter
     if lookup_mac:
-        adapter_name = get_adapter_name(lookup_mac.upper())
+        adapter_name = adapter_names.get_adapter_name(lookup_mac.upper())
 
     connected_server_url = _snap_server_url or (
         f"ws://{_snap_server_host}:{_snap_server_port}/sendspin"
@@ -584,7 +588,7 @@ def build_device_snapshot(client, *, configured_enabled: dict[str, bool] | None 
         room_name=room_context["room_name"] or None,
         room_source=room_context["room_source"] or None,
         room_confidence=room_context["room_confidence"] or None,
-        runtime=state._detect_runtime_type(),
+        runtime=bridge_runtime_state._detect_runtime_type(),
         uptime=uptime,
         extra=dict(status),
     )
@@ -632,7 +636,7 @@ def build_device_snapshot(client, *, configured_enabled: dict[str, bool] | None 
     if uptime is not None:
         device.extra["uptime"] = uptime
     _enrich_device_snapshot_with_ma(device, _snap_player_id)
-    device.recent_events = state.get_device_events(_get_device_event_id(_snap_player_id, device), limit=5)
+    device.recent_events = device_events.get_device_events(_get_device_event_id(_snap_player_id, device), limit=5)
     device.transfer_readiness = _build_transfer_readiness(
         device=device, status=status, recent_events=device.recent_events
     )
@@ -691,7 +695,7 @@ def build_group_snapshots(
             }
         groups[key]["members"].append(member)
 
-    ma_groups = state.get_ma_groups()
+    ma_groups = ma_runtime_state.get_ma_groups()
     entry_syncgroup: dict[int, str] = {}
     if ma_groups:
         syncgroup_map: dict[str, dict[str, Any]] = {}
@@ -702,14 +706,14 @@ def build_group_snapshots(
                 for member in entry["members"]:
                     if not member.player_id:
                         continue
-                    ma_info = get_ma_group_for_player_id(member.player_id)
+                    ma_info = ma_runtime_state.get_ma_group_for_player_id(member.player_id)
                     if ma_info:
                         ma_syncgroup_id = ma_info["id"]
                         if not entry["group_name"] and ma_info.get("name"):
                             entry["group_name"] = ma_info["name"]
                         break
                 if not ma_syncgroup_id:
-                    ma_group = state.get_ma_group_by_id(entry["group_id"])
+                    ma_group = ma_runtime_state.get_ma_group_by_id(entry["group_id"])
                     if ma_group:
                         ma_syncgroup_id = ma_group["id"]
                         if not entry["group_name"] and ma_group.get("name"):
@@ -764,20 +768,20 @@ def build_group_snapshots(
 
 def build_bridge_snapshot(clients: list[Any]) -> BridgeSnapshot:
     """Build the normalized bridge snapshot for `/api/status`-style responses."""
-    ma_url, _token = state.get_ma_api_credentials()
-    ma_addon_slug = state.get_ma_addon_slug()
-    update_available = state.get_update_available()
+    ma_url, _token = ma_runtime_state.get_ma_api_credentials()
+    ma_addon_slug = ma_runtime_state.get_ma_addon_slug()
+    update_available = async_job_state.get_update_available()
     mock_runtime = build_mock_runtime_snapshot()
     configured_enabled = _configured_enabled_by_player_name()
     if not clients:
         return BridgeSnapshot(
             devices=[],
             groups=[],
-            ma_connected=state.is_ma_connected(),
+            ma_connected=ma_runtime_state.is_ma_connected(),
             ma_web_url=ma_url or None,
             ma_addon_slug=ma_addon_slug,
-            disabled_devices=state.get_disabled_devices(),
-            system_info=state.get_bridge_system_info(),
+            disabled_devices=get_disabled_devices_snapshot(),
+            system_info=bridge_runtime_state.get_bridge_system_info(),
             update_available=update_available,
             startup_progress=build_startup_progress_snapshot(),
             runtime_mode=mock_runtime.mode,
@@ -790,12 +794,49 @@ def build_bridge_snapshot(clients: list[Any]) -> BridgeSnapshot:
     return BridgeSnapshot(
         devices=devices,
         groups=build_group_snapshots(clients, snapshot_pairs=snapshot_pairs),
-        ma_connected=state.is_ma_connected(),
+        ma_connected=ma_runtime_state.is_ma_connected(),
         ma_web_url=ma_url or None,
         ma_addon_slug=ma_addon_slug,
-        disabled_devices=state.get_disabled_devices(),
+        disabled_devices=get_disabled_devices_snapshot(),
         update_available=update_available,
         startup_progress=build_startup_progress_snapshot(),
         runtime_mode=mock_runtime.mode,
         mock_runtime=mock_runtime,
     )
+
+
+def _find_client_for_device_event(device_id: str) -> Any | None:
+    normalized_id = str(device_id or "").strip()
+    if not normalized_id:
+        return None
+    for client in get_active_clients_snapshot():
+        if str(getattr(client, "player_id", "") or "").strip() == normalized_id:
+            return client
+        if str(getattr(client, "player_name", "") or "").strip() == normalized_id:
+            return client
+        bt_mgr = getattr(client, "bt_manager", None)
+        if str(getattr(bt_mgr, "mac_address", "") or "").strip().upper() == normalized_id.upper():
+            return client
+    return None
+
+
+def _build_device_event_context(device_id: str) -> dict[str, Any]:
+    client = _find_client_for_device_event(device_id)
+    if client is None:
+        return {}
+    snapshot = build_device_snapshot(client)
+    context: dict[str, Any] = {
+        "transfer_readiness": dict(getattr(snapshot, "transfer_readiness", {}) or {}),
+    }
+    if getattr(snapshot, "room_id", None):
+        context["room_id"] = snapshot.room_id
+    if getattr(snapshot, "room_name", None):
+        context["room_name"] = snapshot.room_name
+    if getattr(snapshot, "room_source", None):
+        context["room_source"] = snapshot.room_source
+    if getattr(snapshot, "room_confidence", None):
+        context["room_confidence"] = snapshot.room_confidence
+    return {key: value for key, value in context.items() if value not in (None, "", {}, [])}
+
+
+device_events.register_device_event_context_provider(_build_device_event_context)

@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import concurrent.futures
 
-import sendspin_bridge.bridge.state as _state
 from sendspin_bridge.bluetooth.adapter_session import bt_executor
 from sendspin_bridge.bluetooth.manager import BluetoothManager
 from sendspin_bridge.bluetooth.vendor_map import vendor_from_modalias
@@ -81,6 +80,7 @@ from sendspin_bridge.services.audio.sink_suspend_policy import (
 )
 from sendspin_bridge.services.bluetooth.air_sensor_service import get_air_sensor_service
 from sendspin_bridge.services.bluetooth.transport_telemetry import delay_change_line, transport_connect_line
+from sendspin_bridge.services.diagnostics import device_events
 from sendspin_bridge.services.diagnostics.internal_events import DeviceEventType
 from sendspin_bridge.services.diagnostics.sendspin_port_probe import probe_sendspin_port
 from sendspin_bridge.services.infrastructure.config_validation import (
@@ -113,6 +113,7 @@ from sendspin_bridge.services.ipc.subprocess_ipc import SubprocessIpcService
 from sendspin_bridge.services.ipc.subprocess_stderr import SubprocessStderrService
 from sendspin_bridge.services.ipc.subprocess_stop import SubprocessStopService
 from sendspin_bridge.services.ipc.transport import SubprocessIpcAdapter
+from sendspin_bridge.services.lifecycle import bridge_runtime_state
 from sendspin_bridge.services.lifecycle.status_event_builder import StatusEventBuilder
 from sendspin_bridge.services.music_assistant.ma_artwork import build_artwork_proxy_url
 
@@ -952,14 +953,14 @@ class SendspinClient:
                 )
             recorded_events = self._build_status_events(previous, self.status.copy(), updates)
         for event in recorded_events:
-            _state.publish_device_event(
+            device_events.publish_device_event(
                 self._event_device_id(),
                 str(event["event_type"]),
                 level=str(event["level"]),
                 message=str(event["message"]),
                 details=event["details"] if isinstance(event["details"], dict) else None,
             )
-        _state.notify_status_changed()
+        bridge_runtime_state.notify_status_changed()
         # ── Idle disconnect timer ─────────────────────────────────────
         # Daemon-reported playback flags always participate in idle timer
         # management, regardless of SinkMonitor availability.  PipeWire's
@@ -1003,7 +1004,7 @@ class SendspinClient:
             try:
                 loop = asyncio.get_running_loop()
             except RuntimeError:
-                main_loop = _state.get_main_loop()
+                main_loop = bridge_runtime_state.get_main_loop()
                 if main_loop is not None and main_loop.is_running():
                     asyncio.run_coroutine_threadsafe(coro, main_loop)
                 else:
@@ -1663,7 +1664,7 @@ class SendspinClient:
                 moved = await pulse.amove_pid_sink_inputs(daemon.pid, sink_name)
                 logger.info("[%s] Output back as %s — moved %d stream(s)", self.player_name, sink_name, moved)
             if was_missing:
-                _state.publish_device_event(
+                device_events.publish_device_event(
                     self._event_device_id(),
                     DeviceEventType.SINK_RESTORED,
                     message=f"Audio output is back: {sink_name}",
@@ -1698,7 +1699,7 @@ class SendspinClient:
         self.bluetooth_sink_name = None
         self._update_status({"sink_missing": True, "sink_match_status": match_status, "bt_power_save": False})
         if was_present:
-            _state.publish_device_event(
+            device_events.publish_device_event(
                 self._event_device_id(),
                 DeviceEventType.SINK_LOST,
                 level="warning",
@@ -1766,7 +1767,7 @@ class SendspinClient:
             if reason == "unexpected_disconnect"
             else "Speaker entered standby after idle timeout"
         )
-        _state.publish_device_event(
+        device_events.publish_device_event(
             self._event_device_id(),
             DeviceEventType.BLUETOOTH_STANDBY_ENTERED,
             message=event_msg,
@@ -1814,7 +1815,7 @@ class SendspinClient:
             }
         )
         await self.start_sendspin()
-        _state.publish_device_event(
+        device_events.publish_device_event(
             self._event_device_id(),
             DeviceEventType.BLUETOOTH_STANDBY_ENTERED,
             message="Speaker started in standby",
@@ -1823,7 +1824,7 @@ class SendspinClient:
         logger.info("[%s] Started in standby (BT not connected, daemon on null sink)", self.player_name)
         return True
 
-    async def _wake_from_standby(self) -> None:
+    async def wake_from_standby(self) -> None:
         """Begin BT reconnect while keeping daemon alive on null sink.
 
         Sets ``bt_waking=True`` so bt_monitor reconnects BT without killing
@@ -1847,7 +1848,7 @@ class SendspinClient:
             self.bt_manager.signal_standby_wake()
             # Kick off BT connect directly — don't wait for bt_monitor's loop.
             await self._connect_bt_for_wake()
-        _state.publish_device_event(
+        device_events.publish_device_event(
             self._event_device_id(),
             DeviceEventType.BLUETOOTH_STANDBY_EXITED,
             message="Speaker waking from standby",
@@ -1864,7 +1865,7 @@ class SendspinClient:
         if not self.status.get("bt_standby") or self.status.get("bt_waking"):
             return
         logger.info("[%s] Play detected during standby — auto-waking", self.player_name)
-        await self._wake_from_standby()
+        await self.wake_from_standby()
 
     async def _reroute_to_bt_sink(self) -> bool:
         """After BT reconnect, move streams from null sink to the BT sink and reanchor.
@@ -3719,7 +3720,7 @@ class SendspinClient:
             # Stop daemon via asyncio event loop (subprocess objects are not thread-safe)
             if self.is_running() and self._daemon_proc:
                 logger.info("[%s] BT released — stopping sendspin daemon", self.player_name)
-                loop = _state.get_main_loop()
+                loop = bridge_runtime_state.get_main_loop()
                 if loop and loop.is_running():
                     fut = asyncio.run_coroutine_threadsafe(self.stop_sendspin(), loop)
                     try:

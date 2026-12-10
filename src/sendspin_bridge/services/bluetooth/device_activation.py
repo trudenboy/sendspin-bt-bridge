@@ -714,9 +714,9 @@ def pulse_sink_identity(player: dict[str, Any]) -> tuple[dict[str, Any], str | N
 
 def record_rematched_sink(player_id: str, previous: str | None, sink_name: str, method: str | None) -> None:
     """The output came back under another name: keep it in the config and say so."""
-    import sendspin_bridge.bridge.state as _state
     from sendspin_bridge.config import update_config
     from sendspin_bridge.config.players import find_player_by_id
+    from sendspin_bridge.services.diagnostics import device_events
 
     def _set_sink(cfg: dict[str, Any]) -> None:
         entry = find_player_by_id(cfg, player_id)
@@ -728,7 +728,7 @@ def record_rematched_sink(player_id: str, previous: str | None, sink_name: str, 
         update_config(_set_sink)
     except (OSError, ValueError) as exc:
         logger.warning("Could not save the new sink name for player %s: %s", player_id, exc)
-    _state.publish_device_event(
+    device_events.publish_device_event(
         player_id,
         DeviceEventType.SINK_REMATCHED,
         message=f"Audio output found under a new name: {sink_name}",

@@ -2,13 +2,16 @@ import threading
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-import sendspin_bridge.bridge.state as state
+from sendspin_bridge.services.bluetooth import device_registry
+from sendspin_bridge.services.diagnostics import device_events
+from sendspin_bridge.services.lifecycle import async_job_state, bridge_runtime_state
 from sendspin_bridge.services.lifecycle.status_snapshot import (
     build_bridge_snapshot,
     build_device_snapshot,
     build_device_snapshot_pairs,
     build_group_snapshots,
 )
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 from tests.support.config_v6 import v6_players
 
 UTC = timezone.utc
@@ -57,7 +60,7 @@ def _make_client(
 
 def test_build_device_snapshot_includes_ma_syncgroup_metadata():
     client = _make_client(group_id="runtime-group-id")
-    state.set_ma_groups(
+    ma_runtime_state.set_ma_groups(
         {"sendspin-kitchen": {"id": "syncgroup_abc", "name": "Kitchen Group"}},
         [{"id": "syncgroup_abc", "name": "Kitchen Group", "members": []}],
     )
@@ -71,7 +74,7 @@ def test_build_device_snapshot_includes_ma_syncgroup_metadata():
         assert data["connected_server_url"] == "ws://music-assistant.local:9000/sendspin"
         assert "uptime" in data
     finally:
-        state.set_ma_groups({}, [])
+        ma_runtime_state.set_ma_groups({}, [])
 
 
 def test_build_device_snapshot_includes_recent_events_and_health_summary():
@@ -86,8 +89,8 @@ def test_build_device_snapshot_includes_recent_events_and_health_summary():
             "last_error_at": "2026-03-18T00:00:00+00:00",
         }
     )
-    state.clear_device_events(client.player_id)
-    state.record_device_event(client.player_id, "runtime-error", level="error", message="Route degraded")
+    device_events.clear_device_events(client.player_id)
+    device_events.record_device_event(client.player_id, "runtime-error", level="error", message="Route degraded")
     try:
         snapshot = build_device_snapshot(client)
         data = snapshot.to_dict()
@@ -97,7 +100,7 @@ def test_build_device_snapshot_includes_recent_events_and_health_summary():
         assert "last_error" in data["health_summary"]["reasons"]
         assert "recent_runtime_error" in data["health_summary"]["reasons"]
     finally:
-        state.clear_device_events(client.player_id)
+        device_events.clear_device_events(client.player_id)
 
 
 def test_build_device_snapshot_includes_global_enabled_flag(monkeypatch):
@@ -298,9 +301,9 @@ def test_build_device_snapshot_reports_planned_ma_reconnect_transition():
 
 def test_build_device_snapshot_surfaces_recent_event_reasons_when_ready():
     client = _make_client()
-    state.clear_device_events(client.player_id)
-    state.record_device_event(client.player_id, "bluetooth-reconnect-failed", details={"attempt": 2})
-    state.record_device_event(client.player_id, "ma-monitor-stale", details={"error": "connection lost"})
+    device_events.clear_device_events(client.player_id)
+    device_events.record_device_event(client.player_id, "bluetooth-reconnect-failed", details={"attempt": 2})
+    device_events.record_device_event(client.player_id, "ma-monitor-stale", details={"error": "connection lost"})
     try:
         snapshot = build_device_snapshot(client)
         data = snapshot.to_dict()
@@ -308,7 +311,7 @@ def test_build_device_snapshot_surfaces_recent_event_reasons_when_ready():
         assert "recent_reconnect_failure" in data["health_summary"]["reasons"]
         assert "ma_monitor_stale" in data["health_summary"]["reasons"]
     finally:
-        state.clear_device_events(client.player_id)
+        device_events.clear_device_events(client.player_id)
 
 
 def test_build_device_snapshot_pairs_return_client_and_snapshot_together():
@@ -345,7 +348,7 @@ def test_build_group_snapshots_merges_ma_syncgroup_members():
         adapter_hci_name="hci1",
         battery_level=75,
     )
-    state.set_ma_groups(
+    ma_runtime_state.set_ma_groups(
         {
             "sendspin-kitchen": {"id": "syncgroup_shared", "name": "Whole Home"},
             "sendspin-living-room": {"id": "syncgroup_shared", "name": "Whole Home"},
@@ -373,7 +376,7 @@ def test_build_group_snapshots_merges_ma_syncgroup_members():
         assert group["external_count"] == 1
         assert group["external_members"][0]["name"] == "Bedroom"
     finally:
-        state.set_ma_groups({}, [])
+        ma_runtime_state.set_ma_groups({}, [])
 
 
 def test_speakers_in_one_ma_syncgroup_form_one_group_without_a_sendspin_group_id():
@@ -389,7 +392,7 @@ def test_speakers_in_one_ma_syncgroup_form_one_group_without_a_sendspin_group_id
         adapter_hci_name="hci1",
         battery_level=None,
     )
-    state.set_ma_groups(
+    ma_runtime_state.set_ma_groups(
         {
             "sendspin-kitchen": {"id": "syncgroup_beta", "name": "Beta"},
             "sendspin-office": {"id": "syncgroup_beta", "name": "Beta"},
@@ -404,7 +407,7 @@ def test_speakers_in_one_ma_syncgroup_form_one_group_without_a_sendspin_group_id
         assert sorted(m["player_name"] for m in groups[0]["members"]) == ["Kitchen", "Office"]
         assert groups[0]["avg_volume"] == 50
     finally:
-        state.set_ma_groups({}, [])
+        ma_runtime_state.set_ma_groups({}, [])
 
 
 def test_per_session_sendspin_group_ids_do_not_split_an_ma_syncgroup():
@@ -419,7 +422,7 @@ def test_per_session_sendspin_group_ids_do_not_split_an_ma_syncgroup():
         adapter_hci_name="hci1",
         battery_level=None,
     )
-    state.set_ma_groups(
+    ma_runtime_state.set_ma_groups(
         {
             "sendspin-kitchen": {"id": "syncgroup_beta", "name": "Beta"},
             "sendspin-office": {"id": "syncgroup_beta", "name": "Beta"},
@@ -430,21 +433,21 @@ def test_per_session_sendspin_group_ids_do_not_split_an_ma_syncgroup():
         groups = [g.to_dict() for g in build_group_snapshots([client_a, client_b])]
         assert [(g["group_id"], len(g["members"])) for g in groups] == [("syncgroup_beta", 2)]
     finally:
-        state.set_ma_groups({}, [])
+        ma_runtime_state.set_ma_groups({}, [])
 
 
 def test_build_bridge_snapshot_no_clients_preserves_bridge_metadata():
     from sendspin_bridge.config import CONFIG_SCHEMA_VERSION
     from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
 
-    state.set_disabled_devices([{"player_name": "Disabled", "enabled": False}])
-    state.set_ma_api_credentials("http://ma.local:8095", "token")
-    state.set_ma_addon_slug("d5369777_music_assistant_dev")
-    state.set_ma_connected(False)
-    state.set_update_available({"version": "2.33.0"})
-    state.reset_startup_progress(3, message="Booting")
-    state.update_startup_progress("devices", "Preparing devices", current_step=2)
-    state.set_runtime_mode_info(
+    device_registry.set_disabled_devices([{"player_name": "Disabled", "enabled": False}])
+    ma_runtime_state.set_ma_api_credentials("http://ma.local:8095", "token")
+    ma_runtime_state.set_ma_addon_slug("d5369777_music_assistant_dev")
+    ma_runtime_state.set_ma_connected(False)
+    async_job_state.set_update_available({"version": "2.33.0"})
+    bridge_runtime_state.reset_startup_progress(3, message="Booting")
+    bridge_runtime_state.update_startup_progress("devices", "Preparing devices", current_step=2)
+    bridge_runtime_state.set_runtime_mode_info(
         {
             "mode": "demo",
             "is_mocked": True,
@@ -475,13 +478,13 @@ def test_build_bridge_snapshot_no_clients_preserves_bridge_metadata():
         assert payload["ipc_protocol_version"] == IPC_PROTOCOL_VERSION
 
         # Changing MA URL clears cached ma_addon_slug until re-resolved.
-        state.set_ma_api_credentials("http://ma-other.local:8095", "token")
-        assert state.get_ma_addon_slug() is None
+        ma_runtime_state.set_ma_api_credentials("http://ma-other.local:8095", "token")
+        assert ma_runtime_state.get_ma_addon_slug() is None
     finally:
-        state.set_disabled_devices([])
-        state.set_ma_addon_slug(None)
-        state.set_ma_api_credentials("", "")
-        state.set_ma_connected(False)
-        state.set_update_available(None)
-        state.reset_startup_progress()
-        state.set_runtime_mode_info(None)
+        device_registry.set_disabled_devices([])
+        ma_runtime_state.set_ma_addon_slug(None)
+        ma_runtime_state.set_ma_api_credentials("", "")
+        ma_runtime_state.set_ma_connected(False)
+        async_job_state.set_update_available(None)
+        bridge_runtime_state.reset_startup_progress()
+        bridge_runtime_state.set_runtime_mode_info(None)

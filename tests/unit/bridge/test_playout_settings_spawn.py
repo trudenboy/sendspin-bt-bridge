@@ -128,7 +128,7 @@ async def test_a_stop_clears_the_engine_snapshot_so_a_restart_in_off_is_not_stal
         }
     )
 
-    with patch("sendspin_bridge.bridge.client._state.notify_status_changed"):
+    with patch("sendspin_bridge.bridge.client.bridge_runtime_state.notify_status_changed"):
         await client.stop_sendspin()
 
     assert client.status["playout"] is None

@@ -96,20 +96,20 @@ async def run_simulator(clients: list) -> None:
 
     def _sync_ma_now_playing(queue_members: dict[str, list], queue_state: dict[str, dict[str, int]]) -> None:
         """Sync MA now-playing state for sync groups and solo demo queues."""
-        import sendspin_bridge.bridge.state as _st
+        import sendspin_bridge.services.music_assistant.ma_runtime_state as _ma_runtime_state
 
-        if not _st.is_ma_connected():
+        if not _ma_runtime_state.is_ma_connected():
             return
 
         queue_ids = set(DEMO_MA_NOW_PLAYING) | set(queue_members)
         for queue_id in queue_ids:
             template = DEMO_MA_NOW_PLAYING.get(queue_id, {})
-            np = dict(_st.get_ma_now_playing_for_group(queue_id) or template)
+            np = dict(_ma_runtime_state.get_ma_now_playing_for_group(queue_id) or template)
             members = queue_members.get(queue_id, [])
             state = queue_state.get(queue_id, {"track_idx": 0, "progress_ms": int(float(np.get("elapsed", 0)) * 1000)})
             if not members:
                 np.update({"connected": False, "state": "paused", "elapsed_updated_at": time.time()})
-                _st.set_ma_now_playing_for_group(queue_id, np)
+                _ma_runtime_state.set_ma_now_playing_for_group(queue_id, np)
                 continue
 
             track_idx = state["track_idx"]
@@ -132,7 +132,7 @@ async def run_simulator(clients: list) -> None:
                 )
             )
             np["elapsed_updated_at"] = time.time()
-            _st.set_ma_now_playing_for_group(queue_id, np)
+            _ma_runtime_state.set_ma_now_playing_for_group(queue_id, np)
 
     async def _advance_tracks() -> None:
         """Increment track progress for playing devices and rotate tracks deterministically."""

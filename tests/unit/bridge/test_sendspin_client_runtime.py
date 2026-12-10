@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import pytest
 
-import sendspin_bridge.bridge.state as state
 from sendspin_bridge.bridge.client import SendspinClient, _filter_duplicate_bluetooth_devices
 from sendspin_bridge.services.audio.latency_recommendation import LatencyRecommendation
+from sendspin_bridge.services.diagnostics import device_events as state
 from sendspin_bridge.services.diagnostics.log_analysis import classify_subprocess_stderr_level
 from sendspin_bridge.services.ipc.commands import Pause, Reconnect, Stop
 from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
@@ -176,7 +176,7 @@ async def test_stop_sendspin_delegates_to_stop_service():
     fake_service = _FakeService()
     client._stop_service = fake_service
 
-    with patch("sendspin_bridge.bridge.client._state.notify_status_changed"):
+    with patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"):
         await client.stop_sendspin()
 
     assert len(fake_service.stop_calls) == 1
@@ -439,7 +439,7 @@ def test_filter_duplicate_bluetooth_devices_keeps_first_mac():
 def test_update_status_resets_stream_tracking_when_playback_stops():
     client = SendspinClient("Test Player", "localhost", 9000)
 
-    with patch("sendspin_bridge.bridge.client._state.notify_status_changed"):
+    with patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"):
         client._update_status({"playing": True})
         client._update_status({"audio_streaming": True})
 
@@ -456,7 +456,7 @@ def test_update_status_records_structured_device_events():
     state.clear_device_events(client.player_id)
 
     try:
-        with patch("sendspin_bridge.bridge.client._state.notify_status_changed"):
+        with patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"):
             client._update_status({"bluetooth_connected": True, "server_connected": True})
             client._update_status({"playing": True})
             client._update_status({"audio_streaming": True})
@@ -480,7 +480,7 @@ def test_zombie_watchdog_triggers_after_second_play_without_audio():
     client = SendspinClient("Test Player", "localhost", 9000)
     client._daemon_proc = SimpleNamespace(returncode=None)
 
-    with patch("sendspin_bridge.bridge.client._state.notify_status_changed"):
+    with patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"):
         client._update_status({"playing": True})
         client._update_status({"audio_streaming": True})
         client._update_status({"playing": False})
@@ -508,7 +508,7 @@ def test_handle_subprocess_stderr_line_sets_last_error_for_crash_output():
     client = SendspinClient("Test Player", "localhost", 9000)
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.bridge.client.logger.error") as log_error,
     ):
         client._handle_subprocess_stderr_line("TypeError: unexpected keyword argument 'use_hardware_volume'")
@@ -522,7 +522,7 @@ def test_handle_subprocess_stderr_line_keeps_benign_stderr_as_warning():
     client = SendspinClient("Test Player", "localhost", 9000)
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.bridge.client.logger.warning") as log_warning,
     ):
         client._handle_subprocess_stderr_line("ALSA lib pcm.c:2666: Unknown PCM default")
@@ -577,7 +577,7 @@ async def test_sink_unmute_syncs_to_ma_when_muted_via_ma():
     )
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.services.music_assistant.ma_runtime_state.is_ma_connected", return_value=True),
         patch("sendspin_bridge.services.music_assistant.ma_monitor.send_player_cmd", return_value=True) as mock_cmd,
     ):
@@ -615,7 +615,7 @@ async def test_sink_unmute_skipped_when_ma_not_connected():
     )
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.services.music_assistant.ma_runtime_state.is_ma_connected", return_value=False),
         patch("sendspin_bridge.services.music_assistant.ma_monitor.send_player_cmd", return_value=True) as mock_cmd,
     ):
@@ -662,7 +662,7 @@ async def test_sink_unmute_force_pushes_to_ma_even_when_local_status_says_unmute
     )
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.services.music_assistant.ma_runtime_state.is_ma_connected", return_value=True),
         patch("sendspin_bridge.services.music_assistant.ma_monitor.send_player_cmd", return_value=True) as mock_cmd,
     ):
@@ -687,7 +687,7 @@ async def test_sync_unmute_to_ma_without_force_skips_when_already_unmuted():
     client._update_status({"muted": False})
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.services.music_assistant.ma_runtime_state.is_ma_connected", return_value=True),
         patch("sendspin_bridge.services.music_assistant.ma_monitor.send_player_cmd", return_value=True) as mock_cmd,
     ):
@@ -722,7 +722,7 @@ async def test_sink_unmute_not_synced_without_reconnect_flag():
     )
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.services.music_assistant.ma_runtime_state.is_ma_connected", return_value=True),
         patch("sendspin_bridge.services.music_assistant.ma_monitor.send_player_cmd", return_value=True) as mock_cmd,
     ):
@@ -1197,7 +1197,7 @@ async def test_sink_unmute_is_sent_to_the_player_music_assistant_knows():
     client._update_status({"muted": True, "sendspin_client_id": "RND_peer"})
 
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
+        patch("sendspin_bridge.services.lifecycle.bridge_runtime_state.notify_status_changed"),
         patch("sendspin_bridge.services.music_assistant.ma_runtime_state.is_ma_connected", return_value=True),
         patch("sendspin_bridge.services.music_assistant.ma_monitor.send_player_cmd", return_value=True) as mock_cmd,
     ):

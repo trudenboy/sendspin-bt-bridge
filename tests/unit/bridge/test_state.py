@@ -1,14 +1,15 @@
-"""Unit tests for state.py module."""
+"""Unit tests for canonical runtime state owners."""
 
 import threading
 import uuid
 
-import sendspin_bridge.bridge.state as state
-from sendspin_bridge.services.bluetooth.device_registry import set_active_clients
+from sendspin_bridge.services.bluetooth import device_registry
+from sendspin_bridge.services.lifecycle import async_job_state, bridge_runtime_state
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 
 
 def test_get_status_version_initial():
-    version = state.get_status_version()
+    version = bridge_runtime_state.get_status_version()
     assert isinstance(version, int)
 
 
@@ -17,33 +18,33 @@ def test_wait_times_out():
     import time
 
     time.sleep(0.2)
-    version = state.get_status_version()
-    changed, current = state.wait_for_status_change(version, timeout=0.15)
+    version = bridge_runtime_state.get_status_version()
+    changed, current = bridge_runtime_state.wait_for_status_change(version, timeout=0.15)
     assert changed is False
     assert current == version
 
 
 def test_notify_increments_version():
-    before = state.get_status_version()
-    state.notify_status_changed()
+    before = bridge_runtime_state.get_status_version()
+    bridge_runtime_state.notify_status_changed()
     # Use the blocking wait instead of a blind sleep
-    changed, after = state.wait_for_status_change(before, timeout=2.0)
+    changed, after = bridge_runtime_state.wait_for_status_change(before, timeout=2.0)
     assert changed is True
     assert after > before
 
 
 def test_wait_detects_change():
-    before = state.get_status_version()
+    before = bridge_runtime_state.get_status_version()
     ready = threading.Event()
 
     def _notify():
         ready.wait(timeout=5)
-        state.notify_status_changed()
+        bridge_runtime_state.notify_status_changed()
 
     t = threading.Thread(target=_notify, daemon=True)
     t.start()
     ready.set()
-    changed, current = state.wait_for_status_change(before, timeout=2.0)
+    changed, current = bridge_runtime_state.wait_for_status_change(before, timeout=2.0)
     assert changed is True
     assert current > before
     t.join(timeout=2)
@@ -51,8 +52,8 @@ def test_wait_detects_change():
 
 def test_create_scan_job():
     job_id = str(uuid.uuid4())
-    state.create_scan_job(job_id)
-    job = state.get_scan_job(job_id)
+    async_job_state.create_scan_job(job_id)
+    job = async_job_state.get_scan_job(job_id)
     assert job is not None
     assert job["status"] == "running"
     assert "created" in job
@@ -60,16 +61,16 @@ def test_create_scan_job():
 
 def test_create_scan_job_with_metadata():
     job_id = str(uuid.uuid4())
-    state.create_scan_job(job_id, {"scan_options": {"adapter": "", "audio_only": True}})
-    job = state.get_scan_job(job_id)
+    async_job_state.create_scan_job(job_id, {"scan_options": {"adapter": "", "audio_only": True}})
+    job = async_job_state.get_scan_job(job_id)
     assert job is not None
     assert job["scan_options"]["audio_only"] is True
 
 
 def test_create_async_job():
     job_id = str(uuid.uuid4())
-    state.create_async_job(job_id, "update-check")
-    job = state.get_async_job(job_id)
+    async_job_state.create_async_job(job_id, "update-check")
+    job = async_job_state.get_async_job(job_id)
     assert job is not None
     assert job["status"] == "running"
     assert job["job_type"] == "update-check"
@@ -77,10 +78,10 @@ def test_create_async_job():
 
 def test_finish_async_job():
     job_id = str(uuid.uuid4())
-    state.create_async_job(job_id, "ma-discover")
+    async_job_state.create_async_job(job_id, "ma-discover")
     result = {"success": True, "servers": [{"url": "http://localhost:8095"}]}
-    state.finish_async_job(job_id, result)
-    job = state.get_async_job(job_id)
+    async_job_state.finish_async_job(job_id, result)
+    job = async_job_state.get_async_job(job_id)
     assert job is not None
     assert job["status"] == "done"
     assert job["success"] is True
@@ -89,10 +90,10 @@ def test_finish_async_job():
 
 def test_finish_scan_job():
     job_id = str(uuid.uuid4())
-    state.create_scan_job(job_id)
+    async_job_state.create_scan_job(job_id)
     result = {"devices": ["AA:BB:CC:DD:EE:FF"]}
-    state.finish_scan_job(job_id, result)
-    job = state.get_scan_job(job_id)
+    async_job_state.finish_scan_job(job_id, result)
+    job = async_job_state.get_scan_job(job_id)
     assert job is not None
     assert job["status"] == "done"
     assert job["devices"] == ["AA:BB:CC:DD:EE:FF"]
@@ -100,25 +101,22 @@ def test_finish_scan_job():
 
 def test_get_nonexistent_job():
     job_id = str(uuid.uuid4())
-    assert state.get_scan_job(job_id) is None
+    assert async_job_state.get_scan_job(job_id) is None
 
 
 def test_get_nonexistent_async_job():
     job_id = str(uuid.uuid4())
-    assert state.get_async_job(job_id) is None
+    assert async_job_state.get_async_job(job_id) is None
 
 
 def test_state_client_aliases_follow_registry_updates():
     client = object()
 
-    set_active_clients([client])
+    device_registry.set_active_clients([client])
+    assert device_registry.get_active_clients_snapshot() == [client]
 
-    assert state.get_clients_snapshot() == [client]
-    with state.clients_lock:
-        assert state.clients == [client]
-
-    set_active_clients([])
-    assert state.get_clients_snapshot() == []
+    device_registry.set_active_clients([])
+    assert device_registry.get_active_clients_snapshot() == []
 
 
 # ---------------------------------------------------------------------------
@@ -127,8 +125,8 @@ def test_state_client_aliases_follow_registry_updates():
 
 
 def test_set_disabled_devices_empty():
-    state.set_disabled_devices([])
-    assert state.get_disabled_devices() == []
+    device_registry.set_disabled_devices([])
+    assert device_registry.get_disabled_devices_snapshot() == []
 
 
 def test_set_disabled_devices():
@@ -136,8 +134,8 @@ def test_set_disabled_devices():
         {"player_name": "Speaker 1", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False},
         {"player_name": "Speaker 2", "mac": "11:22:33:44:55:66", "enabled": False},
     ]
-    state.set_disabled_devices(devices)
-    result = state.get_disabled_devices()
+    device_registry.set_disabled_devices(devices)
+    result = device_registry.get_disabled_devices_snapshot()
     assert len(result) == 2
     assert result[0]["player_name"] == "Speaker 1"
     assert result[1]["mac"] == "11:22:33:44:55:66"
@@ -145,28 +143,28 @@ def test_set_disabled_devices():
 
 def test_get_disabled_devices_returns_copy():
     """Returned list is a copy — mutations don't affect internal state."""
-    state.set_disabled_devices([{"player_name": "X", "mac": "AA:BB:CC:DD:EE:FF"}])
-    copy = state.get_disabled_devices()
+    device_registry.set_disabled_devices([{"player_name": "X", "mac": "AA:BB:CC:DD:EE:FF"}])
+    copy = device_registry.get_disabled_devices_snapshot()
     copy.clear()
-    assert len(state.get_disabled_devices()) == 1
+    assert len(device_registry.get_disabled_devices_snapshot()) == 1
 
 
 def test_set_disabled_devices_replaces():
     """Calling set_disabled_devices replaces the previous list."""
-    state.set_disabled_devices([{"player_name": "A"}])
-    state.set_disabled_devices([{"player_name": "B"}])
-    result = state.get_disabled_devices()
+    device_registry.set_disabled_devices([{"player_name": "A"}])
+    device_registry.set_disabled_devices([{"player_name": "B"}])
+    result = device_registry.get_disabled_devices_snapshot()
     assert len(result) == 1
     assert result[0]["player_name"] == "B"
 
 
 def test_startup_progress_lifecycle():
-    progress = state.reset_startup_progress(4, message="Booting")
+    progress = bridge_runtime_state.reset_startup_progress(4, message="Booting")
     assert progress["status"] == "running"
     assert progress["total_steps"] == 4
     assert progress["percent"] == 0
 
-    progress = state.update_startup_progress(
+    progress = bridge_runtime_state.update_startup_progress(
         "devices",
         "Preparing devices",
         current_step=2,
@@ -177,7 +175,7 @@ def test_startup_progress_lifecycle():
     assert progress["percent"] == 50
     assert progress["details"]["active_clients"] == 3
 
-    progress = state.complete_startup_progress("Ready", details={"active_clients": 3})
+    progress = bridge_runtime_state.complete_startup_progress("Ready", details={"active_clients": 3})
     assert progress["status"] == "ready"
     assert progress["phase"] == "ready"
     assert progress["current_step"] == 4
@@ -186,10 +184,10 @@ def test_startup_progress_lifecycle():
 
 
 def test_fail_startup_progress_marks_error():
-    state.reset_startup_progress(3)
-    state.update_startup_progress("web", "Starting web", current_step=2)
+    bridge_runtime_state.reset_startup_progress(3)
+    bridge_runtime_state.update_startup_progress("web", "Starting web", current_step=2)
 
-    progress = state.fail_startup_progress("Web startup failed", details={"port": 8080})
+    progress = bridge_runtime_state.fail_startup_progress("Web startup failed", details={"port": 8080})
 
     assert progress["status"] == "error"
     assert progress["phase"] == "web"
@@ -199,7 +197,7 @@ def test_fail_startup_progress_marks_error():
 
 
 def test_set_runtime_mode_info_replaces_metadata():
-    info = state.set_runtime_mode_info(
+    info = bridge_runtime_state.set_runtime_mode_info(
         {
             "mode": "demo",
             "is_mocked": True,
@@ -215,8 +213,8 @@ def test_set_runtime_mode_info_replaces_metadata():
     assert info["mocked_layers"][0]["layer"] == "PulseAudio"
     assert info["updated_at"] is not None
 
-    state.set_runtime_mode_info(None)
-    reset = state.get_runtime_mode_info()
+    bridge_runtime_state.set_runtime_mode_info(None)
+    reset = bridge_runtime_state.get_runtime_mode_info()
     assert reset["mode"] == "production"
     assert reset["is_mocked"] is False
 
@@ -227,11 +225,11 @@ def test_set_runtime_mode_info_replaces_metadata():
 
 
 def test_set_ma_now_playing_for_group_adds_sync_metadata():
-    state.clear_ma_now_playing()
+    ma_runtime_state.clear_ma_now_playing()
 
-    state.set_ma_now_playing_for_group("syncgroup_1", {"track": "Song", "connected": True})
+    ma_runtime_state.set_ma_now_playing_for_group("syncgroup_1", {"track": "Song", "connected": True})
 
-    result = state.get_ma_now_playing_for_group("syncgroup_1")
+    result = ma_runtime_state.get_ma_now_playing_for_group("syncgroup_1")
     meta = result["_sync_meta"]
 
     assert result["track"] == "Song"
@@ -244,13 +242,13 @@ def test_set_ma_now_playing_for_group_adds_sync_metadata():
 
 
 def test_apply_ma_now_playing_prediction_marks_entry_pending_until_confirmed():
-    state.clear_ma_now_playing()
-    state.set_ma_now_playing_for_group(
+    ma_runtime_state.clear_ma_now_playing()
+    ma_runtime_state.set_ma_now_playing_for_group(
         "syncgroup_1",
         {"syncgroup_id": "syncgroup_1", "shuffle_enabled": False, "connected": True},
     )
 
-    predicted = state.apply_ma_now_playing_prediction(
+    predicted = ma_runtime_state.apply_ma_now_playing_prediction(
         "syncgroup_1",
         {"shuffle_enabled": True},
         op_id="op-1",
@@ -265,7 +263,7 @@ def test_apply_ma_now_playing_prediction_marks_entry_pending_until_confirmed():
     assert predicted_meta["last_accepted_at"] is not None
     assert predicted_meta["source"] == "predicted"
 
-    state.replace_ma_now_playing(
+    ma_runtime_state.replace_ma_now_playing(
         {
             "syncgroup_1": {
                 "syncgroup_id": "syncgroup_1",
@@ -274,7 +272,7 @@ def test_apply_ma_now_playing_prediction_marks_entry_pending_until_confirmed():
             }
         }
     )
-    confirmed = state.get_ma_now_playing_for_group("syncgroup_1")
+    confirmed = ma_runtime_state.get_ma_now_playing_for_group("syncgroup_1")
     confirmed_meta = confirmed["_sync_meta"]
 
     assert confirmed["shuffle_enabled"] is True
@@ -287,9 +285,9 @@ def test_apply_ma_now_playing_prediction_marks_entry_pending_until_confirmed():
 
 
 def test_fail_ma_pending_op_clears_pending_and_sets_error():
-    state.clear_ma_now_playing()
-    state.set_ma_now_playing_for_group("syncgroup_1", {"syncgroup_id": "syncgroup_1", "repeat_mode": "off"})
-    state.apply_ma_now_playing_prediction(
+    ma_runtime_state.clear_ma_now_playing()
+    ma_runtime_state.set_ma_now_playing_for_group("syncgroup_1", {"syncgroup_id": "syncgroup_1", "repeat_mode": "off"})
+    ma_runtime_state.apply_ma_now_playing_prediction(
         "syncgroup_1",
         {"repeat_mode": "all"},
         op_id="op-repeat",
@@ -297,7 +295,7 @@ def test_fail_ma_pending_op_clears_pending_and_sets_error():
         value="all",
     )
 
-    failed = state.fail_ma_pending_op("syncgroup_1", "op-repeat", "timeout")
+    failed = ma_runtime_state.fail_ma_pending_op("syncgroup_1", "op-repeat", "timeout")
     meta = failed["_sync_meta"]
 
     assert failed["repeat_mode"] == "all"
@@ -307,14 +305,14 @@ def test_fail_ma_pending_op_clears_pending_and_sets_error():
 
 
 def test_mark_ma_now_playing_stale_preserves_last_snapshot():
-    state.clear_ma_now_playing()
-    state.set_ma_now_playing_for_group(
+    ma_runtime_state.clear_ma_now_playing()
+    ma_runtime_state.set_ma_now_playing_for_group(
         "syncgroup_1", {"syncgroup_id": "syncgroup_1", "track": "Song", "connected": True}
     )
 
-    state.mark_ma_now_playing_stale("monitor disconnected")
+    ma_runtime_state.mark_ma_now_playing_stale("monitor disconnected")
 
-    result = state.get_ma_now_playing_for_group("syncgroup_1")
+    result = ma_runtime_state.get_ma_now_playing_for_group("syncgroup_1")
     meta = result["_sync_meta"]
 
     assert result["track"] == "Song"

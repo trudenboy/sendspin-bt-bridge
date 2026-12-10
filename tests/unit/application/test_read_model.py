@@ -16,8 +16,10 @@ from types import SimpleNamespace
 import pytest
 
 import sendspin_bridge.application.diagnostics as diagnostics
-import sendspin_bridge.bridge.state as state
+from sendspin_bridge.services.bluetooth import device_registry
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
+from sendspin_bridge.services.lifecycle import bridge_runtime_state
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 from tests.support.config_v6 import v6_config
 
 HEALTHY_HOST = {
@@ -62,15 +64,17 @@ def bridge(monkeypatch, tmp_config):
     """A bridge with a pinned healthy host and a registry the test fills."""
     # Another test on this worker may have left a boot in progress. These cases describe an
     # idle, already configured bridge; resetting only after the test left its first run order-dependent.
-    state.reset_startup_progress()
-    state.set_disabled_devices([])
-    state.set_ma_groups({}, [])
-    state.set_ma_api_credentials("", "")
-    state.set_runtime_mode_info(None)
+    bridge_runtime_state.reset_startup_progress()
+    device_registry.set_disabled_devices([])
+    ma_runtime_state.set_ma_groups({}, [])
+    ma_runtime_state.set_ma_api_credentials("", "")
+    bridge_runtime_state.set_runtime_mode_info(None)
     clients: list = []
 
     def _registry():
-        return DeviceRegistrySnapshot(active_clients=list(clients), disabled_devices=state.get_disabled_devices())
+        return DeviceRegistrySnapshot(
+            active_clients=list(clients), disabled_devices=device_registry.get_disabled_devices_snapshot()
+        )
 
     import sendspin_bridge.application.status as status_uc
 
@@ -80,11 +84,11 @@ def bridge(monkeypatch, tmp_config):
     diagnostics.reset_preflight_probe()
     yield clients
     diagnostics.reset_preflight_probe()
-    state.set_disabled_devices([])
-    state.set_ma_groups({}, [])
-    state.set_ma_api_credentials("", "")
-    state.reset_startup_progress()
-    state.set_runtime_mode_info(None)
+    device_registry.set_disabled_devices([])
+    ma_runtime_state.set_ma_groups({}, [])
+    ma_runtime_state.set_ma_api_credentials("", "")
+    bridge_runtime_state.reset_startup_progress()
+    bridge_runtime_state.set_runtime_mode_info(None)
 
 
 def _use_config(monkeypatch, config: dict) -> None:
@@ -118,7 +122,7 @@ def test_all_disabled_reads_the_same_everywhere(api_client, bridge, monkeypatch)
         {"player_name": "Office", "mac": "AA:AA:AA:AA:AA:02", "enabled": False},
     ]
     _use_config(monkeypatch, v6_config(disabled, BLUETOOTH_ADAPTERS=[{"id": "hci0"}]))
-    state.set_disabled_devices(disabled)
+    device_registry.set_disabled_devices(disabled)
 
     views = _three_views(api_client)
 
@@ -132,7 +136,7 @@ def test_one_playing_one_disabled_reads_the_same_everywhere(api_client, bridge, 
         {"player_name": "Office", "mac": "AA:AA:AA:AA:AA:02", "enabled": False},
     ]
     _use_config(monkeypatch, v6_config(devices, BLUETOOTH_ADAPTERS=[{"id": "hci0"}]))
-    state.set_disabled_devices([devices[1]])
+    device_registry.set_disabled_devices([devices[1]])
     bridge.append(_runtime_client("sendspin-kitchen", "Kitchen", "AA:AA:AA:AA:AA:01", playing=True))
 
     _assert_agree(_three_views(api_client))
@@ -142,7 +146,7 @@ def test_the_bundle_verdict_is_the_header_verdict(api_client, bridge, monkeypatc
     """With every collection healthy, the bundle's status is the bridge verdict, renamed."""
     disabled = [{"player_name": "Kitchen", "mac": "AA:AA:AA:AA:AA:01", "enabled": False}]
     _use_config(monkeypatch, v6_config(disabled, BLUETOOTH_ADAPTERS=[{"id": "hci0"}]))
-    state.set_disabled_devices(disabled)
+    device_registry.set_disabled_devices(disabled)
 
     from sendspin_bridge.application import read_model
 

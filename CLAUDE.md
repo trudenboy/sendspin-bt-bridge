@@ -278,13 +278,14 @@ IPC: subprocess→parent via JSON lines on stdout; parent→subprocess via JSON 
 
 **`security/`** — `request_identity.TrustPolicy`, `trusted_proxies`, `login_rate_limiter`, `redaction`.
 
-**`state.py`** — shared runtime state:
-- List of `SendspinClient` instances + global lock
-- `notify_status_changed()` — SSE signaling (increments version, wakes threading.Condition)
-- `_adapter_cache_lock` — double-checked locking in `get_adapter_name()`
-- `create_scan_job()` / `get_scan_job()` / `finish_scan_job()` — storage for async BT-scan jobs (TTL 2 min)
-- `set_ma_groups()` / `set_ma_now_playing_for_group()` — MA sync group and now-playing cache
-- Batched SSE notifications (100 ms debounce window) to prevent event storms
+**Runtime state owners** (former `bridge/state.py` facade dissolved):
+- `services/lifecycle/bridge_runtime_state.py` — `notify_status_changed()`, SSE version/condition signaling (100 ms debounce), main event loop, startup progress, runtime mode metadata, `get_bridge_system_info()`
+- `services/bluetooth/device_registry.py` — canonical active `SendspinClient` and disabled-device inventory (`DeviceRegistry`)
+- `services/bluetooth/adapter_names.py` — `_adapter_cache_lock` double-checked locking in `get_adapter_name()`
+- `services/lifecycle/async_job_state.py` — async BT-scan / generic job storage (TTL 2 min) and update availability
+- `services/music_assistant/ma_runtime_state.py` — MA syncgroup and now-playing cache
+- `services/diagnostics/device_events.py` — `InternalEventPublisher` singleton and per-device operational event ring buffer
+- `services/lifecycle/standby_wake.py` — explicit `check_group_auto_wake()` standby wake helper
 
 **`scripts/translate_ha_config.py`** — called from `entrypoint.sh` in HA addon mode:
 - Converts `/data/options.json` → `/data/config.json` with full field typing

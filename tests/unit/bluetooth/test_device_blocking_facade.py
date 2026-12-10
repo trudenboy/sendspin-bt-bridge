@@ -50,7 +50,7 @@ def _stop(loop, thread) -> None:
 
 
 def test_a_worker_thread_gets_its_answer(monkeypatch):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop, thread = _loop_in_thread()
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)
@@ -65,7 +65,7 @@ def test_a_worker_thread_gets_its_answer(monkeypatch):
 
 def test_without_a_bridge_loop_the_answer_is_no_answer(monkeypatch):
     """Startup and shutdown both have windows with no loop; they are not errors."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     monkeypatch.setattr(state, "get_main_loop", lambda: None)
     device = _device(_bluez(connected=True))
@@ -76,7 +76,7 @@ def test_without_a_bridge_loop_the_answer_is_no_answer(monkeypatch):
 
 def test_a_blocking_read_gives_up_rather_than_holding_the_caller(monkeypatch):
     """A wedged bus must not pin a Waitress worker for ever."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop, thread = _loop_in_thread()
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)
@@ -120,7 +120,7 @@ def test_a_read_that_timed_out_is_cancelled_not_abandoned(monkeypatch):
     A wedged bus is exactly when this matters: every worker that times out
     would otherwise add another task still asking the same questions.
     """
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop, thread = _loop_in_thread()
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)
@@ -145,7 +145,7 @@ def test_a_read_that_timed_out_is_cancelled_not_abandoned(monkeypatch):
 
 def test_calling_the_facade_from_the_loop_is_refused(monkeypatch):
     """Waiting on the loop from the loop is a deadlock, not a slow call."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop, thread = _loop_in_thread()
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)

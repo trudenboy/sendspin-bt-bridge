@@ -9,8 +9,8 @@ import pytest
 
 import sendspin_bridge.application.music_assistant.common as ma_common
 import sendspin_bridge.application.music_assistant.groups as ma_groups
-import sendspin_bridge.bridge.state as state
 import sendspin_bridge.services.music_assistant.ma_monitor as ma_monitor
+import sendspin_bridge.services.music_assistant.ma_runtime_state as state
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
 from tests.support.api_client import wait_for_job
 

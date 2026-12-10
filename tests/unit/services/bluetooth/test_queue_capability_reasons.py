@@ -76,8 +76,9 @@ def test_the_device_snapshot_carries_the_runtime_music_assistant_flag(monkeypatc
     from datetime import datetime, timezone
 
     import sendspin_bridge.services.lifecycle.status_snapshot as status_snapshot
+    from sendspin_bridge.services.music_assistant import ma_runtime_state
 
-    monkeypatch.setattr(status_snapshot, "is_ma_connected", lambda: True, raising=False)
+    monkeypatch.setattr(ma_runtime_state, "is_ma_connected", lambda: True)
 
     client = SimpleNamespace(
         status={

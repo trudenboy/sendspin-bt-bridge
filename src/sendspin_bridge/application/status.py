@@ -95,7 +95,7 @@ def _device(running_device, config: dict) -> Device:
 
 def build_status(*, auth_enabled: bool) -> BridgeStatus:
     """Bridge, devices and groups, with guidance — what the dashboard renders."""
-    from sendspin_bridge.bridge import state
+    from sendspin_bridge.services.lifecycle.bridge_runtime_state import get_bridge_system_info
 
     inputs = read_model.inputs_now(registry=get_device_registry_snapshot(), config=load_config())
     view = read_model.build(inputs)
@@ -104,7 +104,7 @@ def build_status(*, auth_enabled: bool) -> BridgeStatus:
     # restart; it belongs with the disabled speakers all the same.
     running = [d for d in snapshot.devices if d.enabled]
     off = [d for d in snapshot.devices if not d.enabled]
-    info = state.get_bridge_system_info()
+    info = get_bridge_system_info()
     verdict = view.verdict
     bridge = Bridge(
         name=bridge_name(config),

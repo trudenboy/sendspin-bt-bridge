@@ -162,9 +162,9 @@ def _reset_shared_module_state():
     # 1. Clear MA API credentials so `_build_imageproxy_url` returns the
     #    raw path instead of a fully-qualified `http://ma:8095/imageproxy`
     #    URL when the test didn't explicitly opt in.
-    import sendspin_bridge.bridge.state as _state
+    from sendspin_bridge.services.music_assistant.ma_runtime_state import set_ma_api_credentials
 
-    _state.set_ma_api_credentials("", "")
+    set_ma_api_credentials("", "")
 
     # 2. Clear in-flight scan jobs so /api/bt/scan doesn't 409 with
     #    "scan already in progress" from a sibling test.

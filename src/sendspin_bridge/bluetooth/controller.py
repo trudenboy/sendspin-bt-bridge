@@ -356,7 +356,7 @@ class DbusController:
         Unlike a verb, a question is also asked from the loop itself, where
         waiting would deadlock — that, too, is "ask bluetoothctl instead".
         """
-        from sendspin_bridge.bridge import state as _state
+        from sendspin_bridge.services.lifecycle import bridge_runtime_state
 
         try:
             asyncio.get_running_loop()
@@ -365,7 +365,7 @@ class DbusController:
         else:
             coro.close()
             return None
-        loop = _state.get_main_loop()
+        loop = bridge_runtime_state.get_main_loop()
         if loop is None or not loop.is_running():
             coro.close()
             return None
@@ -573,7 +573,7 @@ class DbusController:
         shutdown both have such windows — and the caller hears the same
         thing as from a bus that is not there, which is what it is.
         """
-        from sendspin_bridge.bridge import state as _state
+        from sendspin_bridge.services.lifecycle import bridge_runtime_state
 
         if default is None:
             default = _unavailable("no bridge loop")
@@ -587,7 +587,7 @@ class DbusController:
                 raise RuntimeError("DbusController verbs are synchronous — call them off the event loop")
             return default
 
-        loop = _state.get_main_loop()
+        loop = bridge_runtime_state.get_main_loop()
         if loop is None or not loop.is_running():
             coro.close()
             return default

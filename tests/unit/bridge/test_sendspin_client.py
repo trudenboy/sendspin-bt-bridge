@@ -46,8 +46,8 @@ def _isolated_config(tmp_path, monkeypatch):
 def _patch_state():
     """Stub state helpers so tests never touch real SSE or event buses."""
     with (
-        patch("sendspin_bridge.bridge.client._state.notify_status_changed"),
-        patch("sendspin_bridge.bridge.client._state.publish_device_event"),
+        patch("sendspin_bridge.bridge.client.bridge_runtime_state.notify_status_changed"),
+        patch("sendspin_bridge.bridge.client.device_events.publish_device_event"),
     ):
         yield
 

@@ -71,8 +71,10 @@ async def test_is_sendspin_calibration_active_checks_ma_session(monkeypatch):
 
     mon = SimpleNamespace(is_connected=lambda: True, execute_cmd=_exec)
     monkeypatch.setattr(ma_monitor, "_monitor_instance", mon)
-    monkeypatch.setattr(ma_monitor._state, "get_ma_player_id", lambda pid: "ma_aa" if pid == "sendspin-aa" else None)
-    monkeypatch.setattr(ma_monitor._state, "get_ma_group_for_player_id", lambda _pid: None)
+    monkeypatch.setattr(
+        ma_monitor.ma_runtime_state, "get_ma_player_id", lambda pid: "ma_aa" if pid == "sendspin-aa" else None
+    )
+    monkeypatch.setattr(ma_monitor.ma_runtime_state, "get_ma_group_for_player_id", lambda _pid: None)
 
     assert await ma_monitor.is_sendspin_calibration_active() is True
     assert await ma_monitor.is_sendspin_calibration_active("sendspin-aa") is True

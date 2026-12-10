@@ -25,7 +25,7 @@ from sendspin_bridge.bridge.loop_scheduling import schedule_on_bridge_loop
 @pytest.fixture(autouse=True)
 def _no_ambient_loop(monkeypatch):
     """Default to "no bridge loop registered" so each test states its own."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     monkeypatch.setattr(state, "get_main_loop", lambda: None)
 
@@ -45,7 +45,7 @@ def _stop(loop, thread) -> None:
 
 def test_a_worker_thread_can_schedule_onto_the_bridge_loop(monkeypatch):
     """The case that used to raise: no loop on the calling thread."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop, thread = _run_loop_in_thread()
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)
@@ -88,7 +88,7 @@ def test_no_bridge_loop_is_reported_not_raised():
 
 
 def test_a_stopped_bridge_loop_is_reported_not_raised(monkeypatch):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop = asyncio.new_event_loop()  # created, never started
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)
@@ -122,7 +122,7 @@ def test_update_status_from_a_worker_thread_does_not_raise(tmp_path, monkeypatch
     from sendspin_bridge.bridge.client import SendspinClient
 
     loop, thread = _run_loop_in_thread()
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     monkeypatch.setattr(state, "get_main_loop", lambda: loop)
 
@@ -155,7 +155,7 @@ def test_a_loop_that_closes_between_the_check_and_the_submit_is_not_an_error(mon
     coroutine unawaited — the exact failure on WSGI and D-Bus callers this
     helper exists to absorb.
     """
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
     loop = asyncio.new_event_loop()
     loop.close()

@@ -4,8 +4,8 @@ import json
 import threading
 from unittest.mock import MagicMock, patch
 
-import sendspin_bridge.bridge.state as state
 from sendspin_bridge.config import update_config
+from sendspin_bridge.services.lifecycle import bridge_runtime_state as state
 
 # ---------------------------------------------------------------------------
 # Concurrent _update_status() calls
@@ -29,11 +29,12 @@ def _make_client_stub():
     return client
 
 
-@patch("sendspin_bridge.bridge.client._state")
-def test_concurrent_update_status(mock_state):
+@patch("sendspin_bridge.bridge.client.bridge_runtime_state")
+@patch("sendspin_bridge.bridge.client.device_events")
+def test_concurrent_update_status(mock_device_events, mock_runtime_state):
     """Multiple threads calling _update_status must not corrupt DeviceStatus."""
-    mock_state.publish_device_event = MagicMock()
-    mock_state.notify_status_changed = MagicMock()
+    mock_device_events.publish_device_event = MagicMock()
+    mock_runtime_state.notify_status_changed = MagicMock()
     client = _make_client_stub()
     barrier = threading.Barrier(10)
     errors: list[Exception] = []
@@ -58,11 +59,12 @@ def test_concurrent_update_status(mock_state):
     assert 0 <= client.status["volume"] <= 9
 
 
-@patch("sendspin_bridge.bridge.client._state")
-def test_update_status_preserves_other_fields(mock_state):
+@patch("sendspin_bridge.bridge.client.bridge_runtime_state")
+@patch("sendspin_bridge.bridge.client.device_events")
+def test_update_status_preserves_other_fields(mock_device_events, mock_runtime_state):
     """_update_status must only change the keys in the updates dict."""
-    mock_state.publish_device_event = MagicMock()
-    mock_state.notify_status_changed = MagicMock()
+    mock_device_events.publish_device_event = MagicMock()
+    mock_runtime_state.notify_status_changed = MagicMock()
     client = _make_client_stub()
     client.status["muted"] = True
     client._update_status({"volume": 42})

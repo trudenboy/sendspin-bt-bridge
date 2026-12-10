@@ -3,7 +3,7 @@ Music Assistant WebSocket monitor.
 
 Maintains a persistent WS connection to the MA server, subscribes to
 player_queue_updated and player_updated events, and updates the now-playing
-cache in state.py in real time.
+cache in ma_runtime_state in real time.
 
 Falls back to polling every POLL_INTERVAL seconds if event subscription fails.
 Auto-reconnects with exponential backoff on connection loss.
@@ -22,9 +22,11 @@ import time
 import urllib.parse as _up
 from typing import TYPE_CHECKING
 
-import sendspin_bridge.bridge.state as _state
 from sendspin_bridge.services.bluetooth.device_registry import get_device_registry_snapshot
+from sendspin_bridge.services.diagnostics import device_events
 from sendspin_bridge.services.diagnostics.internal_events import DeviceEventType
+from sendspin_bridge.services.lifecycle.standby_wake import check_group_auto_wake
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 from sendspin_bridge.services.music_assistant.ma_artwork import build_artwork_proxy_url
 from sendspin_bridge.services.music_assistant.ma_dispatch import MessageDispatcher
 from sendspin_bridge.services.music_assistant.ma_player_map import learn_ma_player_ids
@@ -85,7 +87,7 @@ def _client_ma_identities(client) -> set[str]:
             ids.add(val)
     player_id = str(getattr(client, "player_id", "") or "").strip()
     if player_id:
-        mapped = _state.get_ma_player_id(player_id)
+        mapped = ma_runtime_state.get_ma_player_id(player_id)
         if mapped:
             ids.add(str(mapped).strip())
     return ids
@@ -153,7 +155,7 @@ def solo_queue_candidates(player_id: str | None) -> list[str]:
         return [raw_player_id]
 
     candidates: list[str] = []
-    learned = _state.get_ma_player_id(raw_player_id)
+    learned = ma_runtime_state.get_ma_player_id(raw_player_id)
     if learned:
         candidates.append(learned)
 
@@ -243,7 +245,7 @@ async def _hydrate_missing_queue_neighbors(
 
 def _build_imageproxy_url(path: str, provider: str) -> str:
     """Build an MA ``/imageproxy`` URL from a raw media path and provider ID."""
-    ma_url, _ = _state.get_ma_api_credentials()
+    ma_url, _ = ma_runtime_state.get_ma_api_credentials()
     if not ma_url:
         return path  # fall back to raw path; proxy will try urljoin
     params = _up.urlencode(
@@ -305,7 +307,7 @@ def _build_now_playing(queue: dict) -> dict:
     # Enrich with syncgroup name from state
     syncgroup_id = result["syncgroup_id"]
     if syncgroup_id:
-        for g in _state.get_ma_groups():
+        for g in ma_runtime_state.get_ma_groups():
             if g["id"] == syncgroup_id:
                 result["syncgroup_name"] = g.get("name", "")
                 break
@@ -317,7 +319,7 @@ async def _find_syncgroup_queues(queues: list[dict]) -> list[dict]:
 
     Includes groups discovered via API *and* group_ids reported live by Sendspin devices.
     """
-    groups = _state.get_ma_groups()
+    groups = ma_runtime_state.get_ma_groups()
     group_ids = {g["id"] for g in groups}
     # Also include any group_id reported by Sendspin-connected bridge devices
     for client in _active_bridge_clients():
@@ -836,7 +838,7 @@ class MaMonitor:
             # speakers.  Without it a queue command for an ungrouped speaker
             # is aimed at an id MA does not have.
             learned_ids = learn_ma_player_ids(players, bridge_info)
-            _state.set_ma_player_ids(learned_ids)
+            ma_runtime_state.set_ma_player_ids(learned_ids)
 
             member_set_by_group: dict[str, set[str]] = {}
 
@@ -877,7 +879,7 @@ class MaMonitor:
                             id_map[pid] = {"id": g["id"], "name": g["name"]}
                             break
 
-            _state.set_ma_groups(id_map, all_groups)
+            ma_runtime_state.set_ma_groups(id_map, all_groups)
         except Exception as exc:
             logger.debug("MA monitor groups refresh error: %s", exc)
 
@@ -885,7 +887,7 @@ class MaMonitor:
         """Single connection session: auth, subscribe events, poll loop."""
         # Re-read credentials from state — they may have been updated by
         # silent auth or manual login since the monitor was created.
-        fresh_url, fresh_token = _state.get_ma_api_credentials()
+        fresh_url, fresh_token = ma_runtime_state.get_ma_api_credentials()
         if fresh_url and fresh_token:
             self._token = fresh_token
             _url = fresh_url.strip()
@@ -917,7 +919,7 @@ class MaMonitor:
                     from sendspin_bridge.services.ha.ha_addon import get_ma_addon_slug
 
                     slug = await asyncio.get_running_loop().run_in_executor(None, get_ma_addon_slug, self._url)
-                    _state.set_ma_addon_slug(slug)
+                    ma_runtime_state.set_ma_addon_slug(slug)
                 except Exception as exc:
                     logger.debug("MA add-on slug lookup failed during connect: %s", exc)
             # Cache MA server version + banner-line it into the runtime
@@ -930,7 +932,7 @@ class MaMonitor:
             _ma_ver = si.get("server_version", "")
             _ma_schema = si.get("schema_version", "")
             if _ma_ver:
-                _state.set_ma_server_version(_ma_ver)
+                ma_runtime_state.set_ma_server_version(_ma_ver)
                 logger.info(
                     "MA server: version=%s schema=%s url=%s",
                     _ma_ver,
@@ -947,12 +949,12 @@ class MaMonitor:
                     "MA monitor: authentication failed — token invalid or expired. "
                     "Reconfigure via web UI → Music Assistant section (login or paste new token)"
                 )
-                _state.set_ma_connected(False)
+                ma_runtime_state.set_ma_connected(False)
                 raise _AuthFailed("check MA_API_TOKEN")
 
             logger.info("MA monitor: connected and authenticated")
             self._consecutive_auth_failures = 0
-            _state.set_ma_connected(True)
+            ma_runtime_state.set_ma_connected(True)
             self._ws = ws  # type: ignore[assignment]
 
             try:
@@ -999,8 +1001,9 @@ class MaMonitor:
                 np = _build_now_playing(q)
                 await _hydrate_missing_queue_neighbors(fetch_items, q, np)
                 fresh[np["syncgroup_id"]] = np
-            # Atomically replace to clear stale entries.
-            _state.replace_ma_now_playing(fresh)
+            # Atomically replace to clear stale entries, then check group auto-wake.
+            ma_runtime_state.replace_ma_now_playing(fresh)
+            check_group_auto_wake(fresh)
             return
         except Exception as exc:
             logger.debug("MA monitor poll error: %s", exc)
@@ -1119,13 +1122,13 @@ class MaMonitor:
                 logger.warning("MA monitor disconnected: %s — reconnecting in %ds", exc, delay)
             self._ws = None
             self._cancel_pending_cmd_futures()
-            _state.set_ma_connected(False)
-            _state.mark_ma_now_playing_stale(disconnect_error)
+            ma_runtime_state.set_ma_connected(False)
+            ma_runtime_state.mark_ma_now_playing_stale(disconnect_error)
             await self._clear_measurement_modes()
             for client in _active_bridge_clients():
                 player_id = str(getattr(client, "player_id", "") or "").strip()
                 if player_id:
-                    _state.publish_device_event(
+                    device_events.publish_device_event(
                         player_id,
                         DeviceEventType.MA_MONITOR_STALE,
                         level="warning",
@@ -1146,7 +1149,7 @@ class MaMonitor:
                 _prev_token = self._token
                 continue
             # Reset backoff if credentials changed (e.g. silent auth obtained new token)
-            _, fresh_token = _state.get_ma_api_credentials()
+            _, fresh_token = ma_runtime_state.get_ma_api_credentials()
             if fresh_token and fresh_token != _prev_token:
                 delay = _RECONNECT_BASE
                 _prev_token = fresh_token
@@ -1250,7 +1253,7 @@ async def send_queue_cmd(
     if syncgroup_id:
         queue_id = syncgroup_id
     else:
-        groups = _state.get_ma_groups()
+        groups = ma_runtime_state.get_ma_groups()
         if not groups:
             return {"accepted": False, "queue_id": "", "error": "no queue available"}
         queue_id = groups[0]["id"]  # fallback: first syncgroup
@@ -1368,12 +1371,12 @@ async def is_sendspin_calibration_active(player_id: str | None = None, *, timeou
     if not session_ids:
         return True
     candidates = {player_id}
-    ma_id = _state.get_ma_player_id(player_id)
+    ma_id = ma_runtime_state.get_ma_player_id(player_id)
     if ma_id:
         candidates.add(ma_id)
-    group = _state.get_ma_group_for_player_id(ma_id or player_id)
+    group = ma_runtime_state.get_ma_group_for_player_id(ma_id or player_id)
     if group is None and ma_id and ma_id != player_id:
-        group = _state.get_ma_group_for_player_id(player_id)
+        group = ma_runtime_state.get_ma_group_for_player_id(player_id)
     if isinstance(group, dict) and group.get("id"):
         candidates.add(str(group["id"]))
     return bool(session_ids & candidates)
@@ -1412,7 +1415,7 @@ async def send_player_cmd(command: str, args: dict) -> bool:
     # Fallback: fresh WS connection
     from sendspin_bridge.services.music_assistant.ma_client import _normalize_ma_url
 
-    ma_url, ma_token = _state.get_ma_api_credentials()
+    ma_url, ma_token = ma_runtime_state.get_ma_api_credentials()
     if not ma_url or not ma_token:
         return False
 

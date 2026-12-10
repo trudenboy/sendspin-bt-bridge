@@ -129,7 +129,7 @@ def wake(device_id: str) -> None:
     client = find_client(device_id)
     if not client.status.get("bt_standby"):
         raise UseCaseError(409, "not_in_standby", "Device is not in standby")
-    run_on_loop(client._wake_from_standby(), timeout=5.0, description="wake from standby")
+    run_on_loop(client.wake_from_standby(), timeout=5.0, description="wake from standby")
 
 
 def standby(device_id: str) -> None:

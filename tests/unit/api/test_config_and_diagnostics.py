@@ -1960,11 +1960,11 @@ def test_api_status_parse_helpers_are_defensive():
 def test_api_diagnostics_includes_playing_and_sink_input_metadata(client, monkeypatch, installed_bluez):
     """GET /api/v1/diagnostics should expose playing state and parsed sink-input metadata."""
     import sendspin_bridge.application.diagnostics as api_status
-    import sendspin_bridge.bridge.state as state
     from sendspin_bridge.config import CONFIG_SCHEMA_VERSION
     from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
     from sendspin_bridge.services.diagnostics.event_hooks import EventHookRegistry, get_event_hook_registry
     from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
 
     fake_client = SimpleNamespace(
         player_name="Kitchen",
@@ -2135,8 +2135,8 @@ def test_api_diagnostics_reports_failed_collections_for_sink_input_timeout(clien
     import subprocess
 
     import sendspin_bridge.application.diagnostics as api_status
-    import sendspin_bridge.bridge.state as state
     from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
 
     fake_client = SimpleNamespace(
         player_name="Kitchen",
@@ -2273,7 +2273,7 @@ def test_ha_auth_page_accepts_empty_url(client):
 
 
 def test_ma_artwork_proxy_fetches_same_origin_ma_artwork(client):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
     from sendspin_bridge.services.music_assistant.ma_artwork import sign_artwork_url
 
     class _FakeHeaders:
@@ -2330,7 +2330,7 @@ def test_ma_artwork_proxy_fetches_same_origin_ma_artwork(client):
 
 
 def test_ma_artwork_proxy_rejects_unsupported_scheme(client):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
     from sendspin_bridge.services.music_assistant.ma_artwork import sign_artwork_url
 
     state.set_ma_api_credentials("http://ma:8095", "token123")
@@ -2346,7 +2346,7 @@ def test_ma_artwork_proxy_rejects_unsupported_scheme(client):
 
 
 def test_ma_artwork_proxy_rejects_unsigned_external_provider_artwork(client):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
 
     state.set_ma_api_credentials("http://ma:8095", "token123")
     try:
@@ -2362,7 +2362,7 @@ def test_ma_artwork_proxy_rejects_unsigned_external_provider_artwork(client):
 
 def test_ma_artwork_proxy_fetches_signed_external_provider_artwork_without_ma_token(client):
     """External (non-MA-origin) artwork URLs with valid sig are proxied without Bearer token."""
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
     from sendspin_bridge.services.music_assistant.ma_artwork import sign_artwork_url
 
     raw_url = "https://avatars.yandex.net/get-music-content/49876/ab027f9c.a.37173-2/1000x1000"
@@ -2394,7 +2394,7 @@ def test_ma_artwork_proxy_fetches_signed_external_provider_artwork_without_ma_to
 
 
 def test_ma_artwork_proxy_rejects_invalid_signature(client):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.music_assistant import ma_runtime_state as state
 
     state.set_ma_api_credentials("http://ma:8095", "token123")
     try:
@@ -2423,3 +2423,34 @@ def test_latency_endpoint_rejects_stale_recommendation(client, monkeypatch):
     )
 
     assert response.status_code == 409
+
+
+def test_full_text_report_reads_music_assistant_now_playing_and_member_states():
+    from sendspin_bridge.application.diagnostics import _build_full_text_report
+
+    report = _build_full_text_report(
+        {
+            "version": "3.3.1",
+            "build_date": "2026-12-10",
+            "runtime": "systemd",
+            "uptime": "0:01:00",
+            "diagnostics": {
+                "ma_integration": {
+                    "configured": True,
+                    "url": "http://ma.local:8095",
+                    "version": "2.8.0",
+                    "connected": True,
+                    "syncgroups": [
+                        {
+                            "name": "Downstairs",
+                            "now_playing": {"artist": "Massive Attack", "title": "Teardrop", "state": "playing"},
+                            "members": [{"name": "Kitchen", "state": "idle", "available": True, "volume": 45}],
+                        }
+                    ],
+                }
+            },
+        }
+    )
+
+    assert "Now playing: Massive Attack — Teardrop (playing)" in report
+    assert "Kitchen: idle [OK] vol=45" in report

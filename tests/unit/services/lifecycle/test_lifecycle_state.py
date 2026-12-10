@@ -5,20 +5,23 @@ from types import SimpleNamespace
 
 import pytest
 
-import sendspin_bridge.bridge.state as state
+from sendspin_bridge.services.bluetooth import device_registry
+from sendspin_bridge.services.diagnostics import device_events
+from sendspin_bridge.services.lifecycle import bridge_runtime_state
 from sendspin_bridge.services.lifecycle.lifecycle_state import BridgeLifecycleState
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 
 
 @pytest.fixture(autouse=True)
 def _reset_shared_state():
-    state.reset_startup_progress()
-    state.set_runtime_mode_info(None)
-    state.set_clients([])
-    state.set_disabled_devices([])
-    state.set_main_loop(None)
-    state.set_ma_api_credentials("", "")
-    state.set_ma_groups({}, [])
-    state.set_ma_connected(False)
+    bridge_runtime_state.reset_startup_progress()
+    bridge_runtime_state.set_runtime_mode_info(None)
+    device_registry.set_active_clients([])
+    device_registry.set_disabled_devices([])
+    bridge_runtime_state.set_main_loop(None)
+    ma_runtime_state.set_ma_api_credentials("", "")
+    ma_runtime_state.set_ma_groups({}, [])
+    ma_runtime_state.set_ma_connected(False)
 
 
 def test_begin_startup_sets_runtime_mode_and_progress():
@@ -26,8 +29,8 @@ def test_begin_startup_sets_runtime_mode_and_progress():
 
     lifecycle_state.begin_startup(demo_mode=True)
 
-    progress = state.get_startup_progress()
-    runtime_info = state.get_runtime_mode_info()
+    progress = bridge_runtime_state.get_startup_progress()
+    runtime_info = bridge_runtime_state.get_runtime_mode_info()
     assert progress["status"] == "running"
     assert progress["phase"] == "config"
     assert progress["total_steps"] == 7
@@ -49,14 +52,14 @@ def test_publish_ma_integration_sets_credentials_groups_and_progress():
         monitor_enabled=True,
     )
 
-    progress = state.get_startup_progress()
-    url, token = state.get_ma_api_credentials()
-    groups = state.get_ma_groups()
+    progress = bridge_runtime_state.get_startup_progress()
+    url, token = ma_runtime_state.get_ma_api_credentials()
+    groups = ma_runtime_state.get_ma_groups()
     assert url == "http://ma.local:8095"
     assert token == "token"
     assert groups[0]["name"] == "Kitchen Group"
-    assert state.get_ma_group_for_player_id("sendspin-kitchen")["id"] == "syncgroup_1"
-    assert state.is_ma_connected() is True
+    assert ma_runtime_state.get_ma_group_for_player_id("sendspin-kitchen")["id"] == "syncgroup_1"
+    assert ma_runtime_state.is_ma_connected() is True
     assert progress["phase"] == "integrations"
     assert progress["details"]["ma_configured"] is True
     assert progress["details"]["ma_monitor_enabled"] is True
@@ -73,8 +76,8 @@ def test_publish_main_loop_and_complete_startup_updates_shared_progress():
             monitor_enabled=False,
         )
 
-        progress = state.get_startup_progress()
-        assert state.get_main_loop() is loop
+        progress = bridge_runtime_state.get_startup_progress()
+        assert bridge_runtime_state.get_main_loop() is loop
         assert progress["status"] == "ready"
         assert progress["phase"] == "ready"
         assert progress["details"]["active_clients"] == 2
@@ -88,7 +91,7 @@ def test_publish_startup_failure_marks_phase_and_error_details():
 
     lifecycle_state.publish_startup_failure("Failed to boot web", phase="web", details={"error_type": "RuntimeError"})
 
-    progress = state.get_startup_progress()
+    progress = bridge_runtime_state.get_startup_progress()
     assert progress["status"] == "error"
     assert progress["phase"] == "idle"
     assert progress["message"] == "Failed to boot web"
@@ -100,19 +103,19 @@ def test_publish_shutdown_updates_progress_and_clears_main_loop():
     lifecycle_state = BridgeLifecycleState(startup_steps=6)
     loop = asyncio.new_event_loop()
     try:
-        state.set_main_loop(loop)
+        bridge_runtime_state.set_main_loop(loop)
         lifecycle_state.publish_shutdown_started(active_clients=2)
-        progress = state.get_startup_progress()
+        progress = bridge_runtime_state.get_startup_progress()
         assert progress["phase"] == "shutdown"
         assert progress["status"] == "stopping"
         assert progress["details"]["active_clients"] == 2
 
         lifecycle_state.publish_shutdown_complete(stopped_clients=2)
-        progress = state.get_startup_progress()
+        progress = bridge_runtime_state.get_startup_progress()
         assert progress["phase"] == "shutdown"
         assert progress["status"] == "stopped"
         assert progress["details"]["stopped_clients"] == 2
-        assert state.get_main_loop() is None
+        assert bridge_runtime_state.get_main_loop() is None
     finally:
         loop.close()
 
@@ -121,7 +124,7 @@ def test_lifecycle_state_publishes_bridge_events(monkeypatch):
     lifecycle_state = BridgeLifecycleState()
     events = []
     monkeypatch.setattr(
-        state, "publish_bridge_event", lambda event_type, payload=None: events.append((event_type, payload))
+        device_events, "publish_bridge_event", lambda event_type, payload=None: events.append((event_type, payload))
     )
 
     lifecycle_state.begin_startup(demo_mode=False)
@@ -152,7 +155,7 @@ def test_lifecycle_failure_contract_publishes_structured_bridge_event(monkeypatc
         )
         return SimpleNamespace(at="2026-03-20T00:00:00+00:00")
 
-    monkeypatch.setattr(state, "publish_internal_event", _capture_internal_event)
+    monkeypatch.setattr(device_events, "publish_internal_event", _capture_internal_event)
 
     lifecycle_state.begin_startup(demo_mode=False)
     lifecycle_state.publish_startup_failure(
@@ -161,7 +164,7 @@ def test_lifecycle_failure_contract_publishes_structured_bridge_event(monkeypatc
         details={"error_type": "RuntimeError", "component": "waitress"},
     )
 
-    progress = state.get_startup_progress()
+    progress = bridge_runtime_state.get_startup_progress()
     assert progress["status"] == "error"
     assert progress["message"] == "Failed to boot web"
     assert progress["details"]["startup_phase"] == "web"

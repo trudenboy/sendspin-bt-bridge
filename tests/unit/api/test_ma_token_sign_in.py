@@ -13,7 +13,7 @@ import logging
 import pytest
 
 import sendspin_bridge.application.music_assistant.auth as ma_auth
-import sendspin_bridge.bridge.state as state
+import sendspin_bridge.services.music_assistant.ma_runtime_state as state
 from tests.support.api_client import make_client
 
 MA_URL = "http://ma.local:8095"

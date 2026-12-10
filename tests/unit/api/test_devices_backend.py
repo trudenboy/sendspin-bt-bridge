@@ -89,7 +89,7 @@ def test_unknown_device_is_still_404(api_client, tmp_config):
 
 
 def test_disabled_device_reports_backend_type(api_client, running, tmp_config):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.bluetooth import device_registry as state
 
     state.set_disabled_devices([{"player_name": "Off", "mac": MAC, "enabled": False}])
     try:
@@ -128,7 +128,7 @@ def test_running_speaker_takes_its_backend_from_the_client_not_the_config(api_cl
 
 
 def test_disabled_device_id_comes_from_its_config_entry(api_client, running, tmp_config):
-    import sendspin_bridge.bridge.state as state
+    from sendspin_bridge.services.bluetooth import device_registry as state
 
     state.set_disabled_devices([{"id": "custom-id", "player_name": "Off", "mac": MAC, "enabled": False}])
     try:

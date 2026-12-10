@@ -19,12 +19,12 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any
 
-import sendspin_bridge.bridge.state as state
 from sendspin_bridge.config import CONFIG_FILE, config_lock, load_config, write_config_file
 from sendspin_bridge.config.migration import migrate_v5_to_v6
 from sendspin_bridge.config.players import find_player_by_id, find_player_by_mac
 from sendspin_bridge.services.bluetooth.device_registry import get_device_registry_snapshot
 from sendspin_bridge.services.infrastructure.config_diff import diff_configs
+from sendspin_bridge.services.lifecycle import bridge_runtime_state
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +108,7 @@ def _schedule_coroutine(coro, *, timeout: float = 5.0) -> CommandResult:
     can stall on flaky links — and we return a "scheduled" result so the
     caller doesn't claim instant success it cannot guarantee.
     """
-    loop = state.get_main_loop()
+    loop = bridge_runtime_state.get_main_loop()
     if loop is None or not loop.is_running():
         coro.close()
         return _err("Bridge asyncio loop is not running", code=503)
@@ -243,7 +243,7 @@ def command_pair(client) -> CommandResult:
 def command_wake(client) -> CommandResult:
     if not client.status.get("bt_standby"):
         return _err("Device is not in standby", code=409)
-    return _schedule_coroutine(client._wake_from_standby(), timeout=5.0)
+    return _schedule_coroutine(client.wake_from_standby(), timeout=5.0)
 
 
 def command_standby(client) -> CommandResult:
@@ -460,7 +460,7 @@ def apply_device_config_change(player_id: str, key: str, value: Any) -> CommandR
     try:
         from sendspin_bridge.services.lifecycle.reconfig_orchestrator import ReconfigOrchestrator
 
-        loop = state.get_main_loop()
+        loop = bridge_runtime_state.get_main_loop()
         snapshot = get_device_registry_snapshot()
         orch = ReconfigOrchestrator(loop, snapshot)
         summary = orch.apply(actions)
@@ -508,7 +508,7 @@ def apply_device_enabled(player_id: str, enabled: bool) -> CommandResult:
         from sendspin_bridge.services.lifecycle.bridge_runtime_state import get_activation_context
         from sendspin_bridge.services.lifecycle.reconfig_orchestrator import ReconfigOrchestrator
 
-        loop = state.get_main_loop()
+        loop = bridge_runtime_state.get_main_loop()
         snapshot = get_device_registry_snapshot()
         ctx = None
         try:

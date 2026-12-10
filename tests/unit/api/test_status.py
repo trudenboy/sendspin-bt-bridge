@@ -8,8 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 import sendspin_bridge.application.diagnostics as diagnostics
-import sendspin_bridge.bridge.state as state
+from sendspin_bridge.services.bluetooth import device_registry
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
+from sendspin_bridge.services.diagnostics import device_events
+from sendspin_bridge.services.lifecycle import bridge_runtime_state
+from sendspin_bridge.services.music_assistant import ma_runtime_state
 from tests.support.config_v6 import v6_config
 
 
@@ -40,12 +43,12 @@ def registry(monkeypatch, tmp_config):
     monkeypatch.setattr(status_uc, "get_device_registry_snapshot", snapshot)
     monkeypatch.setattr(diagnostics, "get_device_registry_snapshot", snapshot)
     yield clients
-    state.set_disabled_devices([])
-    state.set_ma_groups({}, [])
-    state.set_ma_api_credentials("", "")
-    state.clear_device_events("sendspin-kitchen")
-    state.reset_startup_progress()
-    state.set_runtime_mode_info(None)
+    device_registry.set_disabled_devices([])
+    ma_runtime_state.set_ma_groups({}, [])
+    ma_runtime_state.set_ma_api_credentials("", "")
+    device_events.clear_device_events("sendspin-kitchen")
+    bridge_runtime_state.reset_startup_progress()
+    bridge_runtime_state.set_runtime_mode_info(None)
 
 
 def test_status_has_bridge_devices_and_groups(api_client, registry):
@@ -67,7 +70,7 @@ def test_status_has_bridge_devices_and_groups(api_client, registry):
 
 
 def test_disabled_devices_are_listed_on_the_bridge(api_client, registry):
-    state.set_disabled_devices([{"player_name": "Off Speaker", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False}])
+    device_registry.set_disabled_devices([{"player_name": "Off Speaker", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False}])
     disabled = api_client.get("/api/v1/status").json()["bridge"]["disabled_devices"]
     assert [d["player_name"] for d in disabled] == ["Off Speaker"]
 
@@ -76,7 +79,7 @@ def test_a_disabled_speaker_carries_the_id_its_commands_take(api_client, registr
     """Enabling or removing it goes through /devices/{id}, like a running one."""
     from sendspin_bridge.config import _player_id_from_mac
 
-    state.set_disabled_devices([{"player_name": "Off Speaker", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False}])
+    device_registry.set_disabled_devices([{"player_name": "Off Speaker", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False}])
     disabled = api_client.get("/api/v1/status").json()["bridge"]["disabled_devices"]
     assert disabled[0]["id"] == _player_id_from_mac("AA:BB:CC:DD:EE:FF")
 
@@ -127,7 +130,7 @@ def test_all_devices_disabled_gets_its_own_neutral_header(api_client, registry, 
             "counts": {"configured_devices": 2, "connected_devices": 0, "sink_ready_devices": 0},
         },
     )
-    state.set_disabled_devices(
+    device_registry.set_disabled_devices(
         [
             {"player_name": "Kitchen", "mac": "AA", "enabled": False},
             {"player_name": "Office", "mac": "BB", "enabled": False},
@@ -142,11 +145,11 @@ def test_all_devices_disabled_gets_its_own_neutral_header(api_client, registry, 
 
 def test_a_grouped_device_carries_its_ma_syncgroup(api_client, registry):
     registry.append(_runtime_client("sendspin-yandex", "Yandex", group_id="8e0f23da-3db6-4cc2-902b-cc61241ecf02"))
-    state.set_ma_groups(
+    ma_runtime_state.set_ma_groups(
         {"sendspin-yandex": {"id": "syncgroup_5zr8ss8g", "name": "Semdspin BT"}},
         [{"id": "syncgroup_5zr8ss8g", "name": "Semdspin BT", "members": []}],
     )
-    state.set_ma_api_credentials("http://192.168.10.10:8095", "token")
+    ma_runtime_state.set_ma_api_credentials("http://192.168.10.10:8095", "token")
 
     device = api_client.get("/api/v1/status").json()["devices"][0]
 
@@ -165,8 +168,8 @@ def test_health_events_and_capabilities_are_per_device(api_client, registry):
             last_error_at="2026-03-18T00:00:00+00:00",
         )
     )
-    state.clear_device_events("sendspin-kitchen")
-    state.record_device_event("sendspin-kitchen", "runtime-error", level="error", message="Route degraded")
+    device_events.clear_device_events("sendspin-kitchen")
+    device_events.record_device_event("sendspin-kitchen", "runtime-error", level="error", message="Route degraded")
 
     device = api_client.get("/api/v1/status").json()["devices"][0]
 
@@ -180,8 +183,10 @@ def test_health_events_and_capabilities_are_per_device(api_client, registry):
 
 
 def test_startup_progress_is_its_own_resource_and_part_of_the_bridge(api_client, registry):
-    state.reset_startup_progress(4, message="Booting")
-    state.update_startup_progress("web", "Starting web interface", current_step=3, details={"active_clients": 2})
+    bridge_runtime_state.reset_startup_progress(4, message="Booting")
+    bridge_runtime_state.update_startup_progress(
+        "web", "Starting web interface", current_step=3, details={"active_clients": 2}
+    )
 
     progress = api_client.get("/api/v1/bridge/startup").json()
     assert (progress["phase"], progress["percent"], progress["details"]["active_clients"]) == ("web", 75, 2)
@@ -203,7 +208,7 @@ def test_guidance_state_model_and_assistants_ride_along(api_client, registry):
 
 
 def test_a_mocked_runtime_says_so(api_client, registry):
-    state.set_runtime_mode_info(
+    bridge_runtime_state.set_runtime_mode_info(
         {
             "mode": "demo",
             "is_mocked": True,
@@ -278,7 +283,7 @@ def test_a_disabled_output_carries_its_sink_and_room_from_the_config(api_client,
             }
         )
     )
-    state.set_disabled_devices(
+    device_registry.set_disabled_devices(
         [{"id": "dac-1", "player_name": "Desk", "backend_type": "pulse_sink", "mac": None, "enabled": False}]
     )
 
@@ -288,7 +293,7 @@ def test_a_disabled_output_carries_its_sink_and_room_from_the_config(api_client,
 
 
 def test_a_disabled_speaker_without_a_config_entry_has_no_sink_or_room(api_client, registry):
-    state.set_disabled_devices([{"player_name": "Off Speaker", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False}])
+    device_registry.set_disabled_devices([{"player_name": "Off Speaker", "mac": "AA:BB:CC:DD:EE:FF", "enabled": False}])
     (disabled,) = api_client.get("/api/v1/status").json()["bridge"]["disabled_devices"]
     assert (disabled["sink"], disabled["room_name"]) == (None, None)
 

@@ -108,7 +108,7 @@ class TestStandbyDaemonAlive:
     async def test_enter_standby_moves_streams_to_null_sink(self):
         """Daemon stays alive; streams are moved to null sink."""
         with (
-            patch("sendspin_bridge.bridge.client._state") as state_mock,
+            patch("sendspin_bridge.bridge.client.device_events") as state_mock,
             patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock,
             patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock,
         ):
@@ -129,7 +129,7 @@ class TestStandbyDaemonAlive:
     async def test_enter_standby_fallback_stops_daemon_if_null_sink_fails(self):
         """Falls back to stopping daemon when null sink cannot be created."""
         with (
-            patch("sendspin_bridge.bridge.client._state") as state_mock,
+            patch("sendspin_bridge.bridge.client.device_events") as state_mock,
             patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock),
             patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock,
         ):
@@ -145,7 +145,7 @@ class TestStandbyDaemonAlive:
     @pytest.mark.asyncio
     async def test_enter_standby_no_daemon_skips_null_sink(self):
         """When daemon is not running, null sink logic is skipped."""
-        with patch("sendspin_bridge.bridge.client._state") as state_mock:
+        with patch("sendspin_bridge.bridge.client.device_events") as state_mock:
             client = _make_client(daemon_alive=False)
 
             await client._enter_standby()
@@ -163,7 +163,7 @@ class TestAutoWake:
 
     @pytest.mark.asyncio
     async def test_on_standby_play_detected_triggers_wake(self):
-        with patch("sendspin_bridge.bridge.client._state"):
+        with patch("sendspin_bridge.bridge.client.device_events"):
             client = _make_client(daemon_alive=True)
             client.status.update({"bt_standby": True, "bt_standby_since": "2025-01-01"})
 
@@ -179,7 +179,7 @@ class TestAutoWake:
 
     @pytest.mark.asyncio
     async def test_on_standby_play_noop_if_not_standby(self):
-        with patch("sendspin_bridge.bridge.client._state"):
+        with patch("sendspin_bridge.bridge.client.device_events"):
             client = _make_client(daemon_alive=True)
             # Not in standby
             await client._on_standby_play_detected()
@@ -457,54 +457,54 @@ class TestGroupAutoWake:
         client.player_name = "Speaker-A"
         client.status = DeviceStatus()
         client.status.update({"bt_standby": True, "group_id": "group-1"})
-        client._wake_from_standby = fake_wake
+        client.wake_from_standby = fake_wake
 
-        import sendspin_bridge.bridge.state as state
+        from sendspin_bridge.services.lifecycle import standby_wake
 
         loop = asyncio.get_running_loop()
         with (
-            patch.object(state, "_get_registry_active_clients_snapshot", return_value=[client]),
-            patch.object(state, "get_main_loop", return_value=loop),
+            patch.object(standby_wake, "get_active_clients_snapshot", return_value=[client]),
+            patch.object(standby_wake, "get_main_loop", return_value=loop),
         ):
-            state._check_group_auto_wake({"group-1": {"state": "playing"}})
+            standby_wake.check_group_auto_wake({"group-1": {"state": "playing"}})
             await asyncio.sleep(0.05)
 
         assert wake_called
 
     def test_group_auto_wake_noop_when_not_playing(self):
         """No wake when group state is idle."""
-        import sendspin_bridge.bridge.state as state
         from sendspin_bridge.bridge.client import DeviceStatus
+        from sendspin_bridge.services.lifecycle import standby_wake
 
         client = MagicMock()
         client.status = DeviceStatus()
         client.status.update({"bt_standby": True, "group_id": "group-1"})
 
         with (
-            patch.object(state, "_get_registry_active_clients_snapshot", return_value=[client]),
-            patch.object(state, "get_main_loop", return_value=MagicMock()),
+            patch.object(standby_wake, "get_active_clients_snapshot", return_value=[client]),
+            patch.object(standby_wake, "get_main_loop", return_value=MagicMock()),
         ):
-            state._check_group_auto_wake({"group-1": {"state": "idle"}})
+            standby_wake.check_group_auto_wake({"group-1": {"state": "idle"}})
 
         # No playing groups → no wake attempted
-        client._wake_from_standby.assert_not_called()
+        client.wake_from_standby.assert_not_called()
 
     def test_group_auto_wake_noop_when_not_standby(self):
         """Client not in standby is not woken even if group is playing."""
-        import sendspin_bridge.bridge.state as state
         from sendspin_bridge.bridge.client import DeviceStatus
+        from sendspin_bridge.services.lifecycle import standby_wake
 
         client = MagicMock()
         client.status = DeviceStatus()
         client.status.update({"bt_standby": False, "group_id": "group-1"})
 
         with (
-            patch.object(state, "_get_registry_active_clients_snapshot", return_value=[client]),
-            patch.object(state, "get_main_loop", return_value=MagicMock()),
+            patch.object(standby_wake, "get_active_clients_snapshot", return_value=[client]),
+            patch.object(standby_wake, "get_main_loop", return_value=MagicMock()),
         ):
-            state._check_group_auto_wake({"group-1": {"state": "playing"}})
+            standby_wake.check_group_auto_wake({"group-1": {"state": "playing"}})
 
-        client._wake_from_standby.assert_not_called()
+        client.wake_from_standby.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_solo_player_auto_wake_by_player_id(self):
@@ -522,25 +522,25 @@ class TestGroupAutoWake:
         client.player_id = "solo-player-abc"
         client.status = DeviceStatus()
         client.status.update({"bt_standby": True})  # No group_id
-        client._wake_from_standby = fake_wake
+        client.wake_from_standby = fake_wake
 
-        import sendspin_bridge.bridge.state as state
+        from sendspin_bridge.services.lifecycle import standby_wake
 
         loop = asyncio.get_running_loop()
         with (
-            patch.object(state, "_get_registry_active_clients_snapshot", return_value=[client]),
-            patch.object(state, "get_main_loop", return_value=loop),
+            patch.object(standby_wake, "get_active_clients_snapshot", return_value=[client]),
+            patch.object(standby_wake, "get_main_loop", return_value=loop),
         ):
             # now_playing keyed by player_id (how MA monitor caches solo players)
-            state._check_group_auto_wake({"solo-player-abc": {"state": "playing"}})
+            standby_wake.check_group_auto_wake({"solo-player-abc": {"state": "playing"}})
             await asyncio.sleep(0.05)
 
         assert wake_called
 
     def test_solo_player_no_wake_when_idle(self):
         """Solo player is NOT woken when now_playing keyed by player_id is idle."""
-        import sendspin_bridge.bridge.state as state
         from sendspin_bridge.bridge.client import DeviceStatus
+        from sendspin_bridge.services.lifecycle import standby_wake
 
         client = MagicMock()
         client.player_name = "Solo-Speaker"
@@ -549,12 +549,12 @@ class TestGroupAutoWake:
         client.status.update({"bt_standby": True})  # No group_id
 
         with (
-            patch.object(state, "_get_registry_active_clients_snapshot", return_value=[client]),
-            patch.object(state, "get_main_loop", return_value=MagicMock()),
+            patch.object(standby_wake, "get_active_clients_snapshot", return_value=[client]),
+            patch.object(standby_wake, "get_main_loop", return_value=MagicMock()),
         ):
-            state._check_group_auto_wake({"solo-player-abc": {"state": "idle"}})
+            standby_wake.check_group_auto_wake({"solo-player-abc": {"state": "idle"}})
 
-        client._wake_from_standby.assert_not_called()
+        client.wake_from_standby.assert_not_called()
 
 
 # ── Issue #608: park auto_disconnect speakers on unexpected disconnect ──────
@@ -566,7 +566,7 @@ class TestUnexpectedDisconnectStandby:
     @pytest.mark.asyncio
     async def test_auto_disconnect_parks_on_null_sink_without_bt_disconnect(self):
         with (
-            patch("sendspin_bridge.bridge.client._state") as state_mock,
+            patch("sendspin_bridge.bridge.client.device_events") as state_mock,
             patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock,
             patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock,
         ):
@@ -605,7 +605,7 @@ class TestStartInStandby:
     @pytest.mark.asyncio
     async def test_start_in_standby_sets_flag_and_starts_daemon_on_null_sink(self):
         with (
-            patch("sendspin_bridge.bridge.client._state") as state_mock,
+            patch("sendspin_bridge.bridge.client.device_events") as state_mock,
             patch("sendspin_bridge.services.audio.pulse.aensure_null_sink", new_callable=AsyncMock) as ensure_mock,
         ):
             ensure_mock.return_value = True

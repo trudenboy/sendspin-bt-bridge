@@ -276,7 +276,7 @@ class BluetoothManager:
         self.paired: bool | None = None
         self._connect_lock = threading.Lock()  # prevents concurrent connect_device() calls
         self._cancel_reconnect = threading.Event()
-        self._standby_wake_event: asyncio.Event | None = None  # set by _wake_from_standby to unblock monitor
+        self._standby_wake_event: asyncio.Event | None = None  # set by wake_from_standby to unblock monitor
         # Counts consecutive connect_device() failures where BlueZ has no
         # current device object (is_device_paired() returns None). After
         # _PAIRED_UNKNOWN_THRESHOLD consecutive observations we force-remove
@@ -1827,9 +1827,9 @@ class BluetoothManager:
     ) -> None:
         if not self.host:
             return
-        import sendspin_bridge.bridge.state as _state
+        from sendspin_bridge.services.diagnostics import device_events
 
-        _state.publish_device_event(
+        device_events.publish_device_event(
             getattr(self.host, "player_id", "") or self.device_name,
             event_type,
             level=level,

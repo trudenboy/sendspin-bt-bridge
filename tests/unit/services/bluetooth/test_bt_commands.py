@@ -29,7 +29,7 @@ def fake_client():
         # Async coroutine stubs that just return immediately.  We patch
         # _schedule_coroutine in tests where actual scheduling matters.
         _enter_standby=lambda: _make_resolved_coro(),
-        _wake_from_standby=lambda: _make_resolved_coro(),
+        wake_from_standby=lambda: _make_resolved_coro(),
         _enter_power_save=lambda: _make_resolved_coro(),
         _exit_power_save=lambda: _make_resolved_coro(),
         set_bt_management_enabled=MagicMock(),
@@ -433,8 +433,8 @@ def test_apply_device_config_change_rejects_unknown_player(monkeypatch):
 
 
 def test_schedule_coroutine_no_loop_returns_503(monkeypatch):
-    import sendspin_bridge.bridge.state as live_state
     import sendspin_bridge.services.bluetooth.bt_commands as bt
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as live_state
 
     monkeypatch.setattr(live_state, "get_main_loop", lambda: None)
 

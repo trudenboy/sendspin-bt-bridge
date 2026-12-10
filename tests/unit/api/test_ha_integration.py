@@ -688,7 +688,10 @@ def test_status_events_streams_typed_events_until_its_lifetime(client, monkeypat
     import time
 
     import sendspin_bridge.api.routers.compat_ha as compat
-    from sendspin_bridge.bridge.state import get_internal_event_publisher, publish_internal_event
+    from sendspin_bridge.services.diagnostics.device_events import (
+        get_internal_event_publisher,
+        publish_internal_event,
+    )
 
     # Room to subscribe before the stream closes on a loaded runner.
     monkeypatch.setattr(compat, "_EVENT_SSE_MAX_LIFETIME", 4.0)

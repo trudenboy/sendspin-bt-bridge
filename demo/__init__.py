@@ -380,7 +380,11 @@ def install() -> None:
     # 1. Patch BluetoothManager class
     # ------------------------------------------------------------------
     import sendspin_bridge.bluetooth.manager as bluetooth_manager
-    import sendspin_bridge.bridge.state as _st
+    import sendspin_bridge.services.bluetooth.adapter_names as _adapter_names
+    import sendspin_bridge.services.bluetooth.device_registry as _device_registry
+    import sendspin_bridge.services.lifecycle.async_job_state as _async_job_state
+    import sendspin_bridge.services.lifecycle.bridge_runtime_state as _bridge_runtime_state
+    import sendspin_bridge.services.music_assistant.ma_runtime_state as _ma_runtime_state
     from demo.bt_manager import DemoBluetoothManager
     from demo.fixtures import (
         DEMO_ADAPTER_NAMES,
@@ -474,7 +478,7 @@ def install() -> None:
                         return deepcopy(item)
         return None
 
-    _st.set_runtime_mode_info(
+    _bridge_runtime_state.set_runtime_mode_info(
         {
             "mode": "demo",
             "is_mocked": True,
@@ -517,12 +521,14 @@ def install() -> None:
             ],
         }
     )
-    _st.set_ma_api_credentials(DEMO_MA_URL, DEMO_MA_TOKEN)
-    _st.set_ma_server_version(str(DEMO_MA_SERVER_INFO["version"]))
-    _st.set_ma_groups(deepcopy(DEMO_MA_NAME_MAP), deepcopy(DEMO_MA_ALL_GROUPS))
-    _st.set_ma_connected(True)
-    _st.replace_ma_now_playing({queue_id: deepcopy(data) for queue_id, data in DEMO_MA_NOW_PLAYING.items()})
-    _st.set_update_available(deepcopy(DEMO_UPDATE_INFO))
+    _ma_runtime_state.set_ma_api_credentials(DEMO_MA_URL, DEMO_MA_TOKEN)
+    _ma_runtime_state.set_ma_server_version(str(DEMO_MA_SERVER_INFO["version"]))
+    _ma_runtime_state.set_ma_groups(deepcopy(DEMO_MA_NAME_MAP), deepcopy(DEMO_MA_ALL_GROUPS))
+    _ma_runtime_state.set_ma_connected(True)
+    _ma_runtime_state.replace_ma_now_playing(
+        {queue_id: deepcopy(data) for queue_id, data in DEMO_MA_NOW_PLAYING.items()}
+    )
+    _async_job_state.set_update_available(deepcopy(DEMO_UPDATE_INFO))
 
     demo_dbus_path = "/tmp/sendspin-demo-dbus.sock"
     try:
@@ -690,8 +696,7 @@ def install() -> None:
             # Propagate to other group members (in real system MA does this via WS)
             gid = self.status.get("group_id")
             if gid:
-                with _st.clients_lock:
-                    peers = list(_st.clients)
+                peers = _device_registry.get_active_clients_snapshot()
                 for peer in peers:
                     if peer is not self and peer.status.get("group_id") == gid:
                         peer._update_status({"playing": is_play, "audio_streaming": is_play})
@@ -874,7 +879,7 @@ def install() -> None:
     # ------------------------------------------------------------------
     # 6. Patch state module
     # ------------------------------------------------------------------
-    _st.get_adapter_name = lambda mac: _adapter_names_by_mac.get(str(mac).upper())  # type: ignore[assignment]
+    _adapter_names.get_adapter_name = lambda mac: _adapter_names_by_mac.get(str(mac).upper())  # type: ignore[assignment]
 
     # ------------------------------------------------------------------
     # 7. Config, runtime label, updates and the emulated restart
@@ -900,8 +905,8 @@ def install() -> None:
     _bridge_control.detect_runtime = (  # type: ignore[assignment]
         lambda: "systemd" if _demo_enabled() else _original_bridge_detect_runtime()
     )
-    _original_detect_installation = _st.detect_installation_type
-    _st.detect_installation_type = (  # type: ignore[assignment]
+    _original_detect_installation = _bridge_runtime_state.detect_installation_type
+    _bridge_runtime_state.detect_installation_type = (  # type: ignore[assignment]
         lambda: "systemd" if _demo_enabled() else _original_detect_installation()
     )
 
@@ -927,7 +932,7 @@ def install() -> None:
     def _simulate_demo_restart() -> None:
         if not _demo_enabled():
             return
-        from sendspin_bridge.bridge.state import (
+        from sendspin_bridge.services.lifecycle.bridge_runtime_state import (
             complete_startup_progress,
             reset_startup_progress,
             update_startup_progress,
@@ -969,7 +974,7 @@ def install() -> None:
         complete_startup_progress(
             "Demo restart complete",
             details={
-                "active_clients": len(_st.clients),
+                "active_clients": len(_device_registry.get_active_clients_snapshot()),
                 "ma_monitor_enabled": True,
                 "demo_mode": True,
                 "emulated_restart": True,
@@ -995,7 +1000,7 @@ def install() -> None:
 
     def _demo_collect_subprocess_info() -> list[dict]:
         info = []
-        for idx, client in enumerate(_st.clients, start=1):
+        for idx, client in enumerate(_device_registry.get_active_clients_snapshot(), start=1):
             status = getattr(client, "status", {}) or {}
             is_running = (
                 client.is_running() if hasattr(client, "is_running") else bool(getattr(client, "_daemon_proc", None))
@@ -1132,8 +1137,7 @@ def install() -> None:
 
     def _sync_queue_state_to_clients(queue_id: str, now_playing: dict[str, object]) -> None:
         """Mirror demo queue changes back onto runtime device status fields."""
-        with _st.clients_lock:
-            peers = list(_st.clients)
+        peers = _device_registry.get_active_clients_snapshot()
         track_duration_ms = _seconds_value_to_ms(now_playing.get("duration"), None)
         track_progress_ms = _seconds_value_to_ms(now_playing.get("elapsed"), 0) or 0
         for peer in peers:
@@ -1157,13 +1161,13 @@ def install() -> None:
         async def run(self) -> None:
             import time as _time
 
-            _st.set_ma_connected(True)
+            _ma_runtime_state.set_ma_connected(True)
             # Populate initial now-playing
             for sg_id, np_data in DEMO_MA_NOW_PLAYING.items():
                 data = dict(np_data)
                 data["elapsed_updated_at"] = _time.time()
-                _st.set_ma_now_playing_for_group(sg_id, data)
-            _st.set_ma_server_version(str(DEMO_MA_SERVER_INFO["version"]))
+                _ma_runtime_state.set_ma_now_playing_for_group(sg_id, data)
+            _ma_runtime_state.set_ma_server_version(str(DEMO_MA_SERVER_INFO["version"]))
             logger.info("[demo] MA monitor connected (simulated)")
             # Keep alive
             while True:
@@ -1186,7 +1190,7 @@ def install() -> None:
         if not sg_id:
             return {"accepted": False, "queue_id": "", "error": "no queue available"}
 
-        np = _st.get_ma_now_playing_for_group(sg_id) or {}
+        np = _ma_runtime_state.get_ma_now_playing_for_group(sg_id) or {}
         queue_name = str(np.get("syncgroup_name") or sg_id)
         current_index = int(np.get("queue_index", 0) or 0)
         connected = bool(np.get("connected", True))
@@ -1232,7 +1236,7 @@ def install() -> None:
 
         accepted_at = _time.time()
         np["elapsed_updated_at"] = accepted_at
-        _st.set_ma_now_playing_for_group(sg_id, np)
+        _ma_runtime_state.set_ma_now_playing_for_group(sg_id, np)
         _sync_queue_state_to_clients(sg_id, np)
         logger.debug("[demo] queue cmd: %s value=%s → %s", action, value, sg_id)
         return {

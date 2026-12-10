@@ -127,9 +127,9 @@ async def _settle():
 
 @pytest.fixture
 async def lifecycle_env(monkeypatch):
-    from sendspin_bridge.bridge import state as bridge_state
     from sendspin_bridge.bridge.client import SendspinClient
     from sendspin_bridge.services.bluetooth import device_registry
+    from sendspin_bridge.services.lifecycle import bridge_runtime_state as bridge_state
 
     envs = []
 

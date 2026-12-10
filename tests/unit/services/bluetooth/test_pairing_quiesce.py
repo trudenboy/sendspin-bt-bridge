@@ -37,11 +37,11 @@ class _FakeClient:
 
 @pytest.fixture
 def fake_clients_state(monkeypatch):
-    """Stub ``state.get_clients_snapshot`` to return an in-test list."""
-    import sendspin_bridge.bridge.state as _state
+    """Stub ``device_registry.get_active_clients_snapshot`` to return an in-test list."""
+    from sendspin_bridge.services.bluetooth import device_registry
 
     fake_clients: list = []
-    monkeypatch.setattr(_state, "get_clients_snapshot", lambda: list(fake_clients))
+    monkeypatch.setattr(device_registry, "get_active_clients_snapshot", lambda: list(fake_clients))
     return fake_clients
 
 

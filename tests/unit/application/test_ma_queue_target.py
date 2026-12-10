@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 import sendspin_bridge.application.music_assistant.playback as ma_playback
-import sendspin_bridge.bridge.state as state
+import sendspin_bridge.services.music_assistant.ma_runtime_state as state
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
 
 
