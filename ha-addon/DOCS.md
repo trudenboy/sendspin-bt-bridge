@@ -98,11 +98,6 @@ Important:
 | `log_level` | list | `info` | Logging verbosity: `info` or `debug`. Use `debug` when troubleshooting. |
 
 Audio tuning (PulseAudio latency, codec preference, reconnect interval) and Music Assistant credentials are managed in the bridge's web UI: add-on options set the bridge up before its UI is reachable.
-### Music Assistant API options
-
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `volume_via_ma` | bool | `true` | Route volume commands through the MA API instead of controlling PulseAudio directly. Keeps MA and the speaker in sync. |
 
 The Music Assistant panel is reconfigurable: you can return to
 **Configuration → Music Assistant** at any time to reconnect the bridge, point

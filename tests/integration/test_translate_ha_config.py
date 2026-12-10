@@ -743,7 +743,7 @@ def test_translation_drops_legacy_global_pairing_flags(tmp_path):
 def test_translation_preserves_other_config_only_settings(tmp_path):
     """Same gap affects every other web-UI-managed field that the
     addon schema doesn't expose: AUTH_ENABLED, BRUTE_FORCE_PROTECTION,
-    MA_WEBSOCKET_MONITOR, AUTO_UPDATE, CHECK_UPDATES, SMOOTH_RESTART,
+    AUTO_UPDATE, CHECK_UPDATES, SMOOTH_RESTART,
     TRUSTED_PROXIES.  All reach config.json via POST /api/config from
     the bridge UI.  Pin them here so addon restarts can't silently
     clobber operator choices, and surface the regression now so we
@@ -753,7 +753,6 @@ def test_translation_preserves_other_config_only_settings(tmp_path):
         {
             "AUTH_ENABLED": True,
             "BRUTE_FORCE_PROTECTION": False,
-            "MA_WEBSOCKET_MONITOR": False,
             "AUTO_UPDATE": True,
             "CHECK_UPDATES": False,
             "SMOOTH_RESTART": False,
@@ -772,7 +771,6 @@ def test_translation_preserves_other_config_only_settings(tmp_path):
     cfg = _read_json(tmp_path / "config.json")
     assert cfg["AUTH_ENABLED"] is True
     assert cfg["BRUTE_FORCE_PROTECTION"] is False
-    assert cfg["MA_WEBSOCKET_MONITOR"] is False
     assert cfg["AUTO_UPDATE"] is True
     assert cfg["CHECK_UPDATES"] is False
     assert cfg["SMOOTH_RESTART"] is False

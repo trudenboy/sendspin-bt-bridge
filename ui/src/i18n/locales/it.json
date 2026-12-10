@@ -1098,18 +1098,6 @@
         "label": "Solo il Music Assistant di questo bridge",
         "help": "Rifiuta qualsiasi altro Music Assistant che tenti di prendere un altoparlante. Si applica quando il bridge conosce il proprio Music Assistant (un indirizzo del server o l’URL dell’API di Music Assistant)."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Volume tramite Music Assistant",
-        "help": "Le modifiche al volume passano da Music Assistant, così i suoi cursori restano allineati."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Disattiva audio tramite Music Assistant",
-        "help": "La disattivazione dell’audio passa da Music Assistant, così i suoi lettori mostrano lo stesso stato."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Aggiornamenti in tempo reale da Music Assistant",
-        "help": "Mantiene una connessione aperta per brano in riproduzione, coda e cambi di gruppo."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "Rinnova l’accesso automaticamente",
         "help": "Aggiorna in background l’accesso a Music Assistant quando scade."

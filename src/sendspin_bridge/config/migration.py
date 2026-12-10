@@ -631,7 +631,6 @@ def _normalize_loaded_config(config: dict, *, defaults: Mapping[str, Any]) -> No
         "AUTH_ENABLED",
         "BRUTE_FORCE_PROTECTION",
         "MA_AUTO_SILENT_AUTH",
-        "MA_WEBSOCKET_MONITOR",
         "SMOOTH_RESTART",
         "AUTO_UPDATE",
         "CHECK_UPDATES",

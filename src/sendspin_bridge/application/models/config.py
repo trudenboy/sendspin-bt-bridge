@@ -337,18 +337,6 @@ class BridgeConfig(BaseModel):
     """
     HA add-on mode: slug of a Music Assistant add-on from a custom repository the bridge may sign in through (official and local add-ons need no entry).
     """
-    MA_WEBSOCKET_MONITOR: bool | None = True
-    """
-    Enable persistent WebSocket connection to MA for real-time updates.
-    """
-    VOLUME_VIA_MA: bool | None = True
-    """
-    Route volume commands through Music Assistant API.
-    """
-    MUTE_VIA_MA: bool | None = True
-    """
-    Route mute commands through Music Assistant API.
-    """
     SMOOTH_RESTART: bool | None = True
     """
     Enable smooth daemon restart (reconnect IPC instead of full restart).

@@ -1098,18 +1098,6 @@
         "label": "이 브리지의 Music Assistant만 허용",
         "help": "스피커를 가져가려는 다른 Music Assistant를 거부합니다. 브리지가 자체 Music Assistant(서버 주소 또는 Music Assistant API URL)를 알게 된 후 적용됩니다."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Music Assistant를 통한 볼륨",
-        "help": "볼륨 변경이 Music Assistant를 거치므로 해당 슬라이더가 함께 동기화됩니다."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Music Assistant를 통한 음소거",
-        "help": "음소거가 Music Assistant를 거치므로 해당 플레이어에도 같은 상태가 표시됩니다."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Music Assistant 실시간 업데이트",
-        "help": "재생 중 항목, 대기열, 그룹 변경을 위해 연결을 유지합니다."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "로그인 자동 갱신",
         "help": "Music Assistant 로그인이 만료되면 백그라운드에서 갱신합니다."

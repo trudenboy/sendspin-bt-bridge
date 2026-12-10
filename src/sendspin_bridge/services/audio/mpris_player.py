@@ -525,3 +525,74 @@ def _metadata_to_variant_dict(metadata: dict[str, Any], Variant: Any) -> dict[st
         else:
             out[key] = Variant("s", str(value))
     return out
+
+
+def status_to_mpris_playback_status(status: dict[str, Any]) -> str:
+    """Derive MPRIS PlaybackStatus from native Sendspin daemon status."""
+    if status.get("playing"):
+        return "Playing"
+    if str(status.get("current_track") or status.get("track_title") or "").strip():
+        return "Paused"
+    return "Stopped"
+
+
+def build_mpris_metadata_from_status(status: dict[str, Any]) -> dict[str, Any]:
+    """Build BlueZ-compatible MPRIS Metadata dict from native Sendspin status."""
+    md: dict[str, Any] = {}
+    title = str(status.get("current_track") or status.get("track_title") or "").strip()
+    if title:
+        md["xesam:title"] = title
+    artist = str(status.get("current_artist") or status.get("track_artist") or "").strip()
+    if artist:
+        md["xesam:artist"] = [artist]
+    album = str(status.get("current_album") or status.get("track_album") or "").strip()
+    if album:
+        md["xesam:album"] = album
+    art_url = str(status.get("artwork_url") or "").strip()
+    if art_url:
+        md["mpris:artUrl"] = art_url
+    duration_ms = status.get("track_duration_ms") or 0
+    try:
+        duration_us = int(float(duration_ms) * 1000)
+    except (TypeError, ValueError):
+        duration_us = 0
+    if duration_us > 0:
+        md["mpris:length"] = duration_us
+    return md
+
+
+async def sync_status_to_mpris(
+    mac: str | None,
+    status: dict[str, Any],
+    registry: MprisRegistry | None = None,
+    *,
+    sync_volume: bool = False,
+) -> None:
+    """Push native Sendspin playback state, metadata, and volume to an MprisPlayer."""
+    if not mac:
+        return
+    reg = registry if registry is not None else get_registry()
+    player = reg.get(mac)
+    if player is None:
+        return
+
+    playback_status = status_to_mpris_playback_status(status)
+    try:
+        await player.set_playback_status(playback_status)
+    except Exception as exc:
+        logger.debug("MPRIS set_playback_status for %s failed: %s", mac, exc)
+
+    metadata = build_mpris_metadata_from_status(status)
+    if metadata or (getattr(player, "_state", None) and getattr(player._state, "metadata", None)):
+        try:
+            await player.set_metadata(metadata)
+        except Exception as exc:
+            logger.debug("MPRIS set_metadata for %s failed: %s", mac, exc)
+
+    if sync_volume:
+        volume = status.get("volume")
+        if isinstance(volume, int) and not isinstance(volume, bool):
+            try:
+                await player.set_volume(volume)
+            except Exception as exc:
+                logger.debug("MPRIS set_volume for %s failed: %s", mac, exc)

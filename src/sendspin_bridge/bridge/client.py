@@ -908,6 +908,7 @@ class SendspinClient:
         and D-Bus callback thread. Callbacks are invoked OUTSIDE the lock to avoid deadlocks.
         """
         recorded_events: list[dict[str, object]] = []
+        mpris_snapshot: dict[str, object] | None = None
         if "artwork_url" in updates:
             raw_art = updates.get("artwork_url")
             if isinstance(raw_art, str) and raw_art.strip():
@@ -920,6 +921,16 @@ class SendspinClient:
                 now=time.monotonic(),
             )
             self.status.update(updates)
+            if updates.keys() & {
+                "playing",
+                "current_track",
+                "current_artist",
+                "current_album",
+                "artwork_url",
+                "track_duration_ms",
+                "volume",
+            }:
+                mpris_snapshot = self.status.copy()
             if updates.get("timing_sampled_at"):
                 self._timing_history.append(
                     {
@@ -968,7 +979,34 @@ class SendspinClient:
             self._apply_idle_actions(self._idle_machine.on_sink_mute_change(IdlePlaybackState.from_status(self.status)))
         if "playout" in updates:
             self._take_air_host_offset(updates["playout"])
+        if mpris_snapshot is not None:
+            self._sync_mpris_status(mpris_snapshot, sync_volume=("volume" in updates))
         self.sync_air_subscription()
+
+    def _sync_mpris_status(self, snapshot: dict[str, object], *, sync_volume: bool = False) -> None:
+        """Schedule AVRCP/MPRIS property sync from native Sendspin status."""
+        mac = getattr(self.bt_manager, "mac_address", None) if self.bt_manager is not None else None
+        if not mac:
+            return
+        try:
+            from sendspin_bridge.services.audio.mpris_player import get_registry, sync_status_to_mpris
+
+            reg = get_registry()
+            if reg.get(mac) is None:
+                return
+            coro = sync_status_to_mpris(mac, snapshot, reg, sync_volume=sync_volume)
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                main_loop = _state.get_main_loop()
+                if main_loop is not None and main_loop.is_running():
+                    asyncio.run_coroutine_threadsafe(coro, main_loop)
+                else:
+                    coro.close()
+                return
+            loop.create_task(coro)
+        except Exception as exc:
+            logger.debug("[%s] Failed to schedule MPRIS status sync: %s", self.player_name, exc)
 
     # ── Air sensor subscription ──────────────────────────────────────────
 

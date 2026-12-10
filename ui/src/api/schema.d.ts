@@ -2892,18 +2892,6 @@ export interface components {
              */
             MA_USERNAME?: string | null;
             /**
-             * Ma Websocket Monitor
-             * @description Enable persistent WebSocket connection to MA for real-time updates.
-             * @default true
-             */
-            MA_WEBSOCKET_MONITOR?: boolean | null;
-            /**
-             * Mute Via Ma
-             * @description Route mute commands through Music Assistant API.
-             * @default true
-             */
-            MUTE_VIA_MA?: boolean | null;
-            /**
              * Playout Diag
              * @description Playback clock diagnostics: let the audio sink provide its own clock so the log's Clock diag line also reports the sink's audio clock rate. Playback timing is unchanged. The SENDSPIN_PLAYOUT_DIAG environment variable overrides it.
              * @default false
@@ -3038,12 +3026,6 @@ export interface components {
              * @default stable
              */
             UPDATE_CHANNEL?: components["schemas"]["UPDATECHANNEL"] | null;
-            /**
-             * Volume Via Ma
-             * @description Route volume commands through Music Assistant API.
-             * @default true
-             */
-            VOLUME_VIA_MA?: boolean | null;
             /**
              * Web Host
              * @description Web UI bind IP/host. null = use WEB_HOST env var or 0.0.0.0.

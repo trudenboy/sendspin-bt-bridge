@@ -301,8 +301,7 @@ def _save_ma_token_and_rediscover(ma_url: str, ma_token: str, username: str = ""
     if loop:
         # Starts the monitor too when the bridge booted without credentials:
         # otherwise the header kept saying "not connected" until a restart.
-        if load_config().get("MA_WEBSOCKET_MONITOR", True):
-            ensure_monitor_started(loop, ma_url, ma_token)
+        ensure_monitor_started(loop, ma_url, ma_token)
         try:
             asyncio.run_coroutine_threadsafe(
                 _rediscover_after_login(ma_url, ma_token, _bridge_players_snapshot()), loop

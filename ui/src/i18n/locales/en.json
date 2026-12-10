@@ -1098,18 +1098,6 @@
         "label": "Only this bridge's Music Assistant",
         "help": "Turn away any other Music Assistant that tries to take a speaker. Applies once the bridge knows its own Music Assistant (a server address or the Music Assistant API URL)."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Volume through Music Assistant",
-        "help": "Volume changes go through Music Assistant so its sliders stay in step."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Mute through Music Assistant",
-        "help": "Muting goes through Music Assistant so its players show the same state."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Live updates from Music Assistant",
-        "help": "Keep a connection open for now playing, queue and group changes."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "Renew sign-in automatically",
         "help": "Refresh the Music Assistant sign-in in the background when it expires."

@@ -38,14 +38,6 @@ def _poll_answering(monkeypatch, queues: list[dict]) -> None:
         "sendspin_bridge.services.music_assistant.ma_monitor._find_syncgroup_queues",
         _no_syncgroup_queues,
     )
-    monkeypatch.setattr(
-        "sendspin_bridge.services.music_assistant.ma_monitor._find_solo_player_queues",
-        lambda _q: [],
-    )
-    monkeypatch.setattr(
-        "sendspin_bridge.services.music_assistant.ma_monitor._active_bridge_clients",
-        lambda: [],
-    )
 
 
 def test_a_poll_that_finds_nothing_clears_what_it_replaced(monkeypatch):

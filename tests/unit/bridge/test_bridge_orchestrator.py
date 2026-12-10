@@ -487,7 +487,6 @@ async def test_initialize_ma_integration_autodetects_addon_url(monkeypatch):
     config_data = {
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
-        "MA_WEBSOCKET_MONITOR": False,
     }
 
     bootstrap = await orchestrator.initialize_ma_integration(config_data, [], server_host="ma-host.local")
@@ -525,7 +524,6 @@ async def test_initialize_ma_integration_discovers_groups_and_starts_monitor(mon
         {
             "MA_API_URL": "http://ma.local:8095",
             "MA_API_TOKEN": "token",
-            "MA_WEBSOCKET_MONITOR": True,
         },
         clients,
         server_host="music-assistant.local",
@@ -559,12 +557,15 @@ async def test_initialize_ma_integration_delegates_state_publication(monkeypatch
         )
 
     monkeypatch.setattr("sendspin_bridge.services.music_assistant.ma_client.discover_ma_groups", fake_discover)
+    monkeypatch.setattr(
+        "sendspin_bridge.services.music_assistant.ma_monitor.start_monitor",
+        lambda _url, _token: SimpleNamespace(run=lambda: asyncio.sleep(3600)),
+    )
 
-    await orchestrator.initialize_ma_integration(
+    bootstrap = await orchestrator.initialize_ma_integration(
         {
             "MA_API_URL": "http://ma.local:8095",
             "MA_API_TOKEN": "token",
-            "MA_WEBSOCKET_MONITOR": False,
         },
         [SimpleNamespace(player_id="sendspin-kitchen", player_name="Kitchen")],
         server_host="music-assistant.local",
@@ -574,7 +575,11 @@ async def test_initialize_ma_integration_delegates_state_publication(monkeypatch
     assert lifecycle_state.calls[-1][1]["ma_api_url"] == "http://ma.local:8095"
     assert lifecycle_state.calls[-1][1]["ma_api_token"] == "token"
     assert lifecycle_state.calls[-1][1]["groups_loaded"] is True
-    assert lifecycle_state.calls[-1][1]["monitor_enabled"] is False
+    assert lifecycle_state.calls[-1][1]["monitor_enabled"] is True
+    if bootstrap.ma_monitor_task is not None:
+        bootstrap.ma_monitor_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await bootstrap.ma_monitor_task
 
 
 @pytest.mark.asyncio
@@ -594,7 +599,6 @@ async def test_initialize_ma_integration_delegates_to_ma_service():
     config_data = {
         "MA_API_URL": "http://ma.local:8095",
         "MA_API_TOKEN": "token",
-        "MA_WEBSOCKET_MONITOR": False,
     }
 
     bootstrap = await orchestrator.initialize_ma_integration(config_data, clients, server_host="ma-host.local")

@@ -1098,18 +1098,6 @@
         "label": "Uniquement le Music Assistant de ce pont",
         "help": "Refuser tout autre Music Assistant qui tente de prendre une enceinte. S’applique dès que le pont connaît son propre Music Assistant (une adresse de serveur ou l’URL de l’API Music Assistant)."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Volume via Music Assistant",
-        "help": "Les changements de volume passent par Music Assistant pour que ses curseurs restent synchronisés."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Muet via Music Assistant",
-        "help": "La mise en muet passe par Music Assistant pour que ses lecteurs affichent le même état."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Mises à jour en direct depuis Music Assistant",
-        "help": "Maintient une connexion ouverte pour la lecture en cours, la file d’attente et les changements de groupe."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "Renouveler la connexion automatiquement",
         "help": "Actualise en arrière-plan la session Music Assistant lorsqu’elle expire."

@@ -1098,18 +1098,6 @@
         "label": "Solo el Music Assistant de este puente",
         "help": "Rechaza cualquier otro Music Assistant que intente tomar un altavoz. Se aplica cuando el puente conoce su propio Music Assistant (una dirección de servidor o la URL de la API de Music Assistant)."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Volumen a través de Music Assistant",
-        "help": "Los cambios de volumen pasan por Music Assistant para que sus controles se mantengan sincronizados."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Silenciar a través de Music Assistant",
-        "help": "El silencio pasa por Music Assistant para que sus reproductores muestren el mismo estado."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Actualizaciones en vivo desde Music Assistant",
-        "help": "Mantén una conexión abierta para los cambios de reproducción, cola y grupos."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "Renovar el inicio de sesión automáticamente",
         "help": "Actualiza el inicio de sesión de Music Assistant en segundo plano cuando caduca."

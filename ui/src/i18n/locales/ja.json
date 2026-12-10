@@ -1098,18 +1098,6 @@
         "label": "このブリッジの Music Assistant のみ",
         "help": "スピーカーを取得しようとする他の Music Assistant を拒否します。ブリッジが自身の Music Assistant（サーバーアドレスまたは Music Assistant API の URL）を認識すると適用されます。"
       },
-      "VOLUME_VIA_MA": {
-        "label": "Music Assistant 経由の音量",
-        "help": "音量変更は Music Assistant を経由するため、スライダーが同期したままになります。"
-      },
-      "MUTE_VIA_MA": {
-        "label": "Music Assistant 経由のミュート",
-        "help": "ミュートは Music Assistant を経由するため、プレーヤーに同じ状態が表示されます。"
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Music Assistant からのライブ更新",
-        "help": "再生中の曲、キュー、グループの変更のために接続を維持します。"
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "サインインを自動更新",
         "help": "Music Assistant のサインインが期限切れになったら、バックグラウンドで更新します。"

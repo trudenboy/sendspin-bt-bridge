@@ -134,104 +134,6 @@ def _session_is_active(data: object) -> bool:
     return True
 
 
-# MA queue ``state`` strings → MPRIS PlaybackStatus.  Speakers (Bose,
-# Sony WH-1000XM, Yandex mini) only render one of {Playing, Paused,
-# Stopped}; any other string from MA collapses to Stopped so the display
-# doesn't render a blank state on transitions like "buffering".
-_MA_STATE_TO_MPRIS = {
-    "playing": "Playing",
-    "paused": "Paused",
-}
-
-
-def _ma_state_to_mpris_status(state: str | None) -> str:
-    return _MA_STATE_TO_MPRIS.get(str(state or "").strip().lower(), "Stopped")
-
-
-def _build_mpris_metadata(np: dict) -> dict:
-    """Translate flat now-playing dict to MPRIS Metadata dict.
-
-    Speakers expect the ``xesam:`` / ``mpris:`` namespaces; without these
-    keys the speaker display stays blank even when PlaybackStatus updates.
-    """
-    md: dict = {}
-    track = str(np.get("track") or "").strip()
-    if track:
-        md["xesam:title"] = track
-    artist = str(np.get("artist") or "").strip()
-    if artist:
-        md["xesam:artist"] = [artist]
-    album = str(np.get("album") or "").strip()
-    if album:
-        md["xesam:album"] = album
-    art_url = str(np.get("image_url") or "").strip()
-    if art_url:
-        md["mpris:artUrl"] = art_url
-    duration = np.get("duration") or 0
-    try:
-        duration_us = int(float(duration) * 1_000_000)
-    except (TypeError, ValueError):
-        duration_us = 0
-    if duration_us > 0:
-        md["mpris:length"] = duration_us
-    return md
-
-
-async def push_now_playing_to_mpris(fresh: dict, clients: list, registry) -> None:
-    """Forward MA now-playing snapshots to per-device MprisPlayer instances.
-
-    For each entry in *fresh*:
-      * If the key matches an MprisPlayer's ``player_id`` (solo case), push
-        directly to that player.
-      * Otherwise treat the key as a syncgroup_id and push to every
-        MprisPlayer attached to a client whose ``status.group_id`` matches.
-
-    Errors per-player are logged at debug and do not stop the overall
-    fan-out — one speaker dropping off the bus must not stall updates to
-    the rest.
-    """
-    if not fresh:
-        return
-    # Pre-compute the syncgroup → [MAC] mapping so we don't walk clients per entry.
-    syncgroup_macs: dict[str, list[str]] = {}
-    for client in clients:
-        bt = getattr(client, "bt_manager", None)
-        mac = getattr(bt, "mac_address", None) if bt is not None else None
-        if not mac:
-            continue
-        status = getattr(client, "status", {}) or {}
-        gid = status.get("group_id") if isinstance(status, dict) else None
-        if gid:
-            syncgroup_macs.setdefault(str(gid), []).append(str(mac))
-
-    for key, np in fresh.items():
-        if not isinstance(np, dict):
-            continue
-        status = _ma_state_to_mpris_status(np.get("state"))
-        metadata = _build_mpris_metadata(np)
-
-        targets: list = []
-        solo = registry.get_by_player_id(str(key)) if hasattr(registry, "get_by_player_id") else None
-        if solo is not None:
-            targets.append(solo)
-        else:
-            for mac in syncgroup_macs.get(str(key), []):
-                player = registry.get(mac)
-                if player is not None:
-                    targets.append(player)
-
-        for player in targets:
-            try:
-                await player.set_playback_status(status)
-            except Exception as exc:
-                logger.debug("MPRIS set_playback_status for %s failed: %s", player.mac, exc)
-            if metadata:
-                try:
-                    await player.set_metadata(metadata)
-                except Exception as exc:
-                    logger.debug("MPRIS set_metadata for %s failed: %s", player.mac, exc)
-
-
 def solo_queue_candidates(player_id: str | None) -> list[str]:
     """Return ordered MA solo queue IDs, the learned one first.
 
@@ -423,24 +325,6 @@ async def _find_syncgroup_queues(queues: list[dict]) -> list[dict]:
     result = [q for q in queues if q.get("queue_id") in group_ids and q.get("active")]
     if not result:
         result = [q for q in queues if q.get("queue_id") in group_ids]
-    return result
-
-
-def _find_solo_player_queues(queues: list[dict]) -> list[tuple[str, dict]]:
-    """Return (player_id, queue) pairs for ungrouped bridge clients with their own MA queue."""
-    groups = _state.get_ma_groups()
-    group_ids = {g["id"] for g in groups}
-    result = []
-    for client in _active_bridge_clients():
-        pid = getattr(client, "player_id", "")
-        if not pid or pid in group_ids:
-            continue  # already handled as syncgroup member
-        queue_candidates = set(solo_queue_candidates(pid))
-        for q in queues:
-            qid = q.get("queue_id", "")
-            if qid in queue_candidates:
-                result.append((pid, q))
-                break
     return result
 
 
@@ -1056,39 +940,14 @@ class MaMonitor:
             async def fetch_items(queue_id: str, limit: int = 1, offset: int = 0) -> list[dict]:
                 return await self._fetch_queue_items(ws, queue_id, limit=limit, offset=offset)
 
-            # Syncgroup players
+            # Syncgroup players (for Groups view; solo players use native Sendspin)
             syncgroup_queues = await _find_syncgroup_queues(queues)
             for q in syncgroup_queues:
                 np = _build_now_playing(q)
                 await _hydrate_missing_queue_neighbors(fetch_items, q, np)
                 fresh[np["syncgroup_id"]] = np
-            # Solo (ungrouped) players — keyed by their own player_id
-            for player_id, q in _find_solo_player_queues(queues):
-                np = _build_now_playing(q)
-                await _hydrate_missing_queue_neighbors(fetch_items, q, np)
-                np["syncgroup_id"] = player_id
-                fresh[player_id] = np
-            # Atomically replace to clear stale entries.  An answer with
-            # no queues in it is an answer: a speaker whose queue was
-            # removed used to keep reporting the queue it once had,
-            # because the cache was only replaced when there was
-            # something to put in it.
+            # Atomically replace to clear stale entries.
             _state.replace_ma_now_playing(fresh)
-            if fresh:
-                # Reverse-bridge: push playback state to per-device MprisPlayer
-                # so AVRCP-capable speakers (Bose, Sony WH-1000XM, Yandex
-                # mini) reflect MA's now-playing on their display/LEDs.
-                # Best-effort — failures here must not stop polling.
-                try:
-                    from sendspin_bridge.services.audio.mpris_player import get_registry as _get_mpris_registry
-
-                    await push_now_playing_to_mpris(
-                        fresh,
-                        _active_bridge_clients(),
-                        _get_mpris_registry(),
-                    )
-                except Exception as exc:
-                    logger.debug("MPRIS reverse-push failed: %s", exc)
             return
         except Exception as exc:
             logger.debug("MA monitor poll error: %s", exc)

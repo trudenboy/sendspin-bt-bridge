@@ -1526,32 +1526,6 @@
             "description": "Music Assistant username.",
             "title": "Ma Username"
           },
-          "MA_WEBSOCKET_MONITOR": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": true,
-            "description": "Enable persistent WebSocket connection to MA for real-time updates.",
-            "title": "Ma Websocket Monitor"
-          },
-          "MUTE_VIA_MA": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": true,
-            "description": "Route mute commands through Music Assistant API.",
-            "title": "Mute Via Ma"
-          },
           "PLAYOUT_DIAG": {
             "anyOf": [
               {
@@ -1865,19 +1839,6 @@
             ],
             "default": "stable",
             "description": "Software update channel."
-          },
-          "VOLUME_VIA_MA": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": true,
-            "description": "Route volume commands through Music Assistant API.",
-            "title": "Volume Via Ma"
           },
           "WEB_HOST": {
             "anyOf": [

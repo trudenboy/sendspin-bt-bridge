@@ -109,7 +109,6 @@ _RESTART_REQUIRED_FIELDS: frozenset[str] = frozenset(
         # Read when a player first starts; a running one has had its turn.
         "PULSE_SINK_RESET_ON_START",
         "MA_AUTO_SILENT_AUTH",
-        "MA_WEBSOCKET_MONITOR",
         "WEB_HOST",
         "WEB_PORT",
         "AUTH_ENABLED",
@@ -154,9 +153,12 @@ _IGNORED_FIELDS: frozenset[str] = frozenset(
         # through MA — sendspin's PulseVolumeController.start_monitoring
         # pushes external sink changes to MA directly, so the toggles are
         # obsolete.  Listed here so old config.json files don't trigger
-        # spurious reconfig actions on save.
+        # spurious reconfig actions on save.  MA_WEBSOCKET_MONITOR was
+        # removed in 3.3.1-beta.2: MaMonitor always runs whenever MA API
+        # credentials are configured.
         "VOLUME_VIA_MA",
         "MUTE_VIA_MA",
+        "MA_WEBSOCKET_MONITOR",
         # v2.65.0 — token list mutated only via /api/auth/tokens routes.
         # Treat like MA_ACCESS_TOKEN: a /api/config save that round-trips
         # the list must not produce any reconfig action.

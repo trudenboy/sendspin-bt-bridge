@@ -1098,18 +1098,6 @@
         "label": "Yalnızca bu köprünün Music Assistant’ı",
         "help": "Bir hoparlörü almaya çalışan diğer Music Assistant’ları reddet. Köprü kendi Music Assistant’ını (bir sunucu adresi veya Music Assistant API URL’si) öğrendikten sonra geçerli olur."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Music Assistant üzerinden ses düzeyi",
-        "help": "Ses düzeyi değişiklikleri Music Assistant üzerinden gider, böylece kaydırıcıları eşit kalır."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Music Assistant üzerinden sessize alma",
-        "help": "Sessize alma Music Assistant üzerinden gider, böylece oynatıcıları aynı durumu gösterir."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Music Assistant’tan canlı güncellemeler",
-        "help": "Çalan parça, kuyruk ve grup değişiklikleri için bağlantıyı açık tut."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "Oturumu otomatik yenile",
         "help": "Music Assistant oturumunu süresi dolduğunda arka planda yenile."

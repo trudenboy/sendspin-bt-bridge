@@ -963,7 +963,6 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
         "AUTH_ENABLED",
         "BRUTE_FORCE_PROTECTION",
         "MA_AUTO_SILENT_AUTH",
-        "MA_WEBSOCKET_MONITOR",
         "HA_AREA_NAME_ASSIST_ENABLED",
         "SMOOTH_RESTART",
         "AUTO_UPDATE",

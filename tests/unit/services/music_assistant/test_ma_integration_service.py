@@ -17,7 +17,6 @@ async def test_initialize_autodetects_addon_url_and_warns_when_token_missing(mon
             {
                 "MA_API_URL": "",
                 "MA_API_TOKEN": "",
-                "MA_WEBSOCKET_MONITOR": False,
             },
             [],
             server_host="ma-host.local",
@@ -56,7 +55,6 @@ async def test_initialize_discovers_groups_and_starts_monitor(monkeypatch):
         {
             "MA_API_URL": "http://ma.local:8095",
             "MA_API_TOKEN": "token",
-            "MA_WEBSOCKET_MONITOR": True,
         },
         [type("Client", (), {"player_id": "sendspin-kitchen", "player_name": "Kitchen"})()],
         server_host="music-assistant.local",

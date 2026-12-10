@@ -40,7 +40,6 @@ def _build_minimal_options() -> dict[str, object]:
         "bluetooth_adapters": [],
         "tz": "UTC",
         "log_level": "info",
-        "volume_via_ma": True,
     }
 
 

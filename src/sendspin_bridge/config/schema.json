@@ -336,21 +336,6 @@
       "default": "",
       "description": "HA add-on mode: slug of a Music Assistant add-on from a custom repository the bridge may sign in through (official and local add-ons need no entry)."
     },
-    "MA_WEBSOCKET_MONITOR": {
-      "type": "boolean",
-      "default": true,
-      "description": "Enable persistent WebSocket connection to MA for real-time updates."
-    },
-    "VOLUME_VIA_MA": {
-      "type": "boolean",
-      "default": true,
-      "description": "Route volume commands through Music Assistant API."
-    },
-    "MUTE_VIA_MA": {
-      "type": "boolean",
-      "default": true,
-      "description": "Route mute commands through Music Assistant API."
-    },
     "SMOOTH_RESTART": {
       "type": "boolean",
       "default": true,

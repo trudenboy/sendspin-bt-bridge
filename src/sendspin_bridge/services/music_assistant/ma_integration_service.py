@@ -62,7 +62,7 @@ class BridgeMaIntegrationService:
                 logger.warning("MA API group discovery error: %s", ma_exc)
 
         ma_monitor_task: asyncio.Task[None] | None = None
-        if ma_api_url and ma_api_token and config.get("MA_WEBSOCKET_MONITOR", True):
+        if ma_api_url and ma_api_token:
             from sendspin_bridge.services.music_assistant.ma_monitor import start_monitor
 
             monitor = start_monitor(ma_api_url, ma_api_token)

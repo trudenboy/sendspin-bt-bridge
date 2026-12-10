@@ -1098,18 +1098,6 @@
         "label": "仅限此桥接器的 Music Assistant",
         "help": "拒绝任何其他试图接管音箱的 Music Assistant。在桥接器确定自己的 Music Assistant（服务器地址或 Music Assistant API URL）后生效。"
       },
-      "VOLUME_VIA_MA": {
-        "label": "通过 Music Assistant 调节音量",
-        "help": "音量更改经由 Music Assistant 处理，使其滑块保持同步。"
-      },
-      "MUTE_VIA_MA": {
-        "label": "通过 Music Assistant 静音",
-        "help": "静音经由 Music Assistant 处理，使其播放器显示相同状态。"
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Music Assistant 的实时更新",
-        "help": "保持连接以获取正在播放、队列和组的变化。"
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "自动续期登录",
         "help": "登录过期时在后台刷新 Music Assistant 登录。"

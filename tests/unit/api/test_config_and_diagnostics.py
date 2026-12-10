@@ -581,7 +581,6 @@ def test_api_config_get_includes_security_and_monitor_defaults(client):
     assert data["STARTUP_BANNER_GRACE_SECONDS"] == 5
     assert data["RECOVERY_BANNER_GRACE_SECONDS"] == 15
     assert data["MA_AUTO_SILENT_AUTH"] is True
-    assert data["MA_WEBSOCKET_MONITOR"] is True
 
 
 def test_api_config_get_reports_fixed_ha_ingress_web_port(client, monkeypatch):
@@ -712,7 +711,6 @@ def test_api_config_post_accepts_security_and_monitor_settings(client, tmp_path,
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
         "MA_AUTO_SILENT_AUTH": False,
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "UPDATE_CHANNEL": "beta",
         "AUTO_UPDATE": False,
@@ -732,7 +730,6 @@ def test_api_config_post_accepts_security_and_monitor_settings(client, tmp_path,
     assert saved["STARTUP_BANNER_GRACE_SECONDS"] == 7
     assert saved["RECOVERY_BANNER_GRACE_SECONDS"] == 12
     assert saved["MA_AUTO_SILENT_AUTH"] is False
-    assert saved["MA_WEBSOCKET_MONITOR"] is False
     assert saved["UPDATE_CHANNEL"] == "beta"
     assert saved["BLUETOOTH_ADAPTERS"][0]["name"] == "Living room"
 
@@ -765,7 +762,6 @@ def test_api_config_post_uses_installed_addon_channel_in_ha_runtime(client, tmp_
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
         "MA_AUTO_SILENT_AUTH": False,
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "UPDATE_CHANNEL": "beta",
         "AUTO_UPDATE": False,
@@ -819,7 +815,6 @@ def test_api_config_post_normalizes_numeric_strings(client, tmp_path, monkeypatc
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -875,7 +870,6 @@ def test_api_config_post_accepts_empty_manual_port_overrides(client, tmp_path, m
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1101,7 +1095,6 @@ def test_api_config_post_persists_ha_adapter_area_map(client, tmp_path, monkeypa
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
         "MA_AUTO_SILENT_AUTH": False,
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "UPDATE_CHANNEL": "stable",
         "AUTO_UPDATE": False,
@@ -1157,7 +1150,6 @@ def test_api_config_post_rejects_duplicate_effective_listen_ports(client):
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1220,7 +1212,6 @@ def test_api_config_post_uses_registry_snapshot_for_adapter_removal(client, tmp_
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1271,7 +1262,6 @@ def test_api_config_post_does_not_remove_device_for_default_adapter_equivalence(
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1322,7 +1312,6 @@ def test_api_config_post_prunes_last_volumes_for_removed_devices(client, tmp_pat
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1401,7 +1390,6 @@ def test_api_config_post_returns_validation_warnings(client, tmp_path, monkeypat
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1447,7 +1435,6 @@ def test_api_config_post_includes_ma_duplicate_warning(client, tmp_path, monkeyp
         "MA_API_URL": "http://ma:8095",
         "MA_API_TOKEN": "token",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,
@@ -1494,7 +1481,6 @@ def test_api_config_post_preserves_ma_token_metadata(client, tmp_path, monkeypat
         "MA_API_URL": "",
         "MA_API_TOKEN": "",
         "MA_USERNAME": "",
-        "MA_WEBSOCKET_MONITOR": False,
         "SMOOTH_RESTART": True,
         "AUTO_UPDATE": False,
         "CHECK_UPDATES": True,

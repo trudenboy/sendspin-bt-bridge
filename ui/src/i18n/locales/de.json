@@ -1098,18 +1098,6 @@
         "label": "Nur Music Assistant dieser Bridge",
         "help": "Weist jeden anderen Music Assistant ab, der einen Lautsprecher übernehmen will. Gilt, sobald die Bridge ihren eigenen Music Assistant kennt (eine Serveradresse oder die Music Assistant-API-URL)."
       },
-      "VOLUME_VIA_MA": {
-        "label": "Lautstärke über Music Assistant",
-        "help": "Lautstärkeänderungen laufen über Music Assistant, damit dessen Regler synchron bleiben."
-      },
-      "MUTE_VIA_MA": {
-        "label": "Stummschalten über Music Assistant",
-        "help": "Stummschalten läuft über Music Assistant, damit dessen Player denselben Zustand zeigen."
-      },
-      "MA_WEBSOCKET_MONITOR": {
-        "label": "Live-Aktualisierungen von Music Assistant",
-        "help": "Hält eine Verbindung offen für Änderungen an Wiedergabe, Warteschlange und Gruppen."
-      },
       "MA_AUTO_SILENT_AUTH": {
         "label": "Anmeldung automatisch erneuern",
         "help": "Erneuert die Music Assistant-Anmeldung im Hintergrund, wenn sie abläuft."

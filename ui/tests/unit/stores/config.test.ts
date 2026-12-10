@@ -28,7 +28,7 @@ const MOCK_CONFIG: BridgeConfig = {
   adapters: [],
   MA_API_URL: '',
   MA_API_TOKEN: '',
-  VOLUME_VIA_MA: false,
+  SENDSPIN_PAIRING: false,
   PULSE_LATENCY_MSEC: 800,
   PREFER_SBC_CODEC: false,
   BT_CHECK_INTERVAL: 15,
