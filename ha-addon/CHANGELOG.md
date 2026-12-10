@@ -5420,7 +5420,38 @@ Stable rollup of the rc.1 → rc.5 series. Headline theme: **multi-adapter corre
 - mDNS auto-discovery for Music Assistant server (`SENDSPIN_SERVER=auto`)
 - Config persistence via `/config/config.json`
 
-[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.1.0-beta.25...HEAD
+[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.3.0-beta.1...HEAD
+[3.3.0-beta.1]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.29...v3.3.0-beta.1
+[3.2.0-beta.29]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.28...v3.2.0-beta.29
+[3.2.0-beta.28]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.27...v3.2.0-beta.28
+[3.2.0-beta.27]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.26...v3.2.0-beta.27
+[3.2.0-beta.26]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.25...v3.2.0-beta.26
+[3.2.0-beta.25]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.24...v3.2.0-beta.25
+[3.2.0-beta.24]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.23...v3.2.0-beta.24
+[3.2.0-beta.23]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.22...v3.2.0-beta.23
+[3.2.0-beta.22]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.21...v3.2.0-beta.22
+[3.2.0-beta.21]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.20...v3.2.0-beta.21
+[3.2.0-beta.20]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.19...v3.2.0-beta.20
+[3.2.0-beta.19]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.18...v3.2.0-beta.19
+[3.2.0-beta.18]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.17...v3.2.0-beta.18
+[3.2.0-beta.17]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.16...v3.2.0-beta.17
+[3.2.0-beta.16]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.15...v3.2.0-beta.16
+[3.2.0-beta.15]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.14...v3.2.0-beta.15
+[3.2.0-beta.14]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.13...v3.2.0-beta.14
+[3.2.0-beta.13]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.12...v3.2.0-beta.13
+[3.2.0-beta.12]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.11...v3.2.0-beta.12
+[3.2.0-beta.11]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.10...v3.2.0-beta.11
+[3.2.0-beta.10]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.9...v3.2.0-beta.10
+[3.2.0-beta.9]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.8...v3.2.0-beta.9
+[3.2.0-beta.8]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.7...v3.2.0-beta.8
+[3.2.0-beta.7]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.6...v3.2.0-beta.7
+[3.2.0-beta.6]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.5...v3.2.0-beta.6
+[3.2.0-beta.5]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.4...v3.2.0-beta.5
+[3.2.0-beta.4]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.3...v3.2.0-beta.4
+[3.2.0-beta.3]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.2...v3.2.0-beta.3
+[3.2.0-beta.2]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.1...v3.2.0-beta.2
+[3.2.0-beta.1]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.1.0-beta.26...v3.2.0-beta.1
+[3.1.0-beta.26]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.1.0-beta.25...v3.1.0-beta.26
 [3.1.0-beta.25]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.1.0-beta.24...v3.1.0-beta.25
 [3.1.0-beta.24]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.1.0-beta.23...v3.1.0-beta.24
 [3.1.0-beta.23]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.1.0-beta.21...v3.1.0-beta.23

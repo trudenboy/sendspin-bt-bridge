@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1-beta.2] - 2026-12-10
+
+### Changed
+
+- Bluetooth AVRCP/MPRIS speaker displays now receive track metadata, playback state, and volume directly from the Sendspin protocol instead of polling Music Assistant queues.
+- The Music Assistant live monitor now runs automatically whenever Music Assistant API credentials are configured, focusing on sync groups, Room Correction measurement mode, and Sendspin calibration protection without polling solo player queues.
+
+### Removed
+
+- Removed the obsolete Volume via Music Assistant, Mute via Music Assistant, and Live updates from Music Assistant toggles from Settings, configuration schema, and add-on documentation (legacy configuration files containing these keys continue to load cleanly).
+
 ## [3.3.1-beta.1] - 2026-12-10
 
 ### Added
