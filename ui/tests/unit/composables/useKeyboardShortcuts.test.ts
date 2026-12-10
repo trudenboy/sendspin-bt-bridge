@@ -42,6 +42,18 @@ describe('handleShortcut', () => {
     expect(e.defaultPrevented).toBe(true)
   })
 
+  it('focuses a visible role="searchbox" and skips hidden inputs on /', async () => {
+    document.body.innerHTML = `
+      <div style="display: none"><input type="search" id="hidden-s" /></div>
+      <input type="search" role="searchbox" id="visible-s" />
+    `
+    const e = key('/')
+    handleShortcut(e, router)
+    await nextTick()
+    expect(document.activeElement?.id).toBe('visible-s')
+    expect(e.defaultPrevented).toBe(true)
+  })
+
   it('shows the list of shortcuts', () => {
     handleShortcut(key('?'), router)
     expect(shortcutsOpen.value).toBe(true)

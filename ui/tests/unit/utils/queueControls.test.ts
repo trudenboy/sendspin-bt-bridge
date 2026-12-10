@@ -1,72 +1,85 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { queueControls, nextRepeat, sendQueueCommand } from '@/utils/queueControls'
 import { transport } from '@/api/playback'
-import { queueCommand } from '@/api/ma'
 import { makeDevice } from '../../fixtures/device'
 
 vi.mock('@/api/playback', () => ({ transport: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/api/ma', () => ({ queueCommand: vi.fn().mockResolvedValue({}) }))
 
-const NATIVE = ['play', 'pause', 'shuffle', 'unshuffle', 'repeat_off', 'repeat_one', 'repeat_all', 'seek']
+const NATIVE = [
+  'play',
+  'pause',
+  'stop',
+  'next',
+  'previous',
+  'shuffle',
+  'unshuffle',
+  'repeat_off',
+  'repeat_one',
+  'repeat_all',
+  'seek',
+  'seek_relative',
+  'switch',
+  'volume',
+]
 const maQueue = (available: boolean) => ({
   actions: { queue_control: { supported: true, currently_available: available, blocked_reason: available ? null : 'No queue.' } },
 })
 
-describe('queueControls', () => {
-  it('offers nothing without native commands or a Music Assistant queue', () => {
-    const q = queueControls(makeDevice({ capabilities: maQueue(false) }))
+describe('queueControls (Sendspin-only)', () => {
+  it('offers nothing without native Sendspin commands even if MA queue_control is marked available', () => {
+    const q = queueControls(
+      makeDevice({
+        playback: { supported_commands: ['play', 'pause'] },
+        music_assistant: { now_playing: { duration: 180, shuffle: true, repeat: 'all' } },
+        capabilities: maQueue(true),
+      }),
+    )
     expect(q.shuffle.available).toBe(false)
     expect(q.repeat.available).toBe(false)
     expect(q.seek.available).toBe(false)
     expect(q.any).toBe(false)
   })
 
-  it('uses the native Sendspin controller when the server offers the commands', () => {
-    const q = queueControls(
-      makeDevice({ playback: { supported_commands: NATIVE, track: { duration_ms: 200_000 } }, capabilities: maQueue(false) }),
-    )
-    expect(q.shuffle).toMatchObject({ available: true, native: true })
-    expect(q.repeat).toMatchObject({ available: true, native: true })
-    expect(q.seek).toMatchObject({ available: true, native: true })
-  })
-
-  it("falls back to Music Assistant's queue when the native controller lacks them", () => {
+  it('exposes native v13 capabilities from supported_commands and playback state', () => {
     const q = queueControls(
       makeDevice({
-        playback: { supported_commands: ['play', 'pause'] },
-        music_assistant: { now_playing: { duration: 180 } },
-        capabilities: maQueue(true),
+        playback: {
+          supported_commands: NATIVE,
+          track: { duration_ms: 200_000 },
+          seek_max_ms: 90_000,
+          shuffle: true,
+          repeat_mode: 'one',
+          group: { id: 'grp-1', name: 'Downstairs', volume: 55, muted: false },
+        },
+        music_assistant: { now_playing: { shuffle: false, repeat: 'all' } },
       }),
     )
-    expect(q.shuffle).toMatchObject({ available: true, native: false })
-    expect(q.repeat).toMatchObject({ available: true, native: false })
-    expect(q.seek).toMatchObject({ available: true, native: false })
+    expect(q.shuffle).toEqual({ available: true, native: true, on: true })
+    expect(q.repeat).toEqual({ available: true, native: true, mode: 'one' })
+    expect(q.seek).toEqual({ available: true, native: true, maxMs: 90_000 })
+    expect(q.seekRelative.available).toBe(true)
+    expect(q.stop.available).toBe(true)
+    expect(q.switchGroup.available).toBe(true)
+    expect(q.groupVolume).toEqual({ available: true, supported: true, level: 55, muted: false })
   })
 
-  it('cannot seek without knowing the track length', () => {
+  it('allows seek when native seek_max_ms is set even if track duration_ms is 0', () => {
+    const q = queueControls(
+      makeDevice({ playback: { supported_commands: ['seek'], seek_max_ms: 60_000, track: { duration_ms: 0 } } }),
+    )
+    expect(q.seek).toEqual({ available: true, native: true, maxMs: 60_000 })
+  })
+
+  it('cannot seek without knowing duration_ms or seek_max_ms', () => {
     expect(queueControls(makeDevice({ playback: { supported_commands: NATIVE } })).seek.available).toBe(false)
   })
 
   it('offers nothing while Sendspin is disconnected', () => {
     const q = queueControls(makeDevice({ playback: { supported_commands: NATIVE, server_connected: false } }))
     expect(q.any).toBe(false)
-  })
-
-  it("reads shuffle and repeat from Music Assistant first, then the player's own state", () => {
-    const own = queueControls(makeDevice({ playback: { shuffle: true, repeat_mode: 'one' } }))
-    expect([own.shuffle.on, own.repeat.mode]).toEqual([true, 'one'])
-    const ma = queueControls(
-      makeDevice({ playback: { shuffle: true, repeat_mode: 'one' }, music_assistant: { now_playing: { shuffle: false, repeat: 'all' } } }),
-    )
-    expect([ma.shuffle.on, ma.repeat.mode]).toEqual([false, 'all'])
-    const none = queueControls(makeDevice())
-    expect([none.shuffle.on, none.repeat.mode]).toEqual([false, 'off'])
-  })
-
-  it('is pending while Music Assistant confirms a queue command', () => {
-    const np = { _sync_meta: { pending_ops: [{ action: 'shuffle' }] } }
-    expect(queueControls(makeDevice({ music_assistant: { now_playing: np } })).pending).toBe(true)
-    expect(queueControls(makeDevice()).pending).toBe(false)
+    expect(q.stop.available).toBe(false)
+    expect(q.seekRelative.available).toBe(false)
+    expect(q.switchGroup.available).toBe(false)
   })
 })
 
@@ -76,18 +89,11 @@ describe('nextRepeat', () => {
   })
 })
 
-describe('sendQueueCommand', () => {
+describe('sendQueueCommand (Sendspin-only)', () => {
   beforeEach(() => vi.clearAllMocks())
 
   const native = (extra = {}) =>
     makeDevice({ id: 'kitchen', playback: { supported_commands: NATIVE, track: { duration_ms: 200_000 }, ...extra } })
-  const viaMa = (np = {}) =>
-    makeDevice({
-      id: 'kitchen',
-      playback: { supported_commands: [], group: { id: 'g1' } },
-      music_assistant: { syncgroup_id: 'sg1', now_playing: { duration: 180, ...np } },
-      capabilities: maQueue(true),
-    })
 
   it('toggles shuffle natively', async () => {
     await sendQueueCommand(native({ shuffle: true }), 'shuffle')
@@ -101,19 +107,26 @@ describe('sendQueueCommand', () => {
     expect(transport).toHaveBeenCalledWith('kitchen', 'repeat_one')
   })
 
-  it('seeks natively in ms', async () => {
-    await sendQueueCommand(native(), 'seek', 61_000)
-    expect(transport).toHaveBeenCalledWith('kitchen', 'seek', 61_000)
+  it('seeks natively in ms and respects seek_max_ms upper bound', async () => {
+    await sendQueueCommand(native({ seek_max_ms: 80_000 }), 'seek', 120_000)
+    expect(transport).toHaveBeenCalledWith('kitchen', 'seek', 80_000)
   })
 
-  it("goes through Music Assistant's queue otherwise (seek in seconds)", async () => {
-    const target = { device_id: 'kitchen', syncgroup_id: 'sg1', group_id: 'g1' }
-    await sendQueueCommand(viaMa({ shuffle: false }), 'shuffle')
-    expect(queueCommand).toHaveBeenCalledWith('shuffle', target, true)
-    await sendQueueCommand(viaMa({ repeat: 'one' }), 'repeat')
-    expect(queueCommand).toHaveBeenLastCalledWith('repeat', target, 'off')
-    await sendQueueCommand(viaMa(), 'seek', 61_400)
-    expect(queueCommand).toHaveBeenLastCalledWith('seek', target, 61)
-    expect(transport).not.toHaveBeenCalled()
+  it('dispatches stop, switch, and seek_relative natively', async () => {
+    await sendQueueCommand(native(), 'stop')
+    expect(transport).toHaveBeenCalledWith('kitchen', 'stop')
+    await sendQueueCommand(native(), 'switch')
+    expect(transport).toHaveBeenCalledWith('kitchen', 'switch')
+    await sendQueueCommand(native(), 'seek_relative', -10_000)
+    expect(transport).toHaveBeenCalledWith('kitchen', 'seek_relative', -10_000)
+  })
+
+  it('falls back from seek_relative to bounded absolute seek when seek_relative is not advertised', async () => {
+    const dev = native({
+      supported_commands: ['seek'],
+      track: { duration_ms: 100_000, progress_ms: 25_000 },
+    })
+    await sendQueueCommand(dev, 'seek_relative', 10_000)
+    expect(transport).toHaveBeenCalledWith('kitchen', 'seek', 35_000)
   })
 })

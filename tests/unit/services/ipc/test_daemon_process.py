@@ -744,6 +744,7 @@ def _stub_media_command(monkeypatch):
         SHUFFLE = "shuffle"
         UNSHUFFLE = "unshuffle"
         SEEK = "seek"
+        SEEK_RELATIVE = "seek_relative"
 
     monkeypatch.setattr(
         sys.modules["aiosendspin.models.types"],

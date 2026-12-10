@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ChevronRight } from 'lucide-vue-next'
 import { useBridgeStore } from '@/stores/bridge'
+import { FIRST_RUN_DISMISS_KEY, useGuidancePrefs } from '@/composables/useGuidancePrefs'
 
 /**
  * The three things a new install needs, in the order they make sound.  It is
@@ -12,11 +13,13 @@ import { useBridgeStore } from '@/stores/bridge'
  */
 const { t } = useI18n()
 const bridge = useBridgeStore()
+const prefs = useGuidancePrefs()
 const emit = defineEmits<{ addSpeaker: [] }>()
 
-const DISMISS_KEY = 'sendspin-ui:first-run-dismissed'
-const dismissed = ref(localStorage.getItem(DISMISS_KEY) === '1')
-
+const dismissed = ref(localStorage.getItem(FIRST_RUN_DISMISS_KEY) === '1')
+watch(prefs.firstRunResetCount, () => {
+  dismissed.value = localStorage.getItem(FIRST_RUN_DISMISS_KEY) === '1'
+})
 
 type Step = { id: string; done: boolean; label: string; action: string; href?: string }
 const steps = computed<Step[]>(() => [
@@ -24,12 +27,14 @@ const steps = computed<Step[]>(() => [
   { id: 'ma', done: bridge.maConnected, label: t('home.checklist.ma'), action: t('home.checklist.maAction'), href: '/config#settings-musicAssistant' },
 ])
 const doneCount = computed(() => steps.value.filter((step) => step.done).length)
-const show = computed(() => !dismissed.value && !bridge.loading && !!bridge.bridge && doneCount.value < steps.value.length)
+const show = computed(
+  () => prefs.showOnboarding.value && !dismissed.value && !bridge.loading && !!bridge.bridge && doneCount.value < steps.value.length,
+)
 
 function dismiss() {
   dismissed.value = true
   try {
-    localStorage.setItem(DISMISS_KEY, '1')
+    localStorage.setItem(FIRST_RUN_DISMISS_KEY, '1')
   } catch {
     /* private mode: hidden for this visit */
   }

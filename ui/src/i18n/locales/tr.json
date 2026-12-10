@@ -262,6 +262,24 @@
       "underMinute": "<1 dk",
       "minutes": "{n} dk",
       "hours": "{h} sa {m} dk"
+    },
+    "pairingPin": {
+      "title": "Eşleştirme kodu",
+      "waiting": "Eşleştirme penceresi açık — kodu sunucuda girin",
+      "copy": "Eşleştirme kodunu kopyala",
+      "copied": "Kopyalandı"
+    },
+    "multichannel": "Çok kanallı: {value}",
+    "detail": {
+      "nowPlaying": "Şimdi çalınıyor",
+      "album": "Albüm",
+      "albumArtist": "Albüm sanatçısı",
+      "year": "Yıl",
+      "trackNumber": "Parça #",
+      "playbackSpeed": "Oynatma hızı",
+      "seekRange": "Sarım aralığı",
+      "multichannel": "Çok kanallı grup",
+      "serverClientName": "Sunucu adı"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "Günlükler yüklenemedi.",
       "levelApplied": "Artık {level} düzeyinde günlük tutuluyor",
       "levelFailed": "Günlük düzeyi değiştirilemedi",
-      "copyLine": "Satırı kopyala"
+      "copyLine": "Satırı kopyala",
+      "live": "Canlı",
+      "lines": "Satır"
     },
     "timeline": {
       "title": "Son olaylar"
@@ -651,8 +671,16 @@
       "all": "Tümünü tekrarla — birini tekrarla",
       "one": "Birini tekrarla — kapat"
     },
-    "pending": "Music Assistant’ın onaylaması bekleniyor",
-    "queue": "Kuyruk denetimleri"
+    "queue": "Kuyruk denetimleri",
+    "live": "Canlı",
+    "stop": "Durdur",
+    "seekBackward10s": "10 saniye geri sar",
+    "seekForward10s": "10 saniye ileri sar",
+    "switchGroup": "Grubu değiştir",
+    "groupVolume": "Grup sesi",
+    "groupMute": "Grubu sessize al",
+    "groupUnmute": "Grubun sesini aç",
+    "playbackSpeed": "Oynatma hızı {speed}"
   },
   "adapter": {
     "turnOff": "Kapat",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Music Assistant’ı 2.10 veya daha yeni bir sürüme güncelle ve Sendspin kaynak sağlayıcısını etkinleştir.",
       "maPairingNext": "Bir eşleştirme penceresi aç ve kodu Music Assistant’a gir."
     },
-    "sourceDevice": "Kaynak cihazı"
+    "sourceDevice": "Kaynak cihazı",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "Ses"
+    },
+    "search": "Denetleyicileri, cihazları veya sesi filtrele…",
+    "noMatches": "“{query}” ile eşleşen öğe yok."
   },
   "kit": {
     "closeDialog": "İletişim kutusunu kapat",
@@ -1335,7 +1369,15 @@
         "label": "Bağdaştırıcıya göre odalar",
         "help": "Bir bağdaştırıcıdaki hoparlörler onun odasını alır. Alan kimliği, Home Assistant’taki alan adresinin son parçasıdır (Ayarlar → Alanlar).",
         "areaId": "Alan kimliği",
-        "areaName": "Oda adı"
+        "areaName": "Oda adı",
+        "tokenLabel": "Home Assistant erişim belirteci",
+        "tokenPlaceholder": "Geçici HA erişim belirtecini yapıştırın…",
+        "fetchAreas": "Alanları getir",
+        "applySuggestions": "Eşleşmeleri uygula",
+        "lookupFailed": "Home Assistant alanları yüklenemedi.",
+        "loadedCount": "Home Assistant’tan {count} alan yüklendi.",
+        "pickArea": "Bir Home Assistant alanı seçin",
+        "chooseArea": "Alan seç…"
       },
       "password": {
         "label": "Parola",
@@ -1421,6 +1463,22 @@
         "note": "Bir cihaz akış yapmaya başladığında kaynak bu oynatıcıda veya grupta başlar. Yönlendirmeyi Music Assistant’a bırakmak istersen “Music Assistant’ta seç” seçeneğini kullan.",
         "unsupported": "desteklenmiyor",
         "unsupportedSelected": "Bu oynatıcı canlı ses kaynaklarını kabul etmiyor. Başka bir oynatıcı veya grup seçin."
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "Kurulum kontrol listesini göster",
+          "help": "Tamamlanana veya gizlenene kadar Cihazlar sayfasında ilk kurulum adımlarını gösterir."
+        },
+        "showRecovery": {
+          "label": "Dikkat ve kurtarma bildirimlerini göster",
+          "help": "Bir işlem gerektiğinde köprü rehber bannerlarını gösterir."
+        },
+        "reset": {
+          "label": "Gizlenen bildirimler",
+          "help": "Bu tarayıcıda kapatılan bildirimleri ve kontrol listesini geri yükler.",
+          "action": "Gizlenenleri geri yükle",
+          "actionWithCount": "Gizlenenleri geri yükle ({count})"
+        }
       }
     },
     "leaveConfirm": "Kaydedilmemiş ayarlar var. Yine de çıkılsın mı?",
@@ -1528,9 +1586,15 @@
     "retry": "Yeniden dene",
     "autosave": {
       "saved": "Kaydedildi",
-      "failed": "Kaydedilmedi: {reason}"
+      "failed": "Kaydedilmedi: {reason}",
+      "hint": "Değişiklikler otomatik olarak kaydedilir.",
+      "saving": "Kaydediliyor…"
     },
-    "appliesAfterRestart": "Buradaki bazı ayarlar yeniden başlatmadan sonra geçerli olur; kaydetme gerektiğinde yeniden başlatma önerir."
+    "appliesAfterRestart": "Buradaki bazı ayarlar yeniden başlatmadan sonra geçerli olur; kaydetme gerektiğinde yeniden başlatma önerir.",
+    "timezone": {
+      "preview": "Yerel saat: {time}",
+      "invalid": "Bilinmeyen IANA saat dilimi adı"
+    }
   },
   "timing": {
     "suggestion": "Önerilen gecikme telafisi: {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "Dikkat gerekenler",
-    "done": "Tamamlandı: {action}"
+    "done": "Tamamlandı: {action}",
+    "dismiss": "Uyarıyı kapat"
   },
   "nav": {
     "home": "Cihazlar",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "{url} adresindeki Music Assistant",
-    "connectFirst": "Gruplarını görmek ve denetlemek için köprüyü Music Assistant’a bağla."
+    "connectFirst": "Gruplarını görmek ve denetlemek için köprüyü Music Assistant’a bağla.",
+    "refresh": "Yenile"
   },
   "addSpeaker": {
     "title": "Cihaz ekle",
@@ -2586,5 +2652,14 @@
     "cancel": "İptal",
     "cancelling": "İptal ediliyor…",
     "retry": "Yeniden dene"
+  },
+  "authWarning": {
+    "title": "Web arayüzü parola ile korunmuyor",
+    "description": "Kimlik doğrulama kapalı; ağınızdaki herkes köprü ayarlarını değiştirebilir.",
+    "action": "Parola ayarla",
+    "dismiss": "Uyarıyı kapat"
+  },
+  "a11y": {
+    "skipToContent": "Ana içeriğe geç"
   }
 }

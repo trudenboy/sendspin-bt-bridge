@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toRef } from 'vue'
+import { computed, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackProgress } from '@/composables/usePlaybackProgress'
 import type { Device } from '@/api/types'
@@ -17,22 +17,51 @@ const emit = defineEmits<{ seek: [positionMs: number] }>()
 
 const { t } = useI18n()
 const deviceRef = toRef(props, 'device')
-const { progressPct, elapsed, duration, elapsedText, durationText, hasProgress } =
-  usePlaybackProgress(deviceRef)
+const {
+  progressPct,
+  elapsed,
+  duration,
+  maxSeekMs,
+  effectiveMaxSec,
+  elapsedText,
+  durationText,
+  hasProgress,
+  isLive,
+  playbackSpeed,
+} = usePlaybackProgress(deviceRef)
 
 /** Arrow keys step this many seconds. */
 const STEP_S = 5
 
+const seekMaxSec = computed(() => {
+  if (maxSeekMs.value !== null && maxSeekMs.value > 0) return maxSeekMs.value / 1000
+  return duration.value > 0 ? duration.value : 0
+})
+
+const canInteract = computed(() => Boolean(props.seekable) && !props.slim && seekMaxSec.value > 0)
+
+const speedLabel = computed(() => {
+  if (playbackSpeed.value === 1 || playbackSpeed.value <= 0) return null
+  return `${Number(playbackSpeed.value.toFixed(2))}×`
+})
+
+const valueText = computed(() => {
+  if (isLive.value && duration.value <= 0) return `${elapsedText.value} · ${t('transport.live')}`
+  return `${elapsedText.value} / ${durationText.value}`
+})
+
 function seekTo(seconds: number) {
-  if (props.disabled || duration.value <= 0) return
-  const clamped = Math.min(Math.max(seconds, 0), duration.value)
+  if (props.disabled || seekMaxSec.value <= 0) return
+  const clamped = Math.min(Math.max(seconds, 0), seekMaxSec.value)
   emit('seek', Math.round(clamped * 1000))
 }
 
 function onClick(e: MouseEvent) {
+  e.stopPropagation()
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  if (rect.width <= 0) return
-  seekTo(((e.clientX - rect.left) / rect.width) * duration.value)
+  const spanSec = effectiveMaxSec.value > 0 ? effectiveMaxSec.value : seekMaxSec.value
+  if (rect.width <= 0 || spanSec <= 0) return
+  seekTo(((e.clientX - rect.left) / rect.width) * spanSec)
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -41,6 +70,7 @@ function onKeydown(e: KeyboardEvent) {
   else if (e.key === 'Home') seekTo(0)
   else return
   e.preventDefault()
+  e.stopPropagation()
 }
 </script>
 
@@ -48,19 +78,19 @@ function onKeydown(e: KeyboardEvent) {
   <div v-if="hasProgress" class="flex flex-col gap-0.5">
     <!-- Seekable: a taller hit area around the thin bar -->
     <div
-      v-if="seekable && !slim"
+      v-if="canInteract"
       data-seek
       role="slider"
       tabindex="0"
-      class="group -my-1.5 cursor-pointer rounded-full py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      class="group relative z-10 -my-1.5 cursor-pointer rounded-full py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       :class="disabled ? 'cursor-wait opacity-60' : ''"
       :aria-label="t('transport.position')"
       aria-valuemin="0"
-      :aria-valuemax="Math.round(duration)"
+      :aria-valuemax="Math.round(seekMaxSec)"
       :aria-valuenow="Math.round(elapsed)"
-      :aria-valuetext="`${elapsedText} / ${durationText}`"
+      :aria-valuetext="valueText"
       :aria-disabled="disabled ? 'true' : undefined"
-      @click="onClick"
+      @click.stop="onClick"
       @keydown="onKeydown"
     >
       <div
@@ -81,14 +111,33 @@ function onKeydown(e: KeyboardEvent) {
       :style="{ backgroundColor: 'var(--color-surface-secondary, #e5e7eb)' }"
     >
       <div
-        class="h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear"
+        class="h-full rounded-full transition-[width] duration-1000 ease-linear"
+        :class="isLive && duration <= 0 ? 'bg-primary/65' : 'bg-primary'"
         :style="{ width: `${progressPct}%` }"
       />
     </div>
-    <!-- Time labels (hidden in slim mode) -->
-    <div v-if="!slim" class="flex justify-end">
+    <!-- Time labels & speed badge (hidden in slim mode) -->
+    <div v-if="!slim" class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <span
+          v-if="isLive && duration <= 0"
+          data-live-badge
+          class="inline-flex items-center gap-1 rounded bg-error/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-error"
+        >
+          <span class="size-1.5 rounded-full bg-error animate-pulse" aria-hidden="true" />
+          {{ t('transport.live') }}
+        </span>
+        <span
+          v-if="speedLabel"
+          data-speed-badge
+          class="rounded bg-surface-elevated px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-text-secondary"
+          :aria-label="t('transport.playbackSpeed', { speed: speedLabel })"
+        >
+          {{ speedLabel }}
+        </span>
+      </div>
       <span class="text-xs tabular-nums text-text-secondary">
-        {{ elapsedText }} / {{ durationText }}
+        {{ duration > 0 ? `${elapsedText} / ${durationText}` : elapsedText }}
       </span>
     </div>
   </div>

@@ -5,8 +5,11 @@ import { actionFailure, type ActionKind } from '@/utils/actionFailure'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deviceState, useDeviceStore } from '@/stores/devices'
+import { useBridgeStore } from '@/stores/bridge'
+import { useSourceStore } from '@/stores/source'
 import { useNotificationStore } from '@/stores/notifications'
 import { isDeviceConnected } from '@/utils/deviceStatus'
+import { headsetMicId, sourceToggle } from '@/utils/sourceMode'
 import DeviceStatusBadge from './DeviceStatusBadge.vue'
 import VolumeSlider from '@/components/playback/VolumeSlider.vue'
 import PlaybackProgress from '@/components/playback/PlaybackProgress.vue'
@@ -14,8 +17,11 @@ import {
   Bluetooth,
   ChevronRight,
   CircleAlert,
+  KeyRound,
   Speaker,
+  Play,
   Pause,
+  Square,
   SkipBack,
   SkipForward,
   BatteryLow,
@@ -34,7 +40,7 @@ import { canDo } from '@/utils/supportedActions'
 import { blockedHints } from '@/utils/deviceChips'
 import { isPulseSink } from '@/utils/deviceBackend'
 import { transport } from '@/api/playback'
-import { SbButton } from '@/kit'
+import { SbBadge, SbButton } from '@/kit'
 import type { Device } from '@/api/types'
 
 const props = withDefaults(
@@ -59,14 +65,40 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const bridge = useBridgeStore()
+const source = useSourceStore()
 const deviceStore = useDeviceStore()
 const notifications = useNotificationStore()
 
 const state = computed(() => deviceState(props.device))
 const connected = computed(() => isDeviceConnected(props.device))
 const isStreaming = computed(() => props.device.playback.playing && props.device.audio.streaming)
+const trackTitle = computed(() => props.device.playback.track.title ?? null)
+const trackArtist = computed(() => props.device.playback.track.artist ?? null)
 const battery = computed(() => props.device.bluetooth?.battery_level ?? null)
 const isOutput = computed(() => isPulseSink(props.device))
+const pairingOpen = computed(() => Boolean(props.device.sendspin.pairing_window_open || props.device.sendspin.pairing_pin))
+const supports = (command: string) => {
+  const list = props.device.playback.supported_commands ?? []
+  return list.length === 0 || list.includes(command)
+}
+const hasTrackTransport = computed(() => connected.value && (isStreaming.value || !!trackTitle.value))
+const sourceToggleState = computed(() =>
+  sourceToggle(props.device, {
+    featureEnabled: !!bridge.bridge?.sendspin_source?.enabled,
+    mode: 'player',
+    switching: source.transitionFor(props.device.bluetooth?.mac) !== null,
+  }),
+)
+async function onSwitchToSource() {
+  const mac = props.device.bluetooth?.mac
+  if (!mac) return
+  try {
+    await source.selectInput(headsetMicId(mac))
+  } catch {
+    notifications.error(t('devices.sources.toggleFailed'))
+  }
+}
 
 /** Unavailable controls, compact: one flag whose tooltip carries each reason. */
 const blockedTitle = computed(() =>
@@ -137,7 +169,7 @@ function quick(action: () => Promise<unknown>) {
   void run(action, 'common.error')
 }
 
-function onTransport(command: 'play' | 'pause' | 'previous' | 'next') {
+function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
   void run(() => transport(props.device.id, command), 'transport.failed')
 }
 
@@ -169,7 +201,7 @@ function onTransport(command: 'play' | 'pause' | 'previous' | 'next') {
           v-if="device.enabled"
           type="button"
           data-row-toggle
-          class="-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface-card hover:text-text-primary"
+          class="-ml-1 inline-flex size-8 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface-card hover:text-text-primary"
           :aria-expanded="expanded ? 'true' : 'false'"
           :aria-controls="expanded ? detailId : undefined"
           :aria-label="expanded ? t('devices.list.collapse', { name: displayName }) : t('devices.list.expand', { name: displayName })"
@@ -205,10 +237,17 @@ function onTransport(command: 'play' | 'pause' | 'previous' | 'next') {
         </span>
       </div>
       <div class="mt-1 flex flex-wrap items-center gap-1.5 pl-6 empty:hidden">
+        <SbBadge v-if="pairingOpen" data-pin-badge size="sm" tone="info">
+          <KeyRound class="size-3" aria-hidden="true" />
+          {{ device.sendspin.pairing_pin ?? t('device.pairingPin.title') }}
+        </SbBadge>
         <GroupChip :device="device" />
         <ServerChip :device="device" />
         <SignalChip :device="device" />
       </div>
+      <p v-if="trackTitle && connected" data-row-track class="mt-0.5 truncate pl-6 text-xs text-text-secondary">
+        {{ trackTitle }}<template v-if="trackArtist"> — {{ trackArtist }}</template>
+      </p>
     </td>
 
     <!-- Status -->
@@ -243,31 +282,44 @@ function onTransport(command: 'play' | 'pause' | 'previous' | 'next') {
 
     <!-- Transport -->
     <td class="px-2 py-2">
-      <div v-if="connected && isStreaming" class="space-y-1">
+      <div v-if="hasTrackTransport" class="space-y-1">
         <div class="flex items-center gap-0.5">
           <button
+            v-if="supports('previous')"
             type="button"
-            class="rounded p-1 text-text-secondary hover:text-text-primary"
+            class="hidden size-8 items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary sm:inline-flex"
             :aria-label="t('transport.previous')"
             @click="onTransport('previous')"
           >
-            <SkipBack class="h-3.5 w-3.5" />
+            <SkipBack class="h-4 w-4" aria-hidden="true" />
           </button>
           <button
+            v-if="supports('pause') || supports('play')"
             type="button"
-            class="rounded p-1 text-primary-text hover:text-primary/80"
-            :aria-label="t('transport.pause')"
-            @click="onTransport('pause')"
+            class="inline-flex size-8 items-center justify-center rounded text-primary-text hover:bg-surface-secondary hover:text-primary/80"
+            :aria-label="isStreaming ? t('transport.pause') : t('transport.play')"
+            @click="onTransport(isStreaming ? 'pause' : 'play')"
           >
-            <Pause class="h-3.5 w-3.5" />
+            <Pause v-if="isStreaming" class="h-4 w-4" aria-hidden="true" />
+            <Play v-else class="h-4 w-4" aria-hidden="true" />
           </button>
           <button
+            v-if="supports('stop') && (device.playback.supported_commands?.includes('stop') ?? false)"
             type="button"
-            class="rounded p-1 text-text-secondary hover:text-text-primary"
+            class="hidden size-8 items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary md:inline-flex"
+            :aria-label="t('transport.stop')"
+            @click="onTransport('stop')"
+          >
+            <Square class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            v-if="supports('next')"
+            type="button"
+            class="hidden size-8 items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary sm:inline-flex"
             :aria-label="t('transport.next')"
             @click="onTransport('next')"
           >
-            <SkipForward class="h-3.5 w-3.5" />
+            <SkipForward class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <PlaybackProgress :device="device" slim />
@@ -320,6 +372,17 @@ function onTransport(command: 'play' | 'pause' | 'previous' | 'next') {
             </template>
             <SbButton size="sm" variant="secondary" data-quick="release" @click="reversible.handOver(device.id, displayName)">
               {{ t('speaker.handOver') }}
+            </SbButton>
+            <SbButton
+              v-if="sourceToggleState.visible"
+              size="sm"
+              variant="secondary"
+              data-quick="source-mode"
+              :disabled="sourceToggleState.disabled"
+              :title="sourceToggleState.reasonKey ? t(sourceToggleState.reasonKey) : undefined"
+              @click="onSwitchToSource"
+            >
+              {{ t(sourceToggleState.labelKey) }}
             </SbButton>
           </template>
         </div>

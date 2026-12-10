@@ -87,6 +87,7 @@ from sendspin_bridge.services.infrastructure.config_validation import (
     validate_sendspin_server_format,
 )
 from sendspin_bridge.services.infrastructure.port_bind_probe import DEFAULT_MAX_ATTEMPTS, find_available_bind_port
+from sendspin_bridge.services.ipc.artwork_cache import clear_artwork, default_artwork_cache_dir
 from sendspin_bridge.services.ipc.commands import (
     AIR_ENVELOPE_VERSION,
     AirCommand,
@@ -257,6 +258,11 @@ _IPC_ALLOWED_KEYS = frozenset(
         "current_album",
         "current_album_artist",
         "artwork_url",
+        "artwork_revision",
+        "artwork_mime",
+        "track_color",
+        "multichannel_group",
+        "server_client_name",
         "track_year",
         "track_number",
         "shuffle",
@@ -269,7 +275,9 @@ _IPC_ALLOWED_KEYS = frozenset(
         "last_error",
         "last_error_at",
         "track_progress_ms",
+        "track_progress_updated_at",
         "track_duration_ms",
+        "seek_max_ms",
         "ma_reconnecting",
         "static_delay_ms",
         "static_delay_server_seq",
@@ -504,11 +512,18 @@ class DeviceStatus:
     connected_server_own: bool | None = None
     refused_servers: list = field(default_factory=list)
     track_progress_ms: int | None = None
+    track_progress_updated_at: float | None = None
     track_duration_ms: int | None = None
+    seek_max_ms: int | None = None
     playback_speed: int | None = None
     current_album: str | None = None
     current_album_artist: str | None = None
     artwork_url: str | None = None
+    artwork_revision: str | None = None
+    artwork_mime: str | None = None
+    track_color: dict | None = None
+    multichannel_group: dict | None = None
+    server_client_name: str | None = None
     track_year: int | None = None
     track_number: int | None = None
     shuffle: bool | None = None
@@ -762,6 +777,7 @@ class SendspinClient:
         _mac = bt_manager.mac_address if bt_manager else None
         safe_id = "".join(c if c.isalnum() or c == "-" else "-" for c in player_name.lower()).strip("-")
         self._safe_id = safe_id
+        self.artwork_cache_dir: str = default_artwork_cache_dir()
         self.player_id: str = (
             _player_id_from_mac(_mac)
             if _mac
@@ -2486,6 +2502,8 @@ class SendspinClient:
                             "volume": self.status.get("volume", 100),
                             "muted": bool(self.status.get("muted", False)),
                             "settings_dir": f"/tmp/sendspin-{self._safe_id}",
+                            "artwork_cache_dir": getattr(self, "artwork_cache_dir", None),
+                            "artwork_cache_key": self.player_id,
                             "preferred_format": self.preferred_format,
                             "volume_controller": getattr(self, "volume_controller", "pa"),
                             "config_schema_version": CONFIG_SCHEMA_VERSION,
@@ -3383,6 +3401,7 @@ class SendspinClient:
             self._stderr_task = None
         self._daemon_proc = None
         self._clear_ma_reconnecting()
+        clear_artwork(self.artwork_cache_dir, self.player_id)
 
         self._update_status(
             {
@@ -3396,6 +3415,13 @@ class SendspinClient:
                 "reanchoring": False,
                 "group_name": None,
                 "group_id": None,
+                "seek_max_ms": None,
+                "track_progress_ms": None,
+                "track_progress_updated_at": None,
+                "track_duration_ms": None,
+                "artwork_revision": None,
+                "artwork_mime": None,
+                "track_color": None,
                 # The engine's snapshot belongs to the daemon that is gone; a restart
                 # in another mode must not inherit it.
                 "playout": None,

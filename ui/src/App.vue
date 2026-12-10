@@ -7,6 +7,7 @@ import AppHeader from '@/components/layout/AppHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import RestartBanner from '@/components/layout/RestartBanner.vue'
 import ConnectionBanner from '@/components/layout/ConnectionBanner.vue'
+import AuthWarningBanner from '@/components/layout/AuthWarningBanner.vue'
 import MobileNav from '@/components/layout/MobileNav.vue'
 import RuntimeRow from '@/components/layout/RuntimeRow.vue'
 import UpdateDialog from '@/components/UpdateDialog.vue'
@@ -56,14 +57,21 @@ onMounted(() => {
 
 <template>
   <div class="min-h-screen bg-surface">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-md focus:bg-surface-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-text-primary focus:shadow-lg"
+    >
+      {{ t('a11y.skipToContent') }}
+    </a>
     <AppHeader v-if="!hideNav" />
     <div :class="[hideNav ? '' : embedded ? 'pt-11' : 'pt-16']">
       <RuntimeRow v-if="!hideNav" class="hidden md:block" />
       <RestartBanner v-if="!hideNav" />
       <ConnectionBanner v-if="!hideNav" />
+      <AuthWarningBanner v-if="!hideNav" />
       <div class="flex">
         <AppSidebar v-if="!hideNav" class="sticky top-(--sb-header-h) hidden lg:flex" />
-        <main class="min-h-screen min-w-0 flex-1 px-4 pt-6 pb-24 sm:px-6 lg:pb-10">
+        <main id="main-content" tabindex="-1" class="min-h-screen min-w-0 flex-1 px-4 pt-6 pb-24 focus:outline-none sm:px-6 lg:pb-10">
           <div class="mx-auto w-full max-w-7xl">
             <RouterView />
           </div>

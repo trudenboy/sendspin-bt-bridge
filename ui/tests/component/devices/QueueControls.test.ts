@@ -19,12 +19,10 @@ vi.mock('@/stores/notifications', () => ({
   useNotificationStore: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }),
 }))
 vi.mock('@/api/playback', () => ({ transport: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/api/ma', () => ({ queueCommand: vi.fn().mockResolvedValue({}) }))
 
 import { transport } from '@/api/playback'
-import { queueCommand } from '@/api/ma'
 
-const NATIVE = ['play', 'pause', 'next', 'previous', 'shuffle', 'unshuffle', 'repeat_off', 'repeat_one', 'repeat_all', 'seek']
+const NATIVE = ['play', 'pause', 'stop', 'next', 'previous', 'shuffle', 'unshuffle', 'repeat_off', 'repeat_one', 'repeat_all', 'seek', 'seek_relative']
 const blockedQueue = {
   actions: { queue_control: { supported: true, currently_available: false, blocked_reason: 'No queue.', depends_on: [] } },
 }
@@ -79,13 +77,12 @@ describe('queue controls on the player panel', () => {
     expect(transport).toHaveBeenLastCalledWith('dev-1', 'repeat_all')
   })
 
-  it("goes through Music Assistant's queue when the player has no native command", async () => {
+  it('does not fall back to Music Assistant queue when the player lacks native commands', async () => {
     const w = await mountCard(
-      playing({ supported_commands: [] }, { capabilities: { actions: { queue_control: { supported: true, currently_available: true } } } }),
+      playing({ supported_commands: ['play', 'pause'] }, { capabilities: { actions: { queue_control: { supported: true, currently_available: true } } } }),
     )
-    await shuffleBtn(w).trigger('click')
-    await flushPromises()
-    expect(queueCommand).toHaveBeenCalledWith('shuffle', expect.objectContaining({ device_id: 'dev-1' }), true)
+    expect(shuffleBtn(w).exists()).toBe(false)
+    expect(repeatBtn(w).exists()).toBe(false)
   })
 
   it('is disabled while a command is on its way', async () => {
@@ -100,12 +97,15 @@ describe('queue controls on the player panel', () => {
     expect(shuffleBtn(w).attributes('disabled')).toBeUndefined()
   })
 
-  it('is disabled while Music Assistant confirms a queue command', async () => {
-    const w = await mountCard(
-      playing({ supported_commands: NATIVE }, { music_assistant: { now_playing: { _sync_meta: { pending_ops: [{ action: 'repeat' }] } } } }),
-    )
-    expect(repeatBtn(w).attributes('disabled')).toBeDefined()
-    expect(repeatBtn(w).attributes('title')).toBe('Waiting for Music Assistant to confirm')
+  it('dispatches native stop and -10s / +10s seek_relative commands', async () => {
+    const w = await mountCard(playing({ supported_commands: NATIVE }))
+    await w.get('[data-transport="stop"]').trigger('click')
+    await w.get('[data-queue="seek-back"]').trigger('click')
+    await w.get('[data-queue="seek-forward"]').trigger('click')
+    await flushPromises()
+    expect(transport).toHaveBeenCalledWith('dev-1', 'stop')
+    expect(transport).toHaveBeenCalledWith('dev-1', 'seek_relative', -10_000)
+    expect(transport).toHaveBeenCalledWith('dev-1', 'seek_relative', 10_000)
   })
 
   it('seeks from the progress bar when the player can seek', async () => {

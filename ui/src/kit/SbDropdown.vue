@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick, reactive } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, nextTick, reactive } from 'vue'
 
 interface Props {
   align?: 'left' | 'right'
@@ -31,6 +31,20 @@ function place() {
   position.width = props.width === 'full' ? `${anchor.width}px` : props.width === 'auto' ? '' : props.width
 }
 
+function syncTriggerAria() {
+  const trigger = containerRef.value?.querySelector<HTMLElement>('button, [tabindex]:not([tabindex="-1"]), a[href]')
+  if (!trigger) return
+  trigger.setAttribute('aria-expanded', String(isOpen.value))
+  if (!trigger.hasAttribute('aria-haspopup')) {
+    trigger.setAttribute('aria-haspopup', 'menu')
+  }
+}
+
+function focusTrigger() {
+  const trigger = containerRef.value?.querySelector<HTMLElement>('button, [tabindex]:not([tabindex="-1"]), a[href]')
+  trigger?.focus()
+}
+
 function toggle() {
   isOpen.value = !isOpen.value
   if (isOpen.value) {
@@ -45,6 +59,10 @@ function toggle() {
 function close() {
   isOpen.value = false
 }
+
+watch(isOpen, () => {
+  nextTick(syncTriggerAria)
+})
 
 function onViewportChange(event?: Event) {
   if (!isOpen.value) return
@@ -68,15 +86,25 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.preventDefault()
     close()
+    focusTrigger()
     return
   }
 
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
     e.preventDefault()
     const items = Array.from(
       menuRef.value?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []
     )
     if (items.length === 0) return
+
+    if (e.key === 'Home') {
+      items[0]?.focus()
+      return
+    }
+    if (e.key === 'End') {
+      items[items.length - 1]?.focus()
+      return
+    }
 
     const currentIndex = items.indexOf(document.activeElement as HTMLElement)
     let nextIndex: number
@@ -98,6 +126,7 @@ function onClickOutside(e: MouseEvent) {
 }
 
 onMounted(() => {
+  syncTriggerAria()
   document.addEventListener('click', onClickOutside)
   window.addEventListener('resize', onViewportChange)
   window.addEventListener('scroll', onViewportChange, true)
@@ -119,7 +148,7 @@ onBeforeUnmount(() => {
   >
     <!-- Trigger -->
     <div @click="toggle">
-      <slot name="trigger">
+      <slot name="trigger" :open="isOpen" :toggle="toggle">
         <button
           type="button"
           aria-haspopup="true"

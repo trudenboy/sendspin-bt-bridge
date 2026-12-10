@@ -120,7 +120,35 @@ describe('SbDropdown keyboard', () => {
     await wrapper.vm.$nextTick()
     expect(document.activeElement).toBe(items[1].element)
 
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement).toBe(items[0].element)
+
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement).toBe(items[1].element)
+
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.find('button').element)
+
     wrapper.unmount()
+  })
+
+  it('syncs aria-expanded on a custom trigger slot', async () => {
+    const wrapper = mount(SbDropdown, {
+      slots: {
+        trigger: '<button type="button" class="custom-btn">Actions</button>',
+        default: '<button role="menuitem">One</button>',
+      },
+    })
+    await wrapper.vm.$nextTick()
+    const btn = wrapper.find('.custom-btn')
+    expect(btn.attributes('aria-expanded')).toBe('false')
+    await btn.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(btn.attributes('aria-expanded')).toBe('true')
   })
 })
 

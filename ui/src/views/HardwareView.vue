@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, RefreshCw } from 'lucide-vue-next'
-import { SbBadge, SbButton, SbEmptyState, SbSpinner } from '@/kit'
+import { AlertTriangle, RefreshCw, Search } from 'lucide-vue-next'
+import { SbBadge, SbButton, SbEmptyState, SbSpinner, SbTabs } from '@/kit'
 import ControllerCard from '@/components/hardware/ControllerCard.vue'
 import BtDeviceCard from '@/components/hardware/BtDeviceCard.vue'
 import AudioCardPanel from '@/components/hardware/AudioCardPanel.vue'
@@ -89,6 +89,72 @@ const audio = computed(() => store.audio)
 const audioCards = computed(() => audio.value.cards)
 const sinks = computed(() => audio.value.sinks)
 const sources = computed(() => audio.value.sources)
+
+function initialTab(): 'bluetooth' | 'audio' {
+  if (typeof window === 'undefined') return 'bluetooth'
+  return new URLSearchParams(window.location.search).get('tab') === 'audio' ? 'audio' : 'bluetooth'
+}
+const activeTab = ref<'bluetooth' | 'audio'>(initialTab())
+watch(activeTab, (tab) => {
+  if (typeof window === 'undefined' || !window.location.pathname.endsWith('/hardware')) return
+  try {
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', tab)
+    window.history.replaceState(null, '', url.toString())
+  } catch {
+    /* ignore history errors in sandboxed frames */
+  }
+})
+
+const hardwareQuery = ref('')
+const hq = computed(() => hardwareQuery.value.trim().toLowerCase())
+function matchText(...parts: Array<string | null | undefined>): boolean {
+  if (!hq.value) return true
+  return parts.some((p) => (p ?? '').toLowerCase().includes(hq.value))
+}
+const filteredControllers = computed(() =>
+  controllers.value.filter((c) => matchText(c.id, c.name, c.alias, c.mac, c.area?.name, c.area?.id)),
+)
+const filteredDevices = computed(() =>
+  devices.value.filter((d) => matchText(d.name, d.alias, d.mac, d.player_id)),
+)
+const filteredAudioCards = computed(() =>
+  audioCards.value.filter((c) => matchText(c.name, c.driver, c.active_profile)),
+)
+const filteredSinks = computed(() =>
+  sinks.value.filter((s) => matchText(s.description, s.name, s.in_use_by)),
+)
+const filteredSources = computed(() =>
+  sources.value.filter((s) => matchText(s.description, s.name, s.in_use_by)),
+)
+
+const hardwareTabs = computed(() => [
+  {
+    id: 'bluetooth',
+    label: t('hardware.tabs.bluetooth'),
+    badge: hq.value
+      ? filteredControllers.value.length + filteredDevices.value.length
+      : controllers.value.length + devices.value.length,
+  },
+  {
+    id: 'audio',
+    label: t('hardware.tabs.audio'),
+    badge: hq.value
+      ? filteredAudioCards.value.length + filteredSinks.value.length + filteredSources.value.length
+      : audioCards.value.length + sinks.value.length + sources.value.length,
+  },
+])
+
+const bluetoothNoSearchMatch = computed(
+  () => !!hq.value && filteredControllers.value.length === 0 && filteredDevices.value.length === 0,
+)
+const audioNoSearchMatch = computed(
+  () =>
+    !!hq.value &&
+    filteredAudioCards.value.length === 0 &&
+    filteredSinks.value.length === 0 &&
+    filteredSources.value.length === 0,
+)
 
 /** An older bridge omits ``audio`` entirely: that is unsupported, not "no audio". */
 const audioReported = computed(() => store.audioReported)
@@ -557,165 +623,204 @@ watch([selectedController, selectedDevice, selectedAudio], ([controller, device,
     <template v-else-if="snapshot">
       <CapabilityBanner v-if="degradedReason" :reason="degradedReason" :detail="degradedDetail" />
 
-      <section class="mb-8" data-controllers-section>
-        <h2 class="mb-3 text-lg font-semibold text-text-primary">{{ t('hardware.controllers') }}</h2>
-        <div
-          v-if="controllers.length"
-          class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4"
-        >
-          <ControllerCard
-            v-for="controller in controllers"
-            :key="controller.id"
-            :controller="controller"
-            :busy="busy === controller.id"
-            @open="openController"
-            @toggle-power="togglePower"
+      <div class="mb-4 flex flex-wrap items-center gap-3">
+        <div class="relative w-full sm:max-w-sm">
+          <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-tertiary" aria-hidden="true" />
+          <input
+            v-model="hardwareQuery"
+            type="search"
+            data-hardware-search
+            :placeholder="t('hardware.search')"
+            :aria-label="t('hardware.search')"
+            class="h-9 w-full rounded-(--radius-input) border border-border-strong bg-surface-card pr-3 pl-9 text-sm text-text-primary placeholder:text-text-disabled focus:border-primary"
           />
         </div>
-        <SbEmptyState v-else :title="t('hardware.noControllers')" />
-      </section>
+      </div>
 
-      <section class="mb-8" data-devices-section>
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold text-text-primary">{{ t('hardware.devices') }}</h2>
-          <SbButton size="sm" variant="outline" data-pair-device @click="pairOpen = true">
-            {{ t('hardware.pairDevice') }}
-          </SbButton>
-        </div>
-        <ul
-          v-if="devices.length"
-          class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4"
-        >
-          <li v-for="device in devices" :key="device.mac" class="min-w-0">
-            <BtDeviceCard
-              :device="device"
-              :source-device="device.source_device || isSourceDevice(device.mac)"
-              :adding="busyFor(device.mac) === 'add'"
-              :forgetting="busyFor(device.mac) === 'forget'"
-              :connecting="busyFor(device.mac) === 'connect'"
-              :disconnecting="busyFor(device.mac) === 'disconnect'"
-              :refusal="refusalFor(device.mac)"
-              @open="openDevice"
-              @add="addSpeaker"
-              @forget="forgetBond"
-              @connect="connectDevice"
-              @disconnect="disconnectDevice"
-            />
-          </li>
-        </ul>
-        <SbEmptyState v-else :title="t('hardware.noDevices')" />
-      </section>
-
-      <section data-audio-section>
-        <h2 class="mb-3 text-lg font-semibold text-text-primary">{{ t('hardware.audio.title') }}</h2>
-
-        <!-- An older bridge omits `audio`: unsupported, not a host without audio. -->
-        <section
-          v-if="!audioReported"
-          data-audio-not-reported
-          role="status"
-          class="rounded-(--radius-card) border border-border bg-surface-secondary px-4 py-3"
-        >
-          <h3 class="text-sm font-medium text-text-primary">{{ t('hardware.audio.notReportedTitle') }}</h3>
-          <p class="mt-1 max-w-2xl text-sm text-text-secondary">{{ t('hardware.audio.notReportedBody') }}</p>
-        </section>
-
-        <!-- No audio server at all: the lists would be a lie, so only the reason shows. -->
-        <section
-          v-else-if="audioUnavailable"
-          data-audio-unavailable
-          role="status"
-          class="flex items-start gap-3 rounded-(--radius-card) border border-warning/40 bg-warning/10 px-4 py-3"
-        >
-          <AlertTriangle class="mt-0.5 size-5 shrink-0 text-warning-text" aria-hidden="true" />
-          <div class="min-w-0">
-            <h3 class="text-sm font-medium text-text-primary">{{ t('hardware.audio.unavailableTitle') }}</h3>
-            <p class="mt-1 text-sm text-text-secondary">{{ t('hardware.audio.unavailableBody') }}</p>
-            <p v-if="audioUnavailable.detail" class="mt-1 text-sm text-text-secondary">{{ audioUnavailable.detail }}</p>
-            <p class="mt-1 font-mono text-xs text-text-secondary">
-              {{ t('hardware.unavailable.reason', { reason: audioUnavailable.code }) }}
+      <SbTabs v-model="activeTab" :tabs="hardwareTabs">
+        <template #bluetooth>
+          <div class="pt-5">
+            <p v-if="bluetoothNoSearchMatch" data-hardware-no-matches class="py-8 text-center text-sm text-text-secondary">
+              {{ t('hardware.noMatches', { query: hardwareQuery.trim() }) }}
             </p>
-          </div>
-        </section>
+            <template v-else>
+              <section v-if="!hq || filteredControllers.length" class="mb-8" data-controllers-section>
+                <h2 class="mb-3 text-lg font-semibold text-text-primary">{{ t('hardware.controllers') }}</h2>
+                <div
+                  v-if="filteredControllers.length"
+                  class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4"
+                >
+                  <ControllerCard
+                    v-for="controller in filteredControllers"
+                    :key="controller.id"
+                    :controller="controller"
+                    :busy="busy === controller.id"
+                    @open="openController"
+                    @toggle-power="togglePower"
+                  />
+                </div>
+                <SbEmptyState v-else :title="t('hardware.noControllers')" />
+              </section>
 
-        <!-- The audio server answered and listed nothing: a truth, so the empty state. -->
-        <SbEmptyState
-          v-else-if="audioEmpty"
-          data-audio-empty
-          :title="t('hardware.audio.noDevices')"
-          :description="t('hardware.audio.noDevicesBody')"
-        />
-
-        <!-- Nothing local and no capture: the capture reason is the only real answer. -->
-        <div v-else-if="audioCaptureOnly">
-          <AudioCaptureNotice :detail="captureUnavailable?.detail" :code="captureUnavailable?.code" />
-        </div>
-
-        <template v-else>
-          <h3 class="mb-2 text-sm font-semibold uppercase tracking-wider text-text-secondary">
-            {{ t('hardware.audio.cards') }}
-          </h3>
-          <div
-            v-if="audioCards.length"
-            class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4"
-          >
-            <AudioCardPanel
-              v-for="card in audioCards"
-              :key="card.name"
-              :card="card"
-              @open="openAudioCard"
-              @open-endpoint="openAudioRef"
-            />
-          </div>
-          <p v-else class="text-sm text-text-secondary">{{ t('hardware.audio.noCards') }}</p>
-
-          <h3 class="mb-2 mt-5 text-sm font-semibold uppercase tracking-wider text-text-secondary">
-            {{ t('hardware.audio.outputs') }}
-          </h3>
-          <ul
-            v-if="sinks.length"
-            data-audio-outputs
-            class="divide-y divide-border rounded-(--radius-card) border border-border"
-          >
-            <EndpointRow
-              v-for="sink in sinks"
-              :key="sink.name"
-              :endpoint="sink"
-              :allow-default="capabilities?.default_sink ?? false"
-              :busy="audioBusy === sink.name"
-              @open="openAudioEndpoint('audio-sink', $event)"
-              @volume="onVolume(sink, $event)"
-              @mute="onMute(sink, $event)"
-              @default="onDefault(sink)"
-              @suspend="onSuspend(sink)"
-              @resume="onResume(sink)"
-            />
-          </ul>
-          <p v-else data-audio-no-outputs class="text-sm text-text-secondary">{{ t('hardware.audio.noOutputs') }}</p>
-
-          <h3 class="mb-2 mt-5 text-sm font-semibold uppercase tracking-wider text-text-secondary">
-            {{ t('hardware.audio.inputs') }}
-          </h3>
-          <ul
-            v-if="sources.length"
-            data-audio-inputs
-            class="divide-y divide-border rounded-(--radius-card) border border-border"
-          >
-            <EndpointRow
-              v-for="source in sources"
-              :key="source.name"
-              :endpoint="source"
-              @open="openAudioEndpoint('audio-source', $event)"
-            />
-          </ul>
-          <p v-else-if="!captureUnavailable" data-audio-no-inputs class="text-sm text-text-secondary">
-            {{ t('hardware.audio.noInputs') }}
-          </p>
-          <div v-if="captureUnavailable" class="mt-3">
-            <AudioCaptureNotice :detail="captureUnavailable.detail" :code="captureUnavailable.code" />
+              <section v-if="!hq || filteredDevices.length" class="mb-8" data-devices-section>
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 class="text-lg font-semibold text-text-primary">{{ t('hardware.devices') }}</h2>
+                  <SbButton size="sm" variant="outline" data-pair-device @click="pairOpen = true">
+                    {{ t('hardware.pairDevice') }}
+                  </SbButton>
+                </div>
+                <ul
+                  v-if="filteredDevices.length"
+                  class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4"
+                >
+                  <li v-for="device in filteredDevices" :key="device.mac" class="min-w-0">
+                    <BtDeviceCard
+                      :device="device"
+                      :source-device="device.source_device || isSourceDevice(device.mac)"
+                      :adding="busyFor(device.mac) === 'add'"
+                      :forgetting="busyFor(device.mac) === 'forget'"
+                      :connecting="busyFor(device.mac) === 'connect'"
+                      :disconnecting="busyFor(device.mac) === 'disconnect'"
+                      :refusal="refusalFor(device.mac)"
+                      @open="openDevice"
+                      @add="addSpeaker"
+                      @forget="forgetBond"
+                      @connect="connectDevice"
+                      @disconnect="disconnectDevice"
+                    />
+                  </li>
+                </ul>
+                <SbEmptyState v-else :title="t('hardware.noDevices')" />
+              </section>
+            </template>
           </div>
         </template>
-      </section>
+
+        <template #audio>
+          <div class="pt-5">
+            <section data-audio-section>
+              <h2 class="mb-3 text-lg font-semibold text-text-primary">{{ t('hardware.audio.title') }}</h2>
+
+              <!-- An older bridge omits `audio`: unsupported, not a host without audio. -->
+              <section
+                v-if="!audioReported"
+                data-audio-not-reported
+                role="status"
+                class="rounded-(--radius-card) border border-border bg-surface-secondary px-4 py-3"
+              >
+                <h3 class="text-sm font-medium text-text-primary">{{ t('hardware.audio.notReportedTitle') }}</h3>
+                <p class="mt-1 max-w-2xl text-sm text-text-secondary">{{ t('hardware.audio.notReportedBody') }}</p>
+              </section>
+
+              <!-- No audio server at all: the lists would be a lie, so only the reason shows. -->
+              <section
+                v-else-if="audioUnavailable"
+                data-audio-unavailable
+                role="status"
+                class="flex items-start gap-3 rounded-(--radius-card) border border-warning/40 bg-warning/10 px-4 py-3"
+              >
+                <AlertTriangle class="mt-0.5 size-5 shrink-0 text-warning-text" aria-hidden="true" />
+                <div class="min-w-0">
+                  <h3 class="text-sm font-medium text-text-primary">{{ t('hardware.audio.unavailableTitle') }}</h3>
+                  <p class="mt-1 text-sm text-text-secondary">{{ t('hardware.audio.unavailableBody') }}</p>
+                  <p v-if="audioUnavailable.detail" class="mt-1 text-sm text-text-secondary">{{ audioUnavailable.detail }}</p>
+                  <p class="mt-1 font-mono text-xs text-text-secondary">
+                    {{ t('hardware.unavailable.reason', { reason: audioUnavailable.code }) }}
+                  </p>
+                </div>
+              </section>
+
+              <!-- The audio server answered and listed nothing: a truth, so the empty state. -->
+              <SbEmptyState
+                v-else-if="audioEmpty"
+                data-audio-empty
+                :title="t('hardware.audio.noDevices')"
+                :description="t('hardware.audio.noDevicesBody')"
+              />
+
+              <!-- Nothing local and no capture: the capture reason is the only real answer. -->
+              <div v-else-if="audioCaptureOnly">
+                <AudioCaptureNotice :detail="captureUnavailable?.detail" :code="captureUnavailable?.code" />
+              </div>
+
+              <p v-else-if="audioNoSearchMatch" data-hardware-no-matches class="py-8 text-center text-sm text-text-secondary">
+                {{ t('hardware.noMatches', { query: hardwareQuery.trim() }) }}
+              </p>
+
+              <template v-else>
+                <template v-if="!hq || filteredAudioCards.length">
+                  <h3 class="mb-2 text-sm font-semibold uppercase tracking-wider text-text-secondary">
+                    {{ t('hardware.audio.cards') }}
+                  </h3>
+                  <div
+                    v-if="filteredAudioCards.length"
+                    class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4"
+                  >
+                    <AudioCardPanel
+                      v-for="card in filteredAudioCards"
+                      :key="card.name"
+                      :card="card"
+                      @open="openAudioCard"
+                      @open-endpoint="openAudioRef"
+                    />
+                  </div>
+                  <p v-else class="text-sm text-text-secondary">{{ t('hardware.audio.noCards') }}</p>
+                </template>
+
+                <template v-if="!hq || filteredSinks.length">
+                  <h3 class="mb-2 mt-5 text-sm font-semibold uppercase tracking-wider text-text-secondary">
+                    {{ t('hardware.audio.outputs') }}
+                  </h3>
+                  <ul
+                    v-if="filteredSinks.length"
+                    data-audio-outputs
+                    class="divide-y divide-border rounded-(--radius-card) border border-border"
+                  >
+                    <EndpointRow
+                      v-for="sink in filteredSinks"
+                      :key="sink.name"
+                      :endpoint="sink"
+                      :allow-default="capabilities?.default_sink ?? false"
+                      :busy="audioBusy === sink.name"
+                      @open="openAudioEndpoint('audio-sink', $event)"
+                      @volume="onVolume(sink, $event)"
+                      @mute="onMute(sink, $event)"
+                      @default="onDefault(sink)"
+                      @suspend="onSuspend(sink)"
+                      @resume="onResume(sink)"
+                    />
+                  </ul>
+                  <p v-else data-audio-no-outputs class="text-sm text-text-secondary">{{ t('hardware.audio.noOutputs') }}</p>
+                </template>
+
+                <template v-if="!hq || filteredSources.length">
+                  <h3 class="mb-2 mt-5 text-sm font-semibold uppercase tracking-wider text-text-secondary">
+                    {{ t('hardware.audio.inputs') }}
+                  </h3>
+                  <ul
+                    v-if="filteredSources.length"
+                    data-audio-inputs
+                    class="divide-y divide-border rounded-(--radius-card) border border-border"
+                  >
+                    <EndpointRow
+                      v-for="source in filteredSources"
+                      :key="source.name"
+                      :endpoint="source"
+                      @open="openAudioEndpoint('audio-source', $event)"
+                    />
+                  </ul>
+                  <p v-else-if="!captureUnavailable" data-audio-no-inputs class="text-sm text-text-secondary">
+                    {{ t('hardware.audio.noInputs') }}
+                  </p>
+                </template>
+                <div v-if="captureUnavailable && !hq" class="mt-3">
+                  <AudioCaptureNotice :detail="captureUnavailable.detail" :code="captureUnavailable.code" />
+                </div>
+              </template>
+            </section>
+          </div>
+        </template>
+      </SbTabs>
     </template>
 
     <EntityDrawer

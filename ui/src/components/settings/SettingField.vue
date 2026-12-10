@@ -3,6 +3,7 @@ import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SbToggle } from '@/kit'
 import SettingsRow from './SettingsRow.vue'
+import TimezoneInput from './TimezoneInput.vue'
 import { getPath, type FieldDef } from '@/settings/layout'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
@@ -165,6 +166,16 @@ const inputClass =
       spellcheck="false"
       :aria-describedby="helpId"
       @change="onList(($event.target as HTMLTextAreaElement).value)"
+    />
+
+    <TimezoneInput
+      v-else-if="field.key === 'TZ'"
+      :id="id"
+      :help-id="helpId"
+      :model-value="String(value ?? '')"
+      :placeholder="field.placeholder"
+      :invalid="!!error"
+      @commit="set($event)"
     />
 
     <input

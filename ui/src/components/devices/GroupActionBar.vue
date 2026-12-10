@@ -244,9 +244,10 @@ watch(
           :disabled="busy"
           data-bulk="mute"
           :title="t('devices.muteAll')"
+          :aria-label="t('devices.muteAll')"
           @click="onMuteAll"
         >
-          <VolumeX class="h-4 w-4" />
+          <VolumeX class="h-4 w-4" aria-hidden="true" />
           <span class="hidden sm:inline">{{ t('devices.muteAll') }}</span>
         </button>
         <button
@@ -256,9 +257,10 @@ watch(
           :disabled="busy"
           data-bulk="pause"
           :title="t('devices.pauseAll')"
+          :aria-label="t('devices.pauseAll')"
           @click="onPauseAll"
         >
-          <PauseCircle class="h-4 w-4" />
+          <PauseCircle class="h-4 w-4" aria-hidden="true" />
           <span class="hidden sm:inline">{{ t('devices.pauseAll') }}</span>
         </button>
         <button
@@ -268,9 +270,10 @@ watch(
           class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary disabled:opacity-50"
           :disabled="busy"
           :title="t('devices.reconnectAll')"
+          :aria-label="t('devices.reconnectAll')"
           @click="onReconnectAll"
         >
-          <RefreshCw class="h-4 w-4" />
+          <RefreshCw class="h-4 w-4" aria-hidden="true" />
           <span class="hidden sm:inline">{{ t('devices.reconnectAll') }}</span>
         </button>
         <button

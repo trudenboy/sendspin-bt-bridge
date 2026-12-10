@@ -262,6 +262,24 @@
       "underMinute": "<1 Min.",
       "minutes": "{n} Min.",
       "hours": "{h} Std. {m} Min."
+    },
+    "pairingPin": {
+      "title": "Kopplungscode",
+      "waiting": "Kopplungsfenster offen — Code auf dem Server eingeben",
+      "copy": "Kopplungscode kopieren",
+      "copied": "Kopiert"
+    },
+    "multichannel": "Mehrkanal: {value}",
+    "detail": {
+      "nowPlaying": "Aktuelle Wiedergabe",
+      "album": "Album",
+      "albumArtist": "Album-Künstler",
+      "year": "Jahr",
+      "trackNumber": "Titel-Nr.",
+      "playbackSpeed": "Wiedergabegeschwindigkeit",
+      "seekRange": "Suchbereich",
+      "multichannel": "Mehrkanalgruppe",
+      "serverClientName": "Servername"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "Logs konnten nicht geladen werden.",
       "levelApplied": "Log-Level jetzt: {level}",
       "levelFailed": "Log-Level konnte nicht geändert werden",
-      "copyLine": "Zeile kopieren"
+      "copyLine": "Zeile kopieren",
+      "live": "Live",
+      "lines": "Zeilen"
     },
     "timeline": {
       "title": "Letzte Ereignisse"
@@ -651,8 +671,16 @@
       "all": "Alles wiederholen – einen Titel wiederholen",
       "one": "Einen Titel wiederholen – ausschalten"
     },
-    "pending": "Warten auf Bestätigung von Music Assistant",
-    "queue": "Warteschlangen-Steuerung"
+    "queue": "Warteschlangen-Steuerung",
+    "live": "Live",
+    "stop": "Stopp",
+    "seekBackward10s": "10 Sekunden zurückspulen",
+    "seekForward10s": "10 Sekunden vorspulen",
+    "switchGroup": "Gruppe wechseln",
+    "groupVolume": "Gruppenlautstärke",
+    "groupMute": "Gruppe stummschalten",
+    "groupUnmute": "Stummschaltung der Gruppe aufheben",
+    "playbackSpeed": "Wiedergabegeschwindigkeit {speed}"
   },
   "adapter": {
     "turnOff": "Ausschalten",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Aktualisiere Music Assistant auf 2.10 oder neuer und aktiviere den Sendspin-Quellenanbieter.",
       "maPairingNext": "Öffne ein Kopplungsfenster und gib den Code in Music Assistant ein."
     },
-    "sourceDevice": "Quellgerät"
+    "sourceDevice": "Quellgerät",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "Audio"
+    },
+    "search": "Controller, Geräte oder Audio filtern…",
+    "noMatches": "Keine Treffer für „{query}“."
   },
   "kit": {
     "closeDialog": "Dialog schließen",
@@ -1335,7 +1369,15 @@
         "label": "Räume nach Adapter",
         "help": "Lautsprecher an einem Adapter erhalten dessen Raum. Die Bereichs-ID ist der letzte Teil der Adresse des Bereichs in Home Assistant (Einstellungen → Bereiche).",
         "areaId": "Bereichs-ID",
-        "areaName": "Raumname"
+        "areaName": "Raumname",
+        "tokenLabel": "Home Assistant-Zugriffstoken",
+        "tokenPlaceholder": "Temporäres HA-Token einfügen…",
+        "fetchAreas": "Bereiche abrufen",
+        "applySuggestions": "Vorschläge übernehmen",
+        "lookupFailed": "Bereiche konnten nicht aus Home Assistant geladen werden.",
+        "loadedCount": "{count} Bereiche aus Home Assistant geladen.",
+        "pickArea": "Home Assistant-Bereich wählen",
+        "chooseArea": "Bereich wählen…"
       },
       "password": {
         "label": "Passwort",
@@ -1421,6 +1463,22 @@
         "note": "Die Quelle startet auf diesem Player oder dieser Gruppe, sobald ein Gerät zu streamen beginnt. Wähle „In Music Assistant auswählen“, wenn Music Assistant das Routing übernehmen soll.",
         "unsupported": "nicht unterstützt",
         "unsupportedSelected": "Dieser Player akzeptiert keine Live-Audioquellen. Wähle einen anderen Player oder eine Gruppe."
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "Einrichtungs-Checkliste anzeigen",
+          "help": "Zeigt die ersten Einrichtungsschritte auf der Geräteseite, bis sie abgeschlossen oder ausgeblendet werden."
+        },
+        "showRecovery": {
+          "label": "Hinweis- und Wiederherstellungsbanner anzeigen",
+          "help": "Zeigt Hinweise der Bridge an, wenn Handlungsbedarf besteht."
+        },
+        "reset": {
+          "label": "Ausgeblendete Hinweise",
+          "help": "In diesem Browser ausgeblendete Hinweise und Checklisten wiederherstellen.",
+          "action": "Ausgeblendete Hinweise wiederherstellen",
+          "actionWithCount": "Ausgeblendete wiederherstellen ({count})"
+        }
       }
     },
     "leaveConfirm": "Du hast nicht gespeicherte Einstellungen. Trotzdem verlassen?",
@@ -1528,9 +1586,15 @@
     "retry": "Erneut versuchen",
     "autosave": {
       "saved": "Gespeichert",
-      "failed": "Nicht gespeichert: {reason}"
+      "failed": "Nicht gespeichert: {reason}",
+      "hint": "Änderungen werden automatisch gespeichert.",
+      "saving": "Speichern…"
     },
-    "appliesAfterRestart": "Einige Einstellungen hier wirken erst nach einem Neustart; beim Speichern wird bei Bedarf einer angeboten."
+    "appliesAfterRestart": "Einige Einstellungen hier wirken erst nach einem Neustart; beim Speichern wird bei Bedarf einer angeboten.",
+    "timezone": {
+      "preview": "Ortszeit: {time}",
+      "invalid": "Unbekannte IANA-Zeitzone"
+    }
   },
   "timing": {
     "suggestion": "Vorgeschlagene Latenzkompensation: {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "Was Aufmerksamkeit braucht",
-    "done": "Erledigt: {action}"
+    "done": "Erledigt: {action}",
+    "dismiss": "Hinweis ausblenden"
   },
   "nav": {
     "home": "Geräte",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "Music Assistant unter {url}",
-    "connectFirst": "Verbinde die Bridge mit Music Assistant, um dessen Gruppen zu sehen und zu steuern."
+    "connectFirst": "Verbinde die Bridge mit Music Assistant, um dessen Gruppen zu sehen und zu steuern.",
+    "refresh": "Aktualisieren"
   },
   "addSpeaker": {
     "title": "Gerät hinzufügen",
@@ -2586,5 +2652,14 @@
     "cancel": "Abbrechen",
     "cancelling": "Wird abgebrochen…",
     "retry": "Erneut versuchen"
+  },
+  "authWarning": {
+    "title": "Web-Oberfläche ist nicht passwortgeschützt",
+    "description": "Die Authentifizierung ist deaktiviert, sodass jeder im Netzwerk die Bridge-Einstellungen ändern kann.",
+    "action": "Passwort festlegen",
+    "dismiss": "Warnung ausblenden"
+  },
+  "a11y": {
+    "skipToContent": "Zum Hauptinhalt springen"
   }
 }

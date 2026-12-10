@@ -262,6 +262,24 @@
       "underMinute": "1 分未満",
       "minutes": "{n} 分",
       "hours": "{h} 時間 {m} 分"
+    },
+    "pairingPin": {
+      "title": "ペアリングコード",
+      "waiting": "ペアリング受付中 — サーバーにコードを入力してください",
+      "copy": "ペアリングコードをコピー",
+      "copied": "コピーしました"
+    },
+    "multichannel": "マルチチャンネル: {value}",
+    "detail": {
+      "nowPlaying": "再生中",
+      "album": "アルバム",
+      "albumArtist": "アルバムアーティスト",
+      "year": "年",
+      "trackNumber": "トラック番号",
+      "playbackSpeed": "再生速度",
+      "seekRange": "シーク範囲",
+      "multichannel": "マルチチャンネルグループ",
+      "serverClientName": "サーバー名"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "ログを読み込めませんでした。",
       "levelApplied": "{level} でログを記録しています",
       "levelFailed": "ログレベルを変更できませんでした",
-      "copyLine": "行をコピー"
+      "copyLine": "行をコピー",
+      "live": "ライブ",
+      "lines": "行数"
     },
     "timeline": {
       "title": "最近のイベント"
@@ -651,8 +671,16 @@
       "all": "全曲リピート — 1 曲リピート",
       "one": "1 曲リピート — オフにする"
     },
-    "pending": "Music Assistant の確認を待っています",
-    "queue": "キュー操作"
+    "queue": "キュー操作",
+    "live": "ライブ",
+    "stop": "停止",
+    "seekBackward10s": "10秒戻す",
+    "seekForward10s": "10秒進める",
+    "switchGroup": "グループを切り替え",
+    "groupVolume": "グループ音量",
+    "groupMute": "グループをミュート",
+    "groupUnmute": "グループのミュート解除",
+    "playbackSpeed": "再生速度 {speed}"
   },
   "adapter": {
     "turnOff": "オフにする",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Music Assistant を 2.10 以降にアップデートし、Sendspin ソースプロバイダーを有効にしてください。",
       "maPairingNext": "ペアリングウィンドウを開き、Music Assistant にコードを入力してください。"
     },
-    "sourceDevice": "ソースデバイス"
+    "sourceDevice": "ソースデバイス",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "オーディオ"
+    },
+    "search": "コントローラー、デバイス、またはオーディオを絞り込み…",
+    "noMatches": "「{query}」に一致する項目はありません。"
   },
   "kit": {
     "closeDialog": "ダイアログを閉じる",
@@ -1335,7 +1369,15 @@
         "label": "アダプターごとのルーム",
         "help": "アダプター上のスピーカーはそのルームを取得します。エリア ID は Home Assistant のエリアアドレスの最後の部分です（設定 → エリア）。",
         "areaId": "エリア ID",
-        "areaName": "ルーム名"
+        "areaName": "ルーム名",
+        "tokenLabel": "Home Assistant アクセストークン",
+        "tokenPlaceholder": "一時的な HA アクセストークンを貼り付け…",
+        "fetchAreas": "エリアを取得",
+        "applySuggestions": "一致を適用",
+        "lookupFailed": "Home Assistant からエリアを読み込めませんでした。",
+        "loadedCount": "Home Assistant から {count} 件のエリアを読み込みました。",
+        "pickArea": "Home Assistant エリアを選択",
+        "chooseArea": "エリアを選択…"
       },
       "password": {
         "label": "パスワード",
@@ -1421,6 +1463,22 @@
         "note": "デバイスがストリーミングを開始すると、このプレーヤーまたはグループでソースが開始されます。ルーティングを Music Assistant に任せる場合は「Music Assistant で選択」を選んでください。",
         "unsupported": "非対応",
         "unsupportedSelected": "このプレーヤーはライブ音声ソースに対応していません。別のプレーヤーまたはグループを選択してください。"
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "セットアップチェックリストを表示",
+          "help": "完了または非表示にするまでデバイスページに初期設定手順を表示します。"
+        },
+        "showRecovery": {
+          "label": "注意と復旧の通知を表示",
+          "help": "確認が必要な場合にブリッジのガイダンスバナーを表示します。"
+        },
+        "reset": {
+          "label": "非表示の通知",
+          "help": "このブラウザーで閉じた通知やチェックリストを再表示します。",
+          "action": "非表示の通知を復元",
+          "actionWithCount": "非表示を復元 ({count})"
+        }
       }
     },
     "leaveConfirm": "未保存の設定があります。このまま離れますか？",
@@ -1528,9 +1586,15 @@
     "retry": "再試行",
     "autosave": {
       "saved": "保存しました",
-      "failed": "保存されませんでした: {reason}"
+      "failed": "保存されませんでした: {reason}",
+      "hint": "変更は自動的に保存されます。",
+      "saving": "保存中…"
     },
-    "appliesAfterRestart": "ここにある一部の設定は再起動後に適用されます。必要な場合は保存時に再起動を促します。"
+    "appliesAfterRestart": "ここにある一部の設定は再起動後に適用されます。必要な場合は保存時に再起動を促します。",
+    "timezone": {
+      "preview": "現地時刻: {time}",
+      "invalid": "不明な IANA タイムゾーン名です"
+    }
   },
   "timing": {
     "suggestion": "推奨レイテンシ補正: {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "対応が必要な項目",
-    "done": "完了: {action}"
+    "done": "完了: {action}",
+    "dismiss": "通知を閉じる"
   },
   "nav": {
     "home": "デバイス",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "{url} の Music Assistant",
-    "connectFirst": "グループを表示・操作するには、ブリッジを Music Assistant に接続してください。"
+    "connectFirst": "グループを表示・操作するには、ブリッジを Music Assistant に接続してください。",
+    "refresh": "更新"
   },
   "addSpeaker": {
     "title": "デバイスを追加",
@@ -2586,5 +2652,14 @@
     "cancel": "キャンセル",
     "cancelling": "キャンセル中…",
     "retry": "再試行"
+  },
+  "authWarning": {
+    "title": "Web UI がパスワードで保護されていません",
+    "description": "認証が無効になっているため、同じネットワーク上の誰でもブリッジ設定を変更できます。",
+    "action": "パスワードを設定",
+    "dismiss": "警告を閉じる"
+  },
+  "a11y": {
+    "skipToContent": "メインコンテンツへスキップ"
   }
 }

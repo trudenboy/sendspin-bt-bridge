@@ -981,6 +981,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{device_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Native Sendspin track artwork */
+        get: operations["get_device_artwork_api_v1_devices__device_id__artwork_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{device_id}/claim": {
         parameters: {
             query?: never;
@@ -3581,6 +3598,7 @@ export interface components {
              * @default default
              */
             idle_mode: ("default" | "power_save" | "auto_disconnect" | "keep_alive") | string;
+            multichannel: components["schemas"]["MultichannelInfo"] | null;
             /**
              * Muted
              * @default false
@@ -3872,6 +3890,7 @@ export interface components {
         };
         /** DevicePlayback */
         DevicePlayback: {
+            color: components["schemas"]["TrackColor"] | null;
             /**
              * Connected
              * @default false
@@ -3889,6 +3908,8 @@ export interface components {
             refused_servers: components["schemas"]["RefusedServer"][];
             /** Repeat Mode */
             repeat_mode: string | null;
+            /** Seek Max Ms */
+            seek_max_ms: number | null;
             server: components["schemas"]["DeviceServer"];
             /**
              * Server Connected
@@ -3956,6 +3977,8 @@ export interface components {
              * @default false
              */
             reloading: boolean;
+            /** Server Client Name */
+            server_client_name: string | null;
             /** Server Host */
             server_host: string | null;
             /** Server Port */
@@ -4703,6 +4726,15 @@ export interface components {
              * @default
              */
             username?: string;
+        };
+        /** MultichannelInfo */
+        MultichannelInfo: {
+            /** Channels */
+            channels: string[];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string | null;
         };
         /** MuteOut */
         MuteOut: {
@@ -5938,18 +5970,42 @@ export interface components {
             album_artist: string | null;
             /** Artist */
             artist: string | null;
+            /** Artwork Revision */
+            artwork_revision: string | null;
             /** Artwork Url */
             artwork_url: string | null;
             /** Duration Ms */
             duration_ms: number | null;
+            /**
+             * Has Artwork
+             * @default false
+             */
+            has_artwork: boolean;
             /** Number */
             number: number | null;
             /** Progress Ms */
             progress_ms: number | null;
+            /** Progress Updated At */
+            progress_updated_at: number | null;
             /** Title */
             title: string | null;
             /** Year */
             year: number | null;
+        };
+        /** TrackColor */
+        TrackColor: {
+            /** Accent */
+            accent: string | null;
+            /** Background Dark */
+            background_dark: string | null;
+            /** Background Light */
+            background_light: string | null;
+            /** On Dark */
+            on_dark: string | null;
+            /** On Light */
+            on_light: string | null;
+            /** Primary */
+            primary: string | null;
         };
         /** TransportIn */
         TransportIn: {
@@ -5957,10 +6013,10 @@ export interface components {
              * Command
              * @enum {string}
              */
-            command: "play" | "pause" | "stop" | "next" | "previous" | "volume" | "mute" | "repeat_off" | "repeat_one" | "repeat_all" | "shuffle" | "unshuffle" | "switch" | "seek";
+            command: "play" | "pause" | "stop" | "next" | "previous" | "volume" | "mute" | "repeat_off" | "repeat_one" | "repeat_all" | "shuffle" | "unshuffle" | "switch" | "seek" | "seek_relative";
             /**
              * Value
-             * @description volume: 0-100; mute: bool; seek: absolute position in ms within the current track.
+             * @description volume: 0-100; mute: bool; seek: ms position; seek_relative: signed ms offset.
              */
             value?: unknown;
         };
@@ -8730,6 +8786,50 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_device_artwork_api_v1_devices__device_id__artwork_get: {
+        parameters: {
+            query?: {
+                v?: string | null;
+            };
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Track artwork image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
                 };
             };
             /** @description Client error */

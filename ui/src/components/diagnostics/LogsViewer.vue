@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SbButton, SbBadge, SbSpinner, SbEmptyState } from '@/kit'
-import { RefreshCw, Download, Search, ArrowDownToLine, ClipboardCopy, Check } from 'lucide-vue-next'
+import { RefreshCw, Download, Search, ArrowDownToLine, ClipboardCopy, Check, Radio } from 'lucide-vue-next'
 import { copyToClipboard } from '@/utils/clipboard'
 import { getLogs, downloadLogs, setLogLevel } from '@/api/diagnostics'
 import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
 import { useNotificationStore } from '@/stores/notifications'
 import { ApiError } from '@/api/client'
 
 type LogLevel = 'ERROR' | 'WARNING' | 'INFO' | 'DEBUG'
+type BackendLogLevel = 'INFO' | 'DEBUG'
 
 interface ParsedLine {
   raw: string
@@ -20,6 +22,7 @@ interface ParsedLine {
 
 const { t } = useI18n()
 const authStore = useAuthStore()
+const configStore = useConfigStore()
 const notifications = useNotificationStore()
 
 const loading = ref(false)
@@ -27,14 +30,31 @@ const loadError = ref(false)
 const lines = ref<ParsedLine[]>([])
 const searchQuery = ref('')
 const autoScroll = ref(true)
+const live = ref(false)
+const lineCount = ref(200)
 const logContainer = ref<HTMLElement | null>(null)
 const copiedIndex = ref<number | null>(null)
 
 const visibleLevels = ref<Set<LogLevel>>(new Set(['ERROR', 'WARNING', 'INFO', 'DEBUG']))
-const selectedLevel = ref('INFO')
+const selectedLevel = ref<BackendLogLevel>('INFO')
+const levelTouched = ref(false)
 const applyingLevel = ref(false)
 
 const levelOrder: LogLevel[] = ['ERROR', 'WARNING', 'INFO', 'DEBUG']
+const backendLevels: BackendLogLevel[] = ['INFO', 'DEBUG']
+const lineOptions = [100, 200, 500]
+const LIVE_INTERVAL_MS = 4000
+let liveTimer: ReturnType<typeof setInterval> | null = null
+
+watch(
+  () => configStore.originalConfig?.LOG_LEVEL,
+  (lvl) => {
+    if (levelTouched.value) return
+    const upper = String(lvl ?? '').toUpperCase()
+    selectedLevel.value = upper === 'DEBUG' ? 'DEBUG' : 'INFO'
+  },
+  { immediate: true },
+)
 
 const levelColors: Record<LogLevel, string> = {
   ERROR: 'text-error',
@@ -100,23 +120,60 @@ function toggleLevel(level: LogLevel) {
   visibleLevels.value = next
 }
 
-async function fetchLogs() {
-  loading.value = true
-  loadError.value = false
+async function fetchLogs(opts: { silent?: boolean } = {}) {
+  if (!opts.silent) {
+    loading.value = true
+    loadError.value = false
+  }
   try {
-    const data = await getLogs(200)
+    const data = await getLogs(lineCount.value)
     lines.value = (data.logs ?? []).map(parseLine)
+    loadError.value = false
     if (autoScroll.value) {
       await nextTick()
       scrollToBottom()
     }
   } catch {
-    lines.value = []
-    loadError.value = true
+    if (!opts.silent) {
+      lines.value = []
+      loadError.value = true
+    }
   } finally {
-    loading.value = false
+    if (!opts.silent) loading.value = false
   }
 }
+
+function onLogScroll() {
+  const el = logContainer.value
+  if (!el) return
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 32
+  if (!atBottom && autoScroll.value) {
+    autoScroll.value = false
+  } else if (atBottom && live.value && !autoScroll.value) {
+    autoScroll.value = true
+  }
+}
+
+function stopLive() {
+  if (liveTimer) {
+    clearInterval(liveTimer)
+    liveTimer = null
+  }
+}
+
+watch(live, (on) => {
+  stopLive()
+  if (on) {
+    void fetchLogs({ silent: true })
+    liveTimer = setInterval(() => {
+      void fetchLogs({ silent: true })
+    }, LIVE_INTERVAL_MS)
+  }
+})
+
+watch(lineCount, () => {
+  void fetchLogs()
+})
 
 function scrollToBottom() {
   if (logContainer.value) {
@@ -127,8 +184,8 @@ function scrollToBottom() {
 async function applyLogLevel() {
   applyingLevel.value = true
   try {
-    const level = selectedLevel.value.toUpperCase()
-    await setLogLevel(level as 'INFO' | 'DEBUG')
+    const level = selectedLevel.value
+    await setLogLevel(level)
     notifications.success(t('diagnostics.logs.levelApplied', { level }))
   } catch (e) {
     notifications.error(e instanceof ApiError ? e.message : t('diagnostics.logs.levelFailed'))
@@ -137,7 +194,8 @@ async function applyLogLevel() {
   }
 }
 
-onMounted(fetchLogs)
+onMounted(() => void fetchLogs())
+onBeforeUnmount(stopLive)
 </script>
 
 <template>
@@ -153,9 +211,11 @@ onMounted(fetchLogs)
           {{ t('diagnostics.logs.logLevel') }}
           <select
             v-model="selectedLevel"
+            data-log-level-select
             class="h-8 rounded-md border border-border bg-surface-primary px-2 text-sm text-text-primary"
+            @change="levelTouched = true"
           >
-            <option v-for="lvl in levelOrder" :key="lvl" :value="lvl">{{ lvl }}</option>
+            <option v-for="lvl in backendLevels" :key="lvl" :value="lvl">{{ lvl }}</option>
           </select>
         </label>
         <SbButton variant="outline" size="sm" :loading="applyingLevel" @click="applyLogLevel">
@@ -190,19 +250,52 @@ onMounted(fetchLogs)
 
       <!-- Search -->
       <div class="relative flex-1" style="min-width: 160px; max-width: 280px">
-        <Search class="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
+        <Search class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" aria-hidden="true" />
         <input
           v-model="searchQuery"
-          type="text"
+          type="search"
           :placeholder="t('diagnostics.logs.search')"
+          :aria-label="t('diagnostics.logs.search')"
           class="h-8 w-full rounded-md border border-border bg-surface-primary pl-8 pr-3 text-sm text-text-primary placeholder:text-text-tertiary"
         />
       </div>
 
       <span class="flex-1" />
 
+      <!-- Line count -->
+      <select
+        v-model.number="lineCount"
+        data-log-lines-select
+        :aria-label="t('diagnostics.logs.lines')"
+        class="h-8 rounded-md border border-border bg-surface-primary px-2 text-xs text-text-primary"
+      >
+        <option v-for="n in lineOptions" :key="n" :value="n">{{ n }}</option>
+      </select>
+
+      <!-- Live polling -->
+      <button
+        type="button"
+        role="switch"
+        :aria-checked="live"
+        data-live-toggle
+        class="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors"
+        :class="
+          live
+            ? 'bg-primary/10 text-primary-text'
+            : 'text-text-secondary hover:text-text-primary'
+        "
+        @click="live = !live"
+      >
+        <Radio class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('diagnostics.logs.live') }}
+      </button>
+
       <!-- Auto-scroll -->
       <button
+        type="button"
+        role="switch"
+        :aria-checked="autoScroll"
+        data-autoscroll-toggle
         class="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors"
         :class="
           autoScroll
@@ -211,12 +304,12 @@ onMounted(fetchLogs)
         "
         @click="autoScroll = !autoScroll"
       >
-        <ArrowDownToLine class="h-3.5 w-3.5" />
+        <ArrowDownToLine class="h-3.5 w-3.5" aria-hidden="true" />
         {{ t('diagnostics.logs.autoScroll') }}
       </button>
 
       <!-- Refresh -->
-      <SbButton variant="outline" size="sm" :loading="loading" @click="fetchLogs">
+      <SbButton variant="outline" size="sm" :loading="loading" @click="() => fetchLogs()">
         <template #icon-left><RefreshCw class="h-4 w-4" /></template>
         {{ t('diagnostics.logs.refresh') }}
       </SbButton>
@@ -266,6 +359,7 @@ onMounted(fetchLogs)
       tabindex="0"
       :aria-label="t('diagnostics.logs.title')"
       class="max-h-[600px] overflow-y-auto rounded-lg border border-border bg-surface-secondary"
+      @scroll="onLogScroll"
     >
       <div class="divide-y divide-border/40">
         <div
@@ -296,7 +390,7 @@ onMounted(fetchLogs)
           <button
             type="button"
             data-copy-line
-            class="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-(--radius-button) text-text-tertiary opacity-0 transition-opacity hover:bg-surface-card hover:text-text-primary focus:opacity-100 group-hover:opacity-100"
+            class="ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-(--radius-button) text-text-tertiary opacity-0 transition-opacity hover:bg-surface-card hover:text-text-primary focus:opacity-100 group-hover:opacity-100"
             :aria-label="t('diagnostics.logs.copyLine')"
             @click="copyLine(line, idx)"
           >

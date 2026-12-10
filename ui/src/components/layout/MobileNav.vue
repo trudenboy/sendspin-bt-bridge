@@ -15,7 +15,7 @@ function isActive(to: string) {
 
 <template>
   <nav
-    class="fixed right-0 bottom-0 left-0 z-40 border-t border-border bg-surface-card shadow-[0_-2px_8px_rgb(0_0_0/0.08)] pb-[env(safe-area-inset-bottom)]"
+    class="fixed right-0 bottom-0 left-0 z-30 border-t border-border bg-surface-card shadow-[0_-2px_8px_rgb(0_0_0/0.08)] pb-[env(safe-area-inset-bottom)]"
     data-testid="mobile-nav"
   >
     <div class="flex items-stretch justify-around">

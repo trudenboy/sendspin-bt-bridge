@@ -46,8 +46,10 @@ const navLinks = NAV
           collapsed ? 'justify-center' : '',
         ]"
         :title="collapsed ? t(link.label) : undefined"
+        :aria-label="collapsed ? t(link.label) : undefined"
+        :aria-current="navActive(route.path, link.to) ? 'page' : undefined"
       >
-        <component :is="link.icon" class="h-5 w-5 shrink-0" />
+        <component :is="link.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
         <span v-if="!collapsed" class="truncate">{{ t(link.label) }}</span>
       </router-link>
     </nav>
@@ -65,8 +67,8 @@ const navLinks = NAV
         data-testid="sidebar-toggle"
         @click="toggleCollapsed"
       >
-        <ChevronsRight v-if="collapsed" class="h-4 w-4" />
-        <ChevronsLeft v-else class="h-4 w-4" />
+        <ChevronsRight v-if="collapsed" class="h-4 w-4" aria-hidden="true" />
+        <ChevronsLeft v-else class="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
   </aside>

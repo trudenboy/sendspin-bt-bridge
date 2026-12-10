@@ -3,8 +3,9 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBridgeStore } from '@/stores/bridge'
 import { SbButton } from '@/kit'
-import { AlertTriangle, Info, XCircle } from 'lucide-vue-next'
+import { AlertTriangle, Info, X, XCircle } from 'lucide-vue-next'
 import { useGuidanceActions, type GuidanceAction } from '@/composables/useGuidanceActions'
+import { useGuidancePrefs } from '@/composables/useGuidancePrefs'
 import { tAction, tServer, type ServerText } from '@/i18n/server'
 
 interface IssueGroup extends ServerText {
@@ -18,12 +19,16 @@ interface IssueGroup extends ServerText {
 const { t } = useI18n()
 const bridge = useBridgeStore()
 const { run } = useGuidanceActions()
+const prefs = useGuidancePrefs()
 const busy = ref<string | null>(null)
 
 /** The bridge's own guidance: what is wrong now, most important first. */
 const issues = computed<IssueGroup[]>(() => {
+  if (!prefs.showRecovery.value) return []
   const g = (bridge.bridge as { guidance?: { issue_groups?: IssueGroup[] } } | null)?.guidance
-  return (g?.issue_groups ?? []).slice(0, 3)
+  return (g?.issue_groups ?? [])
+    .filter((issue) => !prefs.isDismissed(issue.key))
+    .slice(0, 3)
 })
 
 const icon = { error: XCircle, warning: AlertTriangle } as Record<string, typeof Info>
@@ -75,6 +80,15 @@ async function act(issue: IssueGroup) {
           {{ tAction(issue.primary_action) }}
         </SbButton>
       </div>
+      <button
+        type="button"
+        data-guidance-dismiss
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
+        :aria-label="t('guidance.dismiss')"
+        @click="prefs.dismissIssue(issue.key)"
+      >
+        <X class="size-4" aria-hidden="true" />
+      </button>
     </div>
   </section>
 </template>

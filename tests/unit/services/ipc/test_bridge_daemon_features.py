@@ -230,31 +230,12 @@ class TestConnectionLifecycle:
 
 class TestClientHelloRoles:
     def test_create_client_advertises_only_supported_roles(self, monkeypatch):
-        # Regression: bridge advertises PLAYER/METADATA/CONTROLLER but NOT
-        # the draft VISUALIZER role (current MA releases reject it during
-        # ClientHello parsing) and NOT the ARTWORK role (binary-frame relay
-        # was dropped in 2.62.0-rc.9 — UI sources artwork from MA's image_url
-        # via /api/ma/artwork instead).
+        # Regression: bridge advertises PLAYER/METADATA/CONTROLLER/ARTWORK/COLOR
+        # (Sendspin v13) and NOT the draft VISUALIZER role.
         import sendspin_bridge.services.diagnostics.sendspin_compat as compat_mod
 
         daemon = _make_bridge_daemon()
         daemon._audio_handler = SimpleNamespace(volume=25, muted=False)
-
-        monkeypatch.setattr(
-            _types_mod,
-            "Roles",
-            type(
-                "Roles",
-                (),
-                {
-                    "PLAYER": "player-role",
-                    "METADATA": "metadata-role",
-                    "CONTROLLER": "controller-role",
-                    "ARTWORK": "artwork-role",
-                    "VISUALIZER": "visualizer-role",
-                },
-            ),
-        )
 
         player_mod = sys.modules["aiosendspin.models.player"]
         monkeypatch.setattr(player_mod, "ClientHelloPlayerSupport", lambda **kwargs: SimpleNamespace(**kwargs))
@@ -292,18 +273,29 @@ class TestClientHelloRoles:
 
         daemon._create_client()
 
-        assert captured_kwargs["roles"] == ["player-role", "metadata-role", "controller-role"]
+        Roles = sys.modules["aiosendspin.models.types"].Roles
+        assert captured_kwargs["roles"] == [
+            Roles.PLAYER,
+            Roles.METADATA,
+            Roles.CONTROLLER,
+            Roles.ARTWORK,
+            Roles.COLOR,
+        ]
+        assert Roles.VISUALIZER not in captured_kwargs["roles"]
+        assert "artwork_state" in captured_kwargs
         assert "artwork_support" not in captured_kwargs
         assert "visualizer_support" not in captured_kwargs
-        # Issue #237 / Sendspin 1.0.0-rc1: player commands, including
-        # set_output_delay (MA's per-player delay slider), are declared in
+        # Issue #237 / Sendspin v13: player commands are declared in
         # client/state; the hello carries none.
         PlayerCommand = sys.modules["aiosendspin.models.types"].PlayerCommand
-        assert captured_kwargs["state_supported_commands"] == [
+        ClientLevelCommand = sys.modules["aiosendspin.models.types"].ClientLevelCommand
+        assert set(captured_kwargs["state_supported_commands"]) == {
             PlayerCommand.VOLUME,
             PlayerCommand.MUTE,
             PlayerCommand.SET_OUTPUT_DELAY,
-        ]
+            PlayerCommand.SET_MULTICHANNEL_GROUP,
+        }
+        assert captured_kwargs["client_supported_commands"] == [ClientLevelCommand.SET_NAME]
         assert getattr(captured_kwargs["player_support"], "supported_commands", None) is None
 
     def test_create_client_uses_per_device_bt_identity(self, monkeypatch):

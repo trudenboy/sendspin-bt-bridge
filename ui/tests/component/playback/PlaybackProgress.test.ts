@@ -6,8 +6,14 @@ import en from '@/i18n/locales/en.json'
 import { makeDevice } from '../../fixtures/device'
 
 /* Paused at 0:50 of 3:20: the clock stands still. */
-const device = () =>
-  makeDevice({ music_assistant: { now_playing: { state: 'paused', elapsed: 50, duration: 200 } } })
+const device = (playback: Record<string, unknown> = {}) =>
+  makeDevice({
+    playback: {
+      playing: false,
+      track: { title: 'Track', duration_ms: 200_000, progress_ms: 50_000 },
+      ...playback,
+    },
+  })
 
 function mountBar(props: Record<string, unknown> = {}) {
   return mount(PlaybackProgress, {
@@ -16,7 +22,7 @@ function mountBar(props: Record<string, unknown> = {}) {
   })
 }
 
-describe('PlaybackProgress seek', () => {
+describe('PlaybackProgress seek (Sendspin-only)', () => {
   it('is a plain bar when the player cannot seek', () => {
     expect(mountBar().find('[role="slider"]').exists()).toBe(false)
   })
@@ -38,16 +44,28 @@ describe('PlaybackProgress seek', () => {
     expect(w.emitted('seek')).toEqual([[100_000]])
   })
 
-  it("takes the track's length from Music Assistant first, as the seek API checks it", async () => {
-    const both = makeDevice({
-      playback: { track: { duration_ms: 179_000, progress_ms: 0 } },
-      music_assistant: { now_playing: { state: 'paused', elapsed: 50, duration: 180.4 } },
-    })
-    const w = mountBar({ seekable: true, device: both })
+  it('bounds seek by native seek_max_ms instead of MA now_playing', async () => {
+    const bounded = device({ seek_max_ms: 90_000 })
+    const w = mountBar({ seekable: true, device: bounded })
     const slider = w.get('[role="slider"]')
+    expect(slider.attributes('aria-valuemax')).toBe('90')
     slider.element.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, height: 8, right: 100, bottom: 8, x: 0, y: 0, toJSON: () => ({}) })
     await slider.trigger('click', { clientX: 100 })
-    expect(w.emitted('seek')).toEqual([[180_400]])
+    expect(w.emitted('seek')).toEqual([[90_000]])
+  })
+
+  it('renders live badge for 0-duration streams and speed badge when playback_speed != 1000', () => {
+    const w = mountBar({
+      device: makeDevice({
+        playback: {
+          playing: true,
+          playback_speed: 1250,
+          track: { title: 'Radio', duration_ms: 0, progress_ms: 30_000 },
+        },
+      }),
+    })
+    expect(w.find('[data-live-badge]').exists()).toBe(true)
+    expect(w.get('[data-speed-badge]').text()).toBe('1.25×')
   })
 
   it('steps with the arrow keys and jumps to the start with Home', async () => {

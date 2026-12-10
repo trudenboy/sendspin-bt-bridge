@@ -40,10 +40,12 @@ function mountRow(device: Device, expanded = false) {
 const playing = (extra: Record<string, unknown> = {}) =>
   makeDevice({
     supported_actions: BT_ACTIONS,
-    playback: { playing: true, track: { title: 'Song', artist: 'Band' } },
+    playback: {
+      playing: true,
+      track: { title: 'Song', artist: 'Band', has_artwork: true, artwork_revision: 'rev1' },
+    },
     audio: { streaming: true },
     timing: { available: true },
-    music_assistant: { now_playing: { track: 'Song', artist: 'Band', image_url: 'api/v1/ma/artwork?sig=1' } },
     transfer_readiness: { ready: false, reason: 'no_room', severity: 'warning' },
     capabilities: {
       actions: { queue_control: { supported: true, currently_available: false, blocked_reason: 'No queue.', depends_on: [] } },
@@ -140,6 +142,30 @@ describe('DeviceListRow expansion', () => {
     const w = mountRow(output(), true)
     expect(w.find('[data-row-detail]').exists()).toBe(true)
     expect(w.find('[data-quick]').exists()).toBe(false)
+  })
+
+  it('shows compact track info and Play button in collapsed row when paused with a track', async () => {
+    const paused = playing({
+      playback: { playing: false, supported_commands: ['play', 'pause'], track: { title: 'Paused Song', artist: 'Artist' } },
+      audio: { streaming: false },
+    })
+    const w = mountRow(paused, false)
+    expect(w.get('[data-row-track]').text()).toContain('Paused Song')
+    const playBtn = w.find('button[aria-label="Play"]')
+    expect(playBtn.exists()).toBe(true)
+    await playBtn.trigger('click')
+    expect(transport).toHaveBeenCalledWith('dev-1', 'play')
+  })
+
+  it('exposes the source-mode toggle inside the expanded row quick actions', async () => {
+    const { useBridgeStore } = await import('@/stores/bridge')
+    const { makeStatus } = await import('../../fixtures/status')
+    const dev = playing({ bluetooth: { microphone_available: true } })
+    const status = makeStatus([dev])
+    status.bridge = { ...status.bridge, sendspin_source: { enabled: true } } as typeof status.bridge
+    useBridgeStore().snapshot = status
+    const w = mountRow(dev, true)
+    expect(w.find('[data-quick="source-mode"]').exists()).toBe(true)
   })
 
   it('cannot expand a disabled speaker', () => {

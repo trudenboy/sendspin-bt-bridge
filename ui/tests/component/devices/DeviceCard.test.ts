@@ -66,11 +66,43 @@ describe('DeviceCard', () => {
     expect(mountCard(makeDevice({ bluetooth: { standby: true } })).text()).toContain('Standby')
   })
 
-  it('keeps volume and previous/next out of the summary card', () => {
-    const w = mountCard(streaming())
-    expect(w.find('input[type="range"]').exists()).toBe(false)
-    expect(buttonLabelled(w, 'Next track')).toBeUndefined()
-    expect(buttonLabelled(w, 'Previous track')).toBeUndefined()
+  it('exposes full player controls in comfortable mode and streamlines in compact mode', () => {
+    const dev = makeDevice({
+      playback: {
+        playing: true,
+        supported_commands: ['play', 'pause', 'previous', 'next', 'stop', 'shuffle', 'unshuffle', 'repeat_off', 'repeat_all', 'repeat_one', 'seek', 'seek_relative'],
+        track: { title: 'Song', artist: 'Band', album: 'Album LP', duration_ms: 180_000, progress_ms: 30_000 },
+      },
+      audio: { streaming: true },
+    })
+    const comfortable = mountCard(dev)
+    expect(comfortable.find('input[type="range"]').exists()).toBe(true)
+    expect(buttonLabelled(comfortable, 'Next track')).toBeDefined()
+    expect(buttonLabelled(comfortable, 'Previous track')).toBeDefined()
+    expect(comfortable.text()).toContain('Album LP')
+
+    const compact = mount(DeviceCard, {
+      props: { device: dev, density: 'compact' },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
+    })
+    expect(compact.find('input[type="range"]').exists()).toBe(false)
+    expect(buttonLabelled(compact, 'Next track')).toBeUndefined()
+    expect(buttonLabelled(compact, 'Previous track')).toBeUndefined()
+    expect(buttonLabelled(compact, 'Pause')).toBeDefined()
+    expect(compact.text()).not.toContain('Album LP')
+  })
+
+  it('shows Sendspin v13 color accent, pairing PIN notice, and Bluetooth battery badge', () => {
+    const w = mountCard(
+      makeDevice({
+        bluetooth: { battery_level: 85 },
+        sendspin: { pairing_window_open: true, pairing_pin: '4829' },
+        playback: { color: { accent: '#336699' } },
+      }),
+    )
+    expect(w.find('[data-card]').attributes('style')).toContain('border-top-color')
+    expect(w.find('[data-pairing-pin]').text()).toContain('4829')
+    expect(w.find('[data-battery-badge]').text()).toContain('85%')
   })
 
   it('offers play/pause while streaming and sends it by device id', async () => {

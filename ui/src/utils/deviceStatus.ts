@@ -65,7 +65,5 @@ const CONNECTED_HEALTH = new Set(['ready', 'streaming'])
 
 /** Audio is buffering, or Music Assistant plays to the speaker but it has not started yet. */
 function isBuffering(d: Device): boolean {
-  if (d.audio.buffering) return true
-  const np = d.music_assistant.now_playing as { state?: unknown } | null
-  return np?.state === 'playing' && d.playback.server_connected && d.audio.has_sink && !d.playback.playing
+  return Boolean(d.audio.buffering)
 }

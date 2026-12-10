@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useKitLabels } from './labels'
 import { computed, watch, onBeforeUnmount, nextTick, ref, useId } from 'vue'
+import { getFocusableElements, lockBodyScroll, unlockBodyScroll } from './overlay'
 
 const labels = useKitLabels()
 
@@ -25,6 +26,7 @@ const open = defineModel<boolean>({ default: false })
 const titleId = useId()
 const panelRef = ref<HTMLElement | null>(null)
 const triggerElement = ref<Element | null>(null)
+let bodyLocked = false
 
 const sizeClass = computed(() => {
   const map = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl' } as const
@@ -56,21 +58,19 @@ function trapFocus(e: KeyboardEvent) {
   const panel = panelRef.value
   if (!panel) return
 
-  const focusables = panel.querySelectorAll<HTMLElement>(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-  )
+  const focusables = getFocusableElements(panel)
   if (focusables.length === 0) return
 
-  const first = focusables[0]
-  const last = focusables[focusables.length - 1]
+  const first = focusables[0]!
+  const last = focusables[focusables.length - 1]!
 
   if (e.shiftKey) {
-    if (document.activeElement === first) {
+    if (document.activeElement === first || !panel.contains(document.activeElement)) {
       e.preventDefault()
       last.focus()
     }
   } else {
-    if (document.activeElement === last) {
+    if (document.activeElement === last || !panel.contains(document.activeElement)) {
       e.preventDefault()
       first.focus()
     }
@@ -80,21 +80,25 @@ function trapFocus(e: KeyboardEvent) {
 function focusFirstElement() {
   const panel = panelRef.value
   if (!panel) return
-  const focusable = panel.querySelector<HTMLElement>(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-  )
-  focusable?.focus()
+  const focusables = getFocusableElements(panel)
+  focusables[0]?.focus()
 }
 
 watch(open, async (isOpen) => {
   if (isOpen) {
     triggerElement.value = document.activeElement
-    document.body.classList.add('overflow-hidden')
+    if (!bodyLocked) {
+      lockBodyScroll()
+      bodyLocked = true
+    }
     document.addEventListener('keydown', onKeydown)
     await nextTick()
     focusFirstElement()
   } else {
-    document.body.classList.remove('overflow-hidden')
+    if (bodyLocked) {
+      unlockBodyScroll()
+      bodyLocked = false
+    }
     document.removeEventListener('keydown', onKeydown)
     if (triggerElement.value instanceof HTMLElement) {
       triggerElement.value.focus()
@@ -103,7 +107,10 @@ watch(open, async (isOpen) => {
 }, { immediate: true })
 
 onBeforeUnmount(() => {
-  document.body.classList.remove('overflow-hidden')
+  if (bodyLocked) {
+    unlockBodyScroll()
+    bodyLocked = false
+  }
   document.removeEventListener('keydown', onKeydown)
 })
 </script>
@@ -113,7 +120,7 @@ onBeforeUnmount(() => {
     <Transition name="sb-dialog">
       <div
         v-if="open"
-        class="fixed inset-0 z-50 flex items-center justify-center"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4"
       >
         <!-- Backdrop -->
         <div

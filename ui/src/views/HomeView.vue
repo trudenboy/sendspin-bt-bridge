@@ -27,7 +27,10 @@ import FirstRunChecklist from '@/components/hardware/FirstRunChecklist.vue'
 import DisabledPlayerCard from '@/components/devices/DisabledPlayerCard.vue'
 import StatusState from '@/components/StatusState.vue'
 import { useMediaQuery } from '@/composables/useMediaQuery'
-import { Plus, LayoutGrid, List, ChevronDown, ArrowUpDown } from 'lucide-vue-next'
+import { useNotificationStore } from '@/stores/notifications'
+import { setDevicePlayback } from '@/api/playback'
+import { speakerName } from '@/utils/speakerName'
+import { Plus, LayoutGrid, List, ChevronDown, ArrowUpDown, PauseCircle } from 'lucide-vue-next'
 
 type ViewMode = 'grid' | 'list'
 const STORAGE_KEY = 'sb-view-mode'
@@ -38,6 +41,25 @@ const router = useRouter()
 const bridge = useBridgeStore()
 const deviceStore = useDeviceStore()
 const sourceStore = useSourceStore()
+const notifications = useNotificationStore()
+
+const pausingAll = ref(false)
+async function pauseAllPlaying() {
+  const targets = bridge.devices.filter((d) => d.playback.playing)
+  if (!targets.length) return
+  pausingAll.value = true
+  try {
+    const results = await Promise.allSettled(targets.map((d) => setDevicePlayback(d.id, 'pause')))
+    const failed = targets
+      .filter((_, i) => results[i]!.status === 'rejected')
+      .map((d) => speakerName(d.name, d.bluetooth?.mac ?? d.id))
+    if (failed.length) {
+      notifications.error(t('devices.bulk.failed', { action: t('devices.pauseAll'), names: failed.join(', ') }))
+    }
+  } finally {
+    pausingAll.value = false
+  }
+}
 
 const drawerOpen = ref(false)
 const selectedId = ref<string | null>(null)
@@ -157,10 +179,29 @@ const selectedDisabled = computed(() =>
   deviceStore.disabledPlayers.filter((p) => selection.selectedDisabledIds.value.includes(p.id)),
 )
 
+/* Adapter filter options */
+const uniqueAdapters = computed(() => {
+  const set = new Set<string>()
+  for (const d of bridge.devices) {
+    if (d.bluetooth?.adapter.hci) set.add(d.bluetooth.adapter.hci)
+  }
+  // A disabled speaker is filtered by the adapter it is set to, so that adapter must be offered.
+  for (const p of deviceStore.disabledPlayers) {
+    const hci = !p.output && p.adapter ? resolveAdapter(p.adapter, bridge.adapters ?? []).hci : ''
+    if (hci) set.add(hci)
+  }
+  return [...set].sort()
+})
+
 const showGroupBar = computed(() => playerCount.value >= 2)
-/* Search and filters earn their space only on larger setups. */
-const FILTER_FROM = 6
-const showFilters = computed(() => playerCount.value + sourceCount.value >= FILTER_FROM)
+/* Search and filters earn their space once there are a few devices or multiple adapters/groups. */
+const FILTER_FROM = 3
+const showFilters = computed(
+  () =>
+    playerCount.value + sourceCount.value >= FILTER_FROM ||
+    uniqueAdapters.value.length > 1 ||
+    bridge.groups.length > 0,
+)
 /* Filters that outlive their bar would leave "No results" with no way out. */
 watch(showFilters, (shown) => {
   if (!shown) deviceStore.clearFilters()
@@ -228,20 +269,6 @@ function onToggleFilter(key: string) {
   if (idx >= 0) arr.splice(idx, 1)
   else arr.push(key)
 }
-
-/* Adapter filter options */
-const uniqueAdapters = computed(() => {
-  const set = new Set<string>()
-  for (const d of bridge.devices) {
-    if (d.bluetooth?.adapter.hci) set.add(d.bluetooth.adapter.hci)
-  }
-  // A disabled speaker is filtered by the adapter it is set to, so that adapter must be offered.
-  for (const p of deviceStore.disabledPlayers) {
-    const hci = !p.output && p.adapter ? resolveAdapter(p.adapter, bridge.adapters ?? []).hci : ''
-    if (hci) set.add(hci)
-  }
-  return [...set].sort()
-})
 
 const adapterLabel = computed(() =>
   deviceStore.filter.adapter || t('devices.allAdapters'),
@@ -347,7 +374,22 @@ watch(
           </button>
         </div>
 
-        <SbButton size="sm" :aria-label="t('devices.addDevice')" @click="scanModalOpen = true">
+        <SbButton
+          v-if="fleet.playing >= 2"
+          variant="outline"
+          size="sm"
+          data-quick-pause-all
+          :loading="pausingAll"
+          :aria-label="t('devices.pauseAll')"
+          @click="pauseAllPlaying"
+        >
+          <template #icon-left>
+            <PauseCircle class="h-4 w-4" aria-hidden="true" />
+          </template>
+          <span class="hidden sm:inline">{{ t('devices.pauseAll') }}</span>
+        </SbButton>
+
+        <SbButton size="sm" :aria-label="t('devices.addDevice')" @click="openAdd('bluetooth')">
           <template #icon-left>
             <Plus class="h-4 w-4" />
           </template>

@@ -120,4 +120,15 @@ describe('DeviceSettingsPanel auto-save', () => {
     expect(saved.players[0].static_delay_source).toBe('music_assistant')
     expect(saved.LAST_VOLUMES).toEqual({ 'AA:BB:CC:DD:EE:FF': 42 })
   })
+
+  it('shows the auto-save hint when idle and saving while pending', async () => {
+    const w = await mountPanel()
+    expect(w.get('[data-autosave-hint]').text()).toBe(en.settings.autosave.hint)
+    await nameInput(w).setValue('Kitchen 2')
+    await nameInput(w).trigger('change')
+    expect(w.get('[data-autosave-hint]').text()).toBe(en.settings.autosave.saving)
+    await vi.advanceTimersByTimeAsync(800)
+    await flushPromises()
+    expect(w.get('[data-autosave-hint]').text()).toBe(en.settings.autosave.hint)
+  })
 })

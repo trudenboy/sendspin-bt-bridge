@@ -64,6 +64,7 @@ export type SectionComponent =
   | 'password'
   | 'tokens'
   | 'updates'
+  | 'guidancePrefs'
   | 'backup'
 
 export interface SectionDef {
@@ -282,6 +283,7 @@ export const SECTIONS: readonly SectionDef[] = [
       { key: 'STARTUP_BANNER_GRACE_SECONDS', kind: 'number', min: 0, unit: 's' },
       { key: 'RECOVERY_BANNER_GRACE_SECONDS', kind: 'number', min: 0, unit: 's' },
     ],
+    after: ['guidancePrefs'],
   },
   {
     id: 'backup',
@@ -302,6 +304,24 @@ export const COMPONENT_OWNED_KEYS: Readonly<Record<string, SectionComponent | 'd
   SENDSPIN_SOURCE_ACTIVE: 'sourceMode',
   AUTH_TOKENS: 'tokens',
   HA_ADAPTER_AREA_MAP: 'areaMap',
+}
+
+/** Extra search terms matched against custom section components during settings search. */
+export const COMPONENT_SEARCH_TERMS: Readonly<Record<SectionComponent, readonly string[]>> = {
+  maConnection: ['music assistant', 'ma', 'sign in', 'login', 'account', 'url', 'connection'],
+  maPairing: ['pairing', 'psk', 'sendspin', 'code'],
+  sendspinTest: ['test tone', 'sendspin', 'speaker test', 'audio test'],
+  sourceMode: ['source', 'microphone', 'mic', 'input', 'capture', 'phone'],
+  sourceTarget: ['source', 'target', 'server'],
+  latencyAssistant: ['sync', 'latency', 'calibration', 'delay', 'music assistant'],
+  adapters: ['adapter', 'bluetooth', 'hci', 'mac', 'dongle', 'controller'],
+  haStatus: ['home assistant', 'mqtt', 'mosquitto', 'rest', 'mdns', 'hacs', 'broker', 'integration'],
+  areaMap: ['area', 'room', 'zone', 'home assistant', 'lookup', 'map'],
+  password: ['password', 'pass', 'login', 'authentication', 'security'],
+  tokens: ['token', 'api', 'bearer', 'access', 'home assistant'],
+  updates: ['update', 'upgrade', 'version', 'check', 'release', 'channel'],
+  guidancePrefs: ['guidance', 'onboarding', 'checklist', 'recovery', 'banner', 'dismiss', 'hints'],
+  backup: ['backup', 'export', 'import', 'restore', 'download', 'upload', 'json'],
 }
 
 /** Keys the bridge manages itself (secrets, tokens, runtime state, schema version). */

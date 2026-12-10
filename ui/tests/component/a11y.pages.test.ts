@@ -56,6 +56,7 @@ vi.mock('@/api/haIntegration', () => ({
   getMdns: vi.fn().mockResolvedValue({ advertised: false }),
   probeMqtt: vi.fn(),
   testMqtt: vi.fn(),
+  fetchHaAreas: vi.fn(),
 }))
 vi.mock('@/api/updates', () => ({
   getUpdateInfo: vi.fn().mockResolvedValue({ update_available: false }),

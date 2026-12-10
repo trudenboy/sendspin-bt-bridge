@@ -35,7 +35,17 @@ export function handleShortcut(e: KeyboardEvent, router: Router) {
     useBluetoothStore().scanRequested = true
     void router.push('/')
   } else if (e.key === '/') {
-    const search = document.querySelector<HTMLInputElement>('input[type="search"]')
+    const candidates = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[type="search"], input[role="searchbox"]'),
+    )
+    const search = candidates.find((el) => {
+      let cur: HTMLElement | null = el
+      while (cur) {
+        if (cur.hasAttribute('hidden') || cur.style.display === 'none' || cur.style.visibility === 'hidden') return false
+        cur = cur.parentElement
+      }
+      return true
+    })
     if (!search) return
     e.preventDefault()
     search.focus()

@@ -881,6 +881,11 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
                     logger.warning("Invalid seek position for transport: %r", value)
                     continue
                 kwargs["position_ms"] = value
+            elif mc == getattr(MediaCommand, "SEEK_RELATIVE", None):
+                if isinstance(value, bool) or not isinstance(value, int) or not -3_600_000 <= value <= 3_600_000:
+                    logger.warning("Invalid seek_relative offset for transport: %r", value)
+                    continue
+                kwargs["offset_ms"] = value
             _task = asyncio.ensure_future(daemon._client.send_group_command(mc, **kwargs))
             _background_tasks.add(_task)
             _task.add_done_callback(_background_tasks.discard)
@@ -1019,6 +1024,8 @@ async def _run(params: dict) -> None:
         warm_hold_seconds=max(0, min(300, int(params.get("warm_hold_seconds", 30)))),
         measurement_mode=bool(params.get("measurement_mode", False)),
         air_sensor=_air_sensor_args(params.get("air_sensor")),
+        artwork_cache_dir=params.get("artwork_cache_dir"),
+        artwork_cache_key=params.get("artwork_cache_key"),
     )
 
     status = StatusStore(
@@ -1056,11 +1063,18 @@ async def _run(params: dict) -> None:
             "audio_streaming": False,
             "sink_muted": False,
             "track_progress_ms": None,
+            "track_progress_updated_at": None,
             "track_duration_ms": None,
+            "seek_max_ms": None,
             "playback_speed": None,
             "current_album": None,
             "current_album_artist": None,
             "artwork_url": None,
+            "artwork_revision": None,
+            "artwork_mime": None,
+            "track_color": None,
+            "multichannel_group": None,
+            "server_client_name": None,
             "track_year": None,
             "track_number": None,
             "shuffle": None,

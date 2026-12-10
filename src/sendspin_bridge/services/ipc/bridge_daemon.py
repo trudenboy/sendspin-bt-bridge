@@ -22,13 +22,21 @@ if TYPE_CHECKING:
 
     from sendspin_bridge.services.ipc.commands import AirCommand
 
+from aiosendspin.models.artwork import ArtworkChannel, ArtworkStatePayload
 from aiosendspin.models.core import (
     DeviceInfo,
     GroupUpdatePayload,
     ServerCommandPayload,
     ServerStatePayload,
 )
-from aiosendspin.models.types import PlayerCommand, UndefinedField
+from aiosendspin.models.types import (
+    ArtworkSource,
+    ClientLevelCommand,
+    PictureFormat,
+    PlayerCommand,
+    Roles,
+    UndefinedField,
+)
 
 from sendspin_bridge.config import VERSION as _BRIDGE_VERSION
 from sendspin_bridge.services.audio.player.pipeline import default_pulsesink_factory, playout_pulsesink_factory
@@ -41,6 +49,11 @@ from sendspin_bridge.services.audio.playout.engine import PlayoutSettings
 from sendspin_bridge.services.audio.playout.gst_output import LEAD_MS as _PLAYOUT_LEAD_MS
 from sendspin_bridge.services.audio.playout.gst_output import PlayoutPlayer, raw_now_us
 from sendspin_bridge.services.audio.playout.stats import RateLimitedLog
+from sendspin_bridge.services.ipc.artwork_cache import (
+    clear_artwork,
+    default_artwork_cache_dir,
+    write_artwork,
+)
 from sendspin_bridge.services.ipc.commands import AIR_ENVELOPE_VERSION, SetAirHostOffset
 from sendspin_bridge.services.ipc.own_server import OwnServer, ServerGate, normalize_host, peer_host_var
 from sendspin_bridge.services.ipc.status_store import StatusStore
@@ -108,7 +121,12 @@ def _warm_decoder_library() -> None:
 # The stream start timing line waits until the output has settled.
 _START_TIMING_DELAY_S = 2.0
 _CLOCK_DIAG_INTERVAL_S = 1.0
-_PLAYER_COMMANDS = [PlayerCommand.VOLUME, PlayerCommand.MUTE, PlayerCommand.SET_OUTPUT_DELAY]
+_PLAYER_COMMANDS = [
+    PlayerCommand.VOLUME,
+    PlayerCommand.MUTE,
+    PlayerCommand.SET_OUTPUT_DELAY,
+    PlayerCommand.SET_MULTICHANNEL_GROUP,
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +170,8 @@ class DaemonArgs:
     warm_hold_seconds: int = 30
     power_save_delay_minutes: int = 1
     measurement_mode: bool = False
+    artwork_cache_dir: str | None = None
+    artwork_cache_key: str | None = None
 
 
 class _AirCalibrationTee:
@@ -293,6 +313,9 @@ class BridgeDaemon:
         self._measurement_mode = bool(self._args.measurement_mode)
         self._warm_hold_active = False
         self._warm_hold_handle: asyncio.TimerHandle | None = None
+        self._controller_owns_queue_state = False
+        self._artwork_cache_dir = self._args.artwork_cache_dir or default_artwork_cache_dir()
+        self._artwork_cache_key = self._args.artwork_cache_key or self._args.client_id
         self._build_air_sensor()
 
     def _build_air_sensor(self) -> None:
@@ -918,7 +941,6 @@ class BridgeDaemon:
     def _create_client(self, static_delay_ms: float = 0.0):
         """Create client with bridge-specific DeviceInfo and register all listeners."""
         from aiosendspin.models.player import ClientHelloPlayerSupport
-        from aiosendspin.models.types import Roles
 
         from sendspin_bridge.services.infrastructure.call_kwargs import filter_supported_call_kwargs
 
@@ -939,18 +961,24 @@ class BridgeDaemon:
             software_version=f"sendspin-bt-bridge {_BRIDGE_VERSION} ({sw_ver})",
         )
 
-        client_roles = [Roles.PLAYER, Roles.METADATA, Roles.CONTROLLER]
+        client_roles = [Roles.PLAYER, Roles.METADATA, Roles.CONTROLLER, Roles.ARTWORK, Roles.COLOR]
         supported_formats = _declared_formats()
 
         from aiosendspin.client import SendspinClient as _AioSendspinClient
 
+        artwork_state = ArtworkStatePayload(
+            channels=[
+                ArtworkChannel(
+                    source=ArtworkSource.ALBUM,
+                    format=PictureFormat.JPEG,
+                    width=256,
+                    height=256,
+                )
+            ]
+        )
+
         # Use filter_supported_call_kwargs to handle aiosendspin version
-        # differences in the constructor surface.  Artwork support / binary
-        # frame relay was dropped in 2.62.0-rc.9: bridge UI sources artwork
-        # exclusively from MA's ``image_url`` via the existing
-        # ``/api/ma/artwork`` HMAC-signed proxy, which removes the
-        # monkey-patched ``_handle_binary_message`` (fragile across
-        # aiosendspin upgrades) and saves an IPC roundtrip per track.
+        # differences in the constructor surface.
         client_kwargs = filter_supported_call_kwargs(
             _AioSendspinClient,
             {
@@ -964,14 +992,15 @@ class BridgeDaemon:
                     supported_formats=supported_formats,  # type: ignore[arg-type]
                     buffer_capacity=32_000_000,
                 ),
+                "artwork_state": artwork_state,
                 "output_delay_ms": static_delay_ms,
                 "required_lead_time_ms": self._declared_lead_for_client(),
                 "min_buffer_ms": getattr(self, "_min_buffer_ms", 250.0),
                 "initial_volume": getattr(self, "_volume", 100),
                 "initial_muted": getattr(self, "_muted", False),
-                # Declared in client/state: volume, mute and set_output_delay
-                # (the per-player delay slider in MA).
+                # Declared in client/state: volume, mute, set_output_delay and set_multichannel_group.
                 "state_supported_commands": list(_PLAYER_COMMANDS),
+                "client_supported_commands": [ClientLevelCommand.SET_NAME],
             },
         )
 
@@ -982,6 +1011,14 @@ class BridgeDaemon:
         client.add_controller_state_listener(self._on_controller_state)
         client.add_disconnect_listener(self._on_server_disconnect)
         client.add_server_command_listener(self._handle_server_command)
+        if hasattr(client, "add_artwork_listener"):
+            client.add_artwork_listener(self._on_artwork_frame)
+        if hasattr(client, "add_color_listener"):
+            client.add_color_listener(self._on_color_update)
+        if hasattr(client, "add_multichannel_group_listener"):
+            client.add_multichannel_group_listener(self._on_multichannel_group_update)
+        if hasattr(client, "add_client_name_listener"):
+            client.add_client_name_listener(self._on_client_name_update)
         if hasattr(client, "add_output_delay_listener"):
             if self._delay_resync_handle is not None:
                 self._delay_resync_handle.cancel()
@@ -1229,8 +1266,18 @@ class BridgeDaemon:
         self._bridge_status["group_name"] = None
         self._bridge_status["group_id"] = None
         # A stale "foreign server" warning must not outlive the connection.
-        for key in ("connected_server_name", "connected_server_id", "connected_server_host", "connected_server_own"):
+        for key in (
+            "connected_server_name",
+            "connected_server_id",
+            "connected_server_host",
+            "connected_server_own",
+            "seek_max_ms",
+            "track_color",
+            "artwork_revision",
+            "artwork_mime",
+        ):
             self._bridge_status[key] = None
+        clear_artwork(self._artwork_cache_dir, self._artwork_cache_key)
         self._notify()
 
     async def _connection_watchdog(self, delay: float = 30.0, poll_interval: float = 2.0) -> None:
@@ -1456,6 +1503,14 @@ class BridgeDaemon:
         changed = False
         if not isinstance(metadata.title, UndefinedField):
             self._bridge_status["current_track"] = metadata.title
+            if metadata.title is None:
+                self._bridge_status["track_progress_ms"] = None
+                self._bridge_status["track_duration_ms"] = None
+                self._bridge_status["track_progress_updated_at"] = None
+                self._bridge_status["playback_speed"] = None
+                self._bridge_status["artwork_revision"] = None
+                self._bridge_status["artwork_mime"] = None
+                clear_artwork(self._artwork_cache_dir, self._artwork_cache_key)
             changed = True
         if not isinstance(metadata.artist, UndefinedField):
             self._bridge_status["current_artist"] = metadata.artist
@@ -1475,19 +1530,20 @@ class BridgeDaemon:
         if not isinstance(getattr(metadata, "track", UndefinedField()), UndefinedField):
             self._bridge_status["track_number"] = metadata.track
             changed = True
-        if not isinstance(getattr(metadata, "shuffle", UndefinedField()), UndefinedField):
-            self._bridge_status["shuffle"] = bool(metadata.shuffle) if metadata.shuffle is not None else None
-            changed = True
-        repeat_val = getattr(metadata, "repeat", UndefinedField())
-        if not isinstance(repeat_val, UndefinedField):
-            self._bridge_status["repeat_mode"] = (
-                repeat_val.value
-                if hasattr(repeat_val, "value")
-                else str(repeat_val)
-                if repeat_val is not None
-                else None
-            )
-            changed = True
+        if not getattr(self, "_controller_owns_queue_state", False):
+            if not isinstance(getattr(metadata, "shuffle", UndefinedField()), UndefinedField):
+                self._bridge_status["shuffle"] = bool(metadata.shuffle) if metadata.shuffle is not None else None
+                changed = True
+            repeat_val = getattr(metadata, "repeat", UndefinedField())
+            if not isinstance(repeat_val, UndefinedField):
+                self._bridge_status["repeat_mode"] = (
+                    repeat_val.value
+                    if hasattr(repeat_val, "value")
+                    else str(repeat_val)
+                    if repeat_val is not None
+                    else None
+                )
+                changed = True
         progress = getattr(metadata, "progress", None)
         if progress is not None:
             tp = getattr(progress, "track_progress", None)
@@ -1495,12 +1551,15 @@ class BridgeDaemon:
             ps = getattr(progress, "playback_speed", None)
             if tp is not None:
                 self._bridge_status["track_progress_ms"] = int(tp)
+                self._bridge_status["track_progress_updated_at"] = time.time()
                 changed = True
             if td is not None:
                 self._bridge_status["track_duration_ms"] = int(td)
                 changed = True
             if ps is not None:
                 self._bridge_status["playback_speed"] = int(ps)
+                if "track_progress_updated_at" not in self._bridge_status or tp is None:
+                    self._bridge_status["track_progress_updated_at"] = time.time()
                 changed = True
         if changed:
             self._notify()
@@ -1527,7 +1586,95 @@ class BridgeDaemon:
         if muted is not None:
             self._bridge_status["group_muted"] = bool(muted)
             changed = True
+        shuffle_val = getattr(controller, "shuffle", UndefinedField())
+        if not isinstance(shuffle_val, UndefinedField) and shuffle_val is not None:
+            self._controller_owns_queue_state = True
+            self._bridge_status["shuffle"] = bool(shuffle_val)
+            changed = True
+        repeat_val = getattr(controller, "repeat", UndefinedField())
+        if not isinstance(repeat_val, UndefinedField) and repeat_val is not None:
+            self._controller_owns_queue_state = True
+            self._bridge_status["repeat_mode"] = repeat_val.value if hasattr(repeat_val, "value") else str(repeat_val)
+            changed = True
+        seek_max = getattr(controller, "seek_max_ms", UndefinedField())
+        if not isinstance(seek_max, UndefinedField):
+            self._bridge_status["seek_max_ms"] = int(seek_max) if seek_max is not None else None
+            changed = True
         if changed:
+            self._notify()
+
+    # ── Native Artwork, Color, Multichannel & Client Name ────────────────────
+
+    def _on_artwork_frame(self, channel: int, data: bytes) -> None:
+        """Persist the latest native Sendspin binary artwork frame (channel 0) to cache."""
+        if channel != 0:
+            return
+        cache_dir = getattr(self, "_artwork_cache_dir", None) or default_artwork_cache_dir()
+        cache_key = getattr(self, "_artwork_cache_key", None) or self._args.client_id
+        if not data:
+            clear_artwork(cache_dir, cache_key)
+            if self._bridge_status.get("artwork_revision") is not None:
+                self._bridge_status["artwork_revision"] = None
+                self._bridge_status["artwork_mime"] = None
+                self._notify()
+            return
+        stored = write_artwork(cache_dir, cache_key, data)
+        if stored is None:
+            return
+        rev, mime = stored
+        if rev != self._bridge_status.get("artwork_revision") or mime != self._bridge_status.get("artwork_mime"):
+            self._bridge_status["artwork_revision"] = rev
+            self._bridge_status["artwork_mime"] = mime
+            self._notify()
+
+    def _on_color_update(self, payload: ServerStatePayload | None) -> None:
+        """Store track accent color palette from ``color@v1`` as CSS hex values."""
+        color = getattr(payload, "color", None)
+        if color is None:
+            if self._bridge_status.get("track_color") is not None:
+                self._bridge_status["track_color"] = None
+                self._notify()
+            return
+        fields = ("background_dark", "background_light", "primary", "accent", "on_dark", "on_light")
+        palette: dict[str, str] = {}
+        for name in fields:
+            rgb = getattr(color, name, None)
+            if isinstance(rgb, list | tuple) and len(rgb) == 3:
+                palette[name] = f"#{int(rgb[0]):02x}{int(rgb[1]):02x}{int(rgb[2]):02x}"
+        next_val = palette or None
+        if next_val != self._bridge_status.get("track_color"):
+            self._bridge_status["track_color"] = next_val
+            self._notify()
+
+    def _on_multichannel_group_update(self, group: Any) -> None:
+        """Store multichannel speaker assignment reported by ``player@v1``."""
+        if group is None:
+            if self._bridge_status.get("multichannel_group") is not None:
+                self._bridge_status["multichannel_group"] = None
+                self._notify()
+            return
+        speakers = getattr(group, "speakers", None) or []
+        channels = [
+            ch.value if hasattr(ch, "value") else str(ch)
+            for s in speakers
+            for ch in [getattr(s, "channel", None)]
+            if ch is not None
+        ]
+        next_val = {
+            "id": str(getattr(group, "id", "") or ""),
+            "name": getattr(group, "name", None),
+            "channels": channels,
+        }
+        if next_val != self._bridge_status.get("multichannel_group"):
+            self._bridge_status["multichannel_group"] = next_val
+            self._notify()
+
+    def _on_client_name_update(self, name: str) -> None:
+        """Record server-assigned client name from ``ClientLevelCommand.SET_NAME``."""
+        cleaned = str(name or "").strip() or None
+        if cleaned != self._bridge_status.get("server_client_name"):
+            self._bridge_status["server_client_name"] = cleaned
+            logger.info("Sendspin server updated client name to %r", cleaned)
             self._notify()
 
     # ── Visualizer (loudness / spectrum) ─────────────────────────────────────

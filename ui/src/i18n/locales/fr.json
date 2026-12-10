@@ -262,6 +262,24 @@
       "underMinute": "<1 min",
       "minutes": "{n} min",
       "hours": "{h} h {m} min"
+    },
+    "pairingPin": {
+      "title": "Code d’appairage",
+      "waiting": "Fenêtre d’appairage ouverte — saisissez le code sur le serveur",
+      "copy": "Copier le code d’appairage",
+      "copied": "Copié"
+    },
+    "multichannel": "Multicanal : {value}",
+    "detail": {
+      "nowPlaying": "Lecture en cours",
+      "album": "Album",
+      "albumArtist": "Artiste de l’album",
+      "year": "Année",
+      "trackNumber": "Piste n°",
+      "playbackSpeed": "Vitesse de lecture",
+      "seekRange": "Plage de recherche",
+      "multichannel": "Groupe multicanal",
+      "serverClientName": "Nom sur le serveur"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "Impossible de charger les journaux.",
       "levelApplied": "Journalisation au niveau {level}",
       "levelFailed": "Impossible de modifier le niveau de journalisation",
-      "copyLine": "Copier la ligne"
+      "copyLine": "Copier la ligne",
+      "live": "En direct",
+      "lines": "Lignes"
     },
     "timeline": {
       "title": "Événements récents"
@@ -651,8 +671,16 @@
       "all": "Répéter tout — répéter une piste",
       "one": "Répéter une piste — désactiver"
     },
-    "pending": "En attente de confirmation de Music Assistant",
-    "queue": "Commandes de file d’attente"
+    "queue": "Commandes de file d’attente",
+    "live": "En direct",
+    "stop": "Arrêter",
+    "seekBackward10s": "Reculer de 10 secondes",
+    "seekForward10s": "Avancer de 10 secondes",
+    "switchGroup": "Changer de groupe",
+    "groupVolume": "Volume du groupe",
+    "groupMute": "Couper le son du groupe",
+    "groupUnmute": "Rétablir le son du groupe",
+    "playbackSpeed": "Vitesse de lecture {speed}"
   },
   "adapter": {
     "turnOff": "Éteindre",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Mettez Music Assistant à jour vers 2.10 ou une version ultérieure et activez son fournisseur de source Sendspin.",
       "maPairingNext": "Ouvrez une fenêtre d’appairage et saisissez le code dans Music Assistant."
     },
-    "sourceDevice": "Appareil source"
+    "sourceDevice": "Appareil source",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "Audio"
+    },
+    "search": "Filtrer adaptateurs, appareils ou audio…",
+    "noMatches": "Aucun résultat pour « {query} »."
   },
   "kit": {
     "closeDialog": "Fermer la boîte de dialogue",
@@ -1335,7 +1369,15 @@
         "label": "Pièces par adaptateur",
         "help": "Les enceintes d’un adaptateur reçoivent sa pièce. L’ID de zone est la dernière partie de l’adresse de la zone dans Home Assistant (Paramètres → Zones).",
         "areaId": "ID de zone",
-        "areaName": "Nom de la pièce"
+        "areaName": "Nom de la pièce",
+        "tokenLabel": "Jeton d’accès Home Assistant",
+        "tokenPlaceholder": "Collez un jeton HA temporaire…",
+        "fetchAreas": "Charger les pièces",
+        "applySuggestions": "Appliquer les suggestions",
+        "lookupFailed": "Impossible de charger les pièces depuis Home Assistant.",
+        "loadedCount": "{count} pièces chargées depuis Home Assistant.",
+        "pickArea": "Choisir une pièce Home Assistant",
+        "chooseArea": "Sélectionner une pièce…"
       },
       "password": {
         "label": "Mot de passe",
@@ -1421,6 +1463,22 @@
         "note": "La source démarre sur ce lecteur ou ce groupe lorsqu’un appareil commence à diffuser. Choisissez « Choisir dans Music Assistant » si vous préférez que le routage y reste.",
         "unsupported": "non pris en charge",
         "unsupportedSelected": "Ce lecteur n’accepte pas les sources audio en direct. Choisissez un autre lecteur ou groupe."
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "Afficher la liste de configuration",
+          "help": "Affiche les étapes initiales sur la page Appareils jusqu’à leur réalisation ou masquage."
+        },
+        "showRecovery": {
+          "label": "Afficher les avis d’attention et de reprise",
+          "help": "Affiche les bannières d’aide du pont lorsqu’une action est requise."
+        },
+        "reset": {
+          "label": "Avis masqués",
+          "help": "Rétablir les avis et listes masqués dans ce navigateur.",
+          "action": "Rétablir les avis masqués",
+          "actionWithCount": "Rétablir les avis ({count})"
+        }
       }
     },
     "leaveConfirm": "Des paramètres ne sont pas enregistrés. Quitter quand même ?",
@@ -1528,9 +1586,15 @@
     "retry": "Réessayer",
     "autosave": {
       "saved": "Enregistré",
-      "failed": "Non enregistré : {reason}"
+      "failed": "Non enregistré : {reason}",
+      "hint": "Les modifications sont enregistrées automatiquement.",
+      "saving": "Enregistrement…"
     },
-    "appliesAfterRestart": "Certains paramètres s’appliquent après un redémarrage ; l’enregistrement en propose un si nécessaire."
+    "appliesAfterRestart": "Certains paramètres s’appliquent après un redémarrage ; l’enregistrement en propose un si nécessaire.",
+    "timezone": {
+      "preview": "Heure locale : {time}",
+      "invalid": "Fuseau horaire IANA inconnu"
+    }
   },
   "timing": {
     "suggestion": "Compensation de latence suggérée : {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "Points à surveiller",
-    "done": "Terminé : {action}"
+    "done": "Terminé : {action}",
+    "dismiss": "Masquer l’avis"
   },
   "nav": {
     "home": "Appareils",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "Music Assistant sur {url}",
-    "connectFirst": "Connectez le pont à Music Assistant pour voir et contrôler ses groupes."
+    "connectFirst": "Connectez le pont à Music Assistant pour voir et contrôler ses groupes.",
+    "refresh": "Actualiser"
   },
   "addSpeaker": {
     "title": "Ajouter un appareil",
@@ -2586,5 +2652,14 @@
     "cancel": "Annuler",
     "cancelling": "Annulation…",
     "retry": "Réessayer"
+  },
+  "authWarning": {
+    "title": "L’interface web n’est pas protégée par mot de passe",
+    "description": "L’authentification est désactivée : toute personne sur votre réseau peut modifier les réglages du pont.",
+    "action": "Définir un mot de passe",
+    "dismiss": "Masquer l’avertissement"
+  },
+  "a11y": {
+    "skipToContent": "Aller au contenu principal"
   }
 }

@@ -107,6 +107,12 @@ class DeviceBluetooth(ResponseModel):
     adapter_recovery: AdapterRecovery
 
 
+class MultichannelInfo(ResponseModel):
+    id: str
+    name: str | None = None
+    channels: list[str] = Field(default_factory=list)
+
+
 class DeviceAudio(ResponseModel):
     sink_name: str | None = None
     has_sink: bool = False
@@ -129,6 +135,7 @@ class DeviceAudio(ResponseModel):
     static_delay_source: str = "default"
     static_delay_calibrated_at: str | None = None
     static_delay_codec: str | None = None
+    multichannel: MultichannelInfo | None = None
 
 
 class LatencySuggestion(ResponseModel):
@@ -310,10 +317,22 @@ class Track(ResponseModel):
     album: str | None = None
     album_artist: str | None = None
     artwork_url: str | None = None
+    artwork_revision: str | None = None
+    has_artwork: bool = False
     year: int | None = None
     number: int | None = None
     progress_ms: int | None = None
+    progress_updated_at: float | None = None
     duration_ms: int | None = None
+
+
+class TrackColor(ResponseModel):
+    primary: str | None = None
+    accent: str | None = None
+    background_dark: str | None = None
+    background_light: str | None = None
+    on_dark: str | None = None
+    on_light: str | None = None
 
 
 class DeviceGroupRef(ResponseModel):
@@ -357,14 +376,17 @@ class DevicePlayback(ResponseModel):
     refused_servers: list[RefusedServer] = Field(default_factory=list)
     track: Track
     playback_speed: int | None = None
+    seek_max_ms: int | None = None
     shuffle: bool | None = None
     repeat_mode: str | None = None
+    color: TrackColor | None = None
     supported_commands: list[str] = Field(default_factory=list)
     group: DeviceGroupRef
 
 
 class DeviceSendspin(ResponseModel):
     client_id: str | None = Field(default=None, description="Sendspin client id (Music Assistant player id).")
+    server_client_name: str | None = None
     listen_port: int | None = None
     active_listen_port: int | None = None
     port_collision: bool = False
@@ -580,6 +602,9 @@ class Device(ResponseModel):
                 static_delay_source=g("static_delay_source") or "default",
                 static_delay_calibrated_at=g("static_delay_calibrated_at"),
                 static_delay_codec=g("static_delay_codec"),
+                multichannel=MultichannelInfo.model_validate(g("multichannel_group"))
+                if isinstance(g("multichannel_group"), dict)
+                else None,
             ),
             timing=DeviceTiming(
                 available=bool(g("timing_metrics_available")),
@@ -639,19 +664,23 @@ class Device(ResponseModel):
                     album=g("current_album"),
                     album_artist=g("current_album_artist"),
                     artwork_url=g("artwork_url"),
+                    artwork_revision=g("artwork_revision"),
+                    has_artwork=bool(g("artwork_revision") or g("artwork_url")),
                     year=g("track_year"),
                     number=g("track_number"),
                     progress_ms=g("track_progress_ms"),
+                    progress_updated_at=g("track_progress_updated_at"),
                     duration_ms=g("track_duration_ms"),
                 ),
                 playback_speed=g("playback_speed"),
+                seek_max_ms=g("seek_max_ms"),
                 shuffle=g("shuffle"),
                 repeat_mode=g("repeat_mode"),
+                color=TrackColor.model_validate(g("track_color")) if isinstance(g("track_color"), dict) else None,
                 supported_commands=[str(c) for c in (g("supported_commands") or [])],
                 group=DeviceGroupRef(
-                    # The MA sync group names the group (Sendspin 1.0's group id is per
-                    # session), matching the id /api/v1/groups and the group commands use.
-                    id=g("ma_syncgroup_id") or g("group_id"),
+                    # Prefer native Sendspin group_id when present; fall back to MA syncgroup_id only if missing.
+                    id=g("group_id") or g("ma_syncgroup_id"),
                     name=g("group_name"),
                     volume=g("group_volume"),
                     muted=g("group_muted"),
@@ -659,6 +688,7 @@ class Device(ResponseModel):
             ),
             sendspin=DeviceSendspin(
                 client_id=g("sendspin_client_id"),
+                server_client_name=g("server_client_name"),
                 listen_port=g("listen_port"),
                 active_listen_port=g("active_listen_port"),
                 port_collision=bool(g("port_collision")),

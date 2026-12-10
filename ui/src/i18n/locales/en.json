@@ -262,6 +262,24 @@
       "underMinute": "<1 min",
       "minutes": "{n} min",
       "hours": "{h} h {m} min"
+    },
+    "pairingPin": {
+      "title": "Pairing code",
+      "waiting": "Pairing window open — enter code on server",
+      "copy": "Copy pairing code",
+      "copied": "Copied"
+    },
+    "multichannel": "Multichannel: {value}",
+    "detail": {
+      "nowPlaying": "Now playing",
+      "album": "Album",
+      "albumArtist": "Album artist",
+      "year": "Year",
+      "trackNumber": "Track #",
+      "playbackSpeed": "Playback speed",
+      "seekRange": "Seek range",
+      "multichannel": "Multichannel group",
+      "serverClientName": "Server name"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "Could not load the logs.",
       "levelApplied": "Now logging at {level}",
       "levelFailed": "Could not change the log level",
-      "copyLine": "Copy line"
+      "copyLine": "Copy line",
+      "live": "Live",
+      "lines": "Lines"
     },
     "timeline": {
       "title": "Recent events"
@@ -651,8 +671,16 @@
       "all": "Repeat all — repeat one",
       "one": "Repeat one — turn off"
     },
-    "pending": "Waiting for Music Assistant to confirm",
-    "queue": "Queue controls"
+    "queue": "Queue controls",
+    "live": "Live",
+    "stop": "Stop",
+    "seekBackward10s": "Seek backward 10 seconds",
+    "seekForward10s": "Seek forward 10 seconds",
+    "switchGroup": "Switch group",
+    "groupVolume": "Group volume",
+    "groupMute": "Mute group",
+    "groupUnmute": "Unmute group",
+    "playbackSpeed": "Playback speed {speed}"
   },
   "adapter": {
     "turnOff": "Turn off",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Update Music Assistant to 2.10 or newer and enable its Sendspin source provider.",
       "maPairingNext": "Open a pairing window and enter the code in Music Assistant."
     },
-    "sourceDevice": "Source device"
+    "sourceDevice": "Source device",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "Audio"
+    },
+    "search": "Filter controllers, devices, or audio…",
+    "noMatches": "Nothing matches “{query}”."
   },
   "kit": {
     "closeDialog": "Close dialog",
@@ -1335,7 +1369,15 @@
         "label": "Rooms by adapter",
         "help": "Speakers on an adapter get its room. The area ID is the last part of the area's address in Home Assistant (Settings → Areas).",
         "areaId": "Area ID",
-        "areaName": "Room name"
+        "areaName": "Room name",
+        "tokenLabel": "Home Assistant access token",
+        "tokenPlaceholder": "Paste a temporary HA access token…",
+        "fetchAreas": "Fetch areas",
+        "applySuggestions": "Apply matches",
+        "lookupFailed": "Could not load areas from Home Assistant.",
+        "loadedCount": "{count} areas loaded from Home Assistant.",
+        "pickArea": "Choose a Home Assistant area",
+        "chooseArea": "Select area…"
       },
       "password": {
         "label": "Password",
@@ -1421,6 +1463,22 @@
         "note": "The source starts on this player or group when a device begins streaming. Choose in Music Assistant if you prefer to route it there.",
         "unsupported": "unsupported",
         "unsupportedSelected": "This player does not accept live audio sources. Choose another player or group."
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "Show setup checklist",
+          "help": "Shows first-run setup steps on the Devices page until completed or hidden."
+        },
+        "showRecovery": {
+          "label": "Show attention and recovery notices",
+          "help": "Displays bridge guidance banners when something needs attention."
+        },
+        "reset": {
+          "label": "Hidden notices",
+          "help": "Restore notices and checklists that were dismissed in this browser.",
+          "action": "Restore hidden notices",
+          "actionWithCount": "Restore hidden ({count})"
+        }
       }
     },
     "leaveConfirm": "You have unsaved settings. Leave anyway?",
@@ -1528,9 +1586,15 @@
     "retry": "Try again",
     "autosave": {
       "saved": "Saved",
-      "failed": "Not saved: {reason}"
+      "failed": "Not saved: {reason}",
+      "hint": "Changes save automatically.",
+      "saving": "Saving…"
     },
-    "appliesAfterRestart": "Some settings here apply after a restart; saving offers one when needed."
+    "appliesAfterRestart": "Some settings here apply after a restart; saving offers one when needed.",
+    "timezone": {
+      "preview": "Local time: {time}",
+      "invalid": "Unknown IANA time zone name"
+    }
   },
   "timing": {
     "suggestion": "Suggested latency compensation: {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "What needs attention",
-    "done": "Done: {action}"
+    "done": "Done: {action}",
+    "dismiss": "Dismiss notice"
   },
   "nav": {
     "home": "Devices",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "Music Assistant at {url}",
-    "connectFirst": "Connect the bridge to Music Assistant to see and control its groups."
+    "connectFirst": "Connect the bridge to Music Assistant to see and control its groups.",
+    "refresh": "Refresh"
   },
   "addSpeaker": {
     "title": "Add device",
@@ -2586,5 +2652,14 @@
     "cancel": "Cancel",
     "cancelling": "Cancelling…",
     "retry": "Try again"
+  },
+  "authWarning": {
+    "title": "Web UI is not password-protected",
+    "description": "Authentication is turned off, so anyone on your network can change bridge settings.",
+    "action": "Set password",
+    "dismiss": "Dismiss warning"
+  },
+  "a11y": {
+    "skipToContent": "Skip to main content"
   }
 }

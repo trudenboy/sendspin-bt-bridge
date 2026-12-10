@@ -103,6 +103,8 @@ const SAVED_SHOWN_MS = 8000
 type FieldSave = { kind: 'saved' | 'error'; message?: string; undoable?: boolean }
 const fieldSave = reactive<Record<string, FieldSave>>({})
 const pending = new Map<string, unknown>() // key -> the value before this change
+const pendingCount = ref(0)
+const persisting = ref(false)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let queue: Promise<void> = Promise.resolve()
 const clearTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -110,6 +112,7 @@ const clearTimers = new Map<string, ReturnType<typeof setTimeout>>()
 function write(key: string, value: unknown) {
   if (!entry.value) return
   if (!pending.has(key)) pending.set(key, getPath(entry.value, key))
+  pendingCount.value = pending.size
   setPath(entry.value, key, value === null || value === '' ? undefined : value)
   delete fieldSave[key]
   if (saveTimer) clearTimeout(saveTimer)
@@ -122,12 +125,14 @@ function flush() {
   if (!pending.size) return
   const batch = new Map(pending)
   pending.clear()
+  pendingCount.value = 0
   queue = queue.then(() => persist(batch, true))
   return queue
 }
 
 async function persist(batch: Map<string, unknown>, undoable: boolean) {
   if (!config.value || !entry.value) return
+  persisting.value = true
   try {
     /*
      * The bridge writes into the configuration while it runs (learned air
@@ -160,6 +165,8 @@ async function persist(batch: Map<string, unknown>, undoable: boolean) {
       if (entry.value) setPath(entry.value, key, before)
       fieldSave[key] = { kind: 'error', message: reason }
     }
+  } finally {
+    persisting.value = false
   }
 }
 
@@ -256,6 +263,9 @@ async function toggleEnabled(enabled: boolean) {
     </div>
     <p v-else-if="!entry" class="py-6 text-sm text-text-secondary">{{ t('drawer.config.notConfigured') }}</p>
     <template v-else>
+      <p data-autosave-hint class="mb-2 text-xs text-text-secondary">
+        {{ pendingCount > 0 || persisting ? t('settings.autosave.saving') : t('settings.autosave.hint') }}
+      </p>
       <div class="divide-y divide-border">
         <SettingsRow :label="t('drawer.config.enabled')" :help="t('drawer.config.enabledHelp')">
           <SbToggle :model-value="device.enabled" @update:model-value="toggleEnabled" />

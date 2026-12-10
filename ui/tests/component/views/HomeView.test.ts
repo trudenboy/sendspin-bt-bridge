@@ -7,6 +7,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import HomeView from '@/views/HomeView.vue'
 import { useBridgeStore } from '@/stores/bridge'
 import { useDeviceStore } from '@/stores/devices'
+import { setDevicePlayback } from '@/api/playback'
 import en from '@/i18n/locales/en.json'
 import type { Device } from '@/api/types'
 import { makeDevice } from '../../fixtures/device'
@@ -387,5 +388,34 @@ describe('HomeView hardware links', () => {
     expect(w.get('[data-home-drawer]').attributes('data-open')).toBe('false')
     // It was not consumed, so a later status event can still open it.
     expect(activeRouter!.currentRoute.value.query.player).toBe('ghost')
+  })
+
+  it('shows search/filter bar once 3 devices are present and opens AddSpeakerDialog in bluetooth mode', async () => {
+    const w = mountHome([idle('a', 'Alpha'), idle('b', 'Bravo'), idle('c', 'Charlie')], 'grid', {
+      AddSpeakerDialog: {
+        props: ['open', 'initialMode'],
+        template: '<div data-add-dlg :data-open="String(open)" :data-mode="initialMode" />',
+      },
+    })
+    expect(w.find('input[role="searchbox"]').exists()).toBe(true)
+
+    await w.get('button[aria-label="Add device"]').trigger('click')
+    await nextTick()
+    expect(w.get('[data-add-dlg]').attributes('data-open')).toBe('true')
+    expect(w.get('[data-add-dlg]').attributes('data-mode')).toBe('bluetooth')
+  })
+
+  it('offers quick Pause All in the header when at least 2 players are playing', async () => {
+    vi.mocked(setDevicePlayback).mockResolvedValue({} as never)
+    const single = mountHome([streaming('a', 'Alpha'), idle('b', 'Bravo')])
+    expect(single.find('[data-quick-pause-all]').exists()).toBe(false)
+
+    const many = mountHome([streaming('a', 'Alpha'), streaming('b', 'Bravo'), idle('c', 'Charlie')])
+    const btn = many.get('[data-quick-pause-all]')
+    await btn.trigger('click')
+    await flushPromises()
+    expect(setDevicePlayback).toHaveBeenCalledTimes(2)
+    expect(setDevicePlayback).toHaveBeenCalledWith('a', 'pause')
+    expect(setDevicePlayback).toHaveBeenCalledWith('b', 'pause')
   })
 })

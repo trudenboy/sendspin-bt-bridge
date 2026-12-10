@@ -262,6 +262,24 @@
       "underMinute": "<1 min",
       "minutes": "{n} min",
       "hours": "{h} h {m} min"
+    },
+    "pairingPin": {
+      "title": "Código de emparejamiento",
+      "waiting": "Ventana de emparejamiento abierta — introduce el código en el servidor",
+      "copy": "Copiar código de emparejamiento",
+      "copied": "Copiado"
+    },
+    "multichannel": "Multicanal: {value}",
+    "detail": {
+      "nowPlaying": "Reproduciendo ahora",
+      "album": "Álbum",
+      "albumArtist": "Artista del álbum",
+      "year": "Año",
+      "trackNumber": "N.º de pista",
+      "playbackSpeed": "Velocidad de reproducción",
+      "seekRange": "Rango de búsqueda",
+      "multichannel": "Grupo multicanal",
+      "serverClientName": "Nombre en el servidor"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "No se pudieron cargar los registros.",
       "levelApplied": "Ahora se registra en {level}",
       "levelFailed": "No se pudo cambiar el nivel de registro",
-      "copyLine": "Copiar línea"
+      "copyLine": "Copiar línea",
+      "live": "En vivo",
+      "lines": "Líneas"
     },
     "timeline": {
       "title": "Eventos recientes"
@@ -651,8 +671,16 @@
       "all": "Repetir todo: repetir una",
       "one": "Repetir una: desactivar"
     },
-    "pending": "Esperando la confirmación de Music Assistant",
-    "queue": "Controles de cola"
+    "queue": "Controles de cola",
+    "live": "En directo",
+    "stop": "Detener",
+    "seekBackward10s": "Retroceder 10 segundos",
+    "seekForward10s": "Avanzar 10 segundos",
+    "switchGroup": "Cambiar de grupo",
+    "groupVolume": "Volumen del grupo",
+    "groupMute": "Silenciar grupo",
+    "groupUnmute": "Activar sonido del grupo",
+    "playbackSpeed": "Velocidad de reproducción {speed}"
   },
   "adapter": {
     "turnOff": "Apagar",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Actualiza Music Assistant a 2.10 o posterior y activa su proveedor de fuentes Sendspin.",
       "maPairingNext": "Abre una ventana de emparejamiento e introduce el código en Music Assistant."
     },
-    "sourceDevice": "Dispositivo de origen"
+    "sourceDevice": "Dispositivo de origen",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "Audio"
+    },
+    "search": "Filtrar adaptadores, dispositivos o audio…",
+    "noMatches": "Nada coincide con «{query}»."
   },
   "kit": {
     "closeDialog": "Cerrar diálogo",
@@ -1335,7 +1369,15 @@
         "label": "Salas por adaptador",
         "help": "Los altavoces de un adaptador reciben su sala. El ID de área es la última parte de la dirección del área en Home Assistant (Ajustes → Áreas).",
         "areaId": "ID de área",
-        "areaName": "Nombre de la sala"
+        "areaName": "Nombre de la sala",
+        "tokenLabel": "Token de acceso de Home Assistant",
+        "tokenPlaceholder": "Pega un token temporal de HA…",
+        "fetchAreas": "Obtener áreas",
+        "applySuggestions": "Aplicar coincidencias",
+        "lookupFailed": "No se pudieron cargar las áreas desde Home Assistant.",
+        "loadedCount": "{count} áreas cargadas desde Home Assistant.",
+        "pickArea": "Elegir un área de Home Assistant",
+        "chooseArea": "Seleccionar área…"
       },
       "password": {
         "label": "Contraseña",
@@ -1421,6 +1463,22 @@
         "note": "La fuente se inicia en este reproductor o grupo cuando un dispositivo empieza a transmitir. Elige «Elegir en Music Assistant» si prefieres que el enrutamiento quede allí.",
         "unsupported": "no compatible",
         "unsupportedSelected": "Este reproductor no acepta fuentes de audio en directo. Elige otro reproductor o grupo."
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "Mostrar lista de configuración",
+          "help": "Muestra los pasos iniciales en la página de dispositivos hasta completarlos u ocultarlos."
+        },
+        "showRecovery": {
+          "label": "Mostrar avisos de atención y recuperación",
+          "help": "Muestra avisos del puente cuando algo requiere atención."
+        },
+        "reset": {
+          "label": "Avisos ocultos",
+          "help": "Restaurar los avisos y listas ocultados en este navegador.",
+          "action": "Restaurar avisos ocultos",
+          "actionWithCount": "Restaurar ocultos ({count})"
+        }
       }
     },
     "leaveConfirm": "Tienes ajustes sin guardar. ¿Salir igualmente?",
@@ -1528,9 +1586,15 @@
     "retry": "Volver a intentarlo",
     "autosave": {
       "saved": "Guardado",
-      "failed": "No guardado: {reason}"
+      "failed": "No guardado: {reason}",
+      "hint": "Los cambios se guardan automáticamente.",
+      "saving": "Guardando…"
     },
-    "appliesAfterRestart": "Algunos ajustes de aquí se aplican tras reiniciar; al guardar se ofrece un reinicio cuando hace falta."
+    "appliesAfterRestart": "Algunos ajustes de aquí se aplican tras reiniciar; al guardar se ofrece un reinicio cuando hace falta.",
+    "timezone": {
+      "preview": "Hora local: {time}",
+      "invalid": "Zona horaria IANA desconocida"
+    }
   },
   "timing": {
     "suggestion": "Compensación de latencia sugerida: {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "Qué necesita atención",
-    "done": "Hecho: {action}"
+    "done": "Hecho: {action}",
+    "dismiss": "Ocultar aviso"
   },
   "nav": {
     "home": "Dispositivos",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "Music Assistant en {url}",
-    "connectFirst": "Conecta el puente con Music Assistant para ver y controlar sus grupos."
+    "connectFirst": "Conecta el puente con Music Assistant para ver y controlar sus grupos.",
+    "refresh": "Actualizar"
   },
   "addSpeaker": {
     "title": "Añadir dispositivo",
@@ -2586,5 +2652,14 @@
     "cancel": "Cancelar",
     "cancelling": "Cancelando…",
     "retry": "Volver a intentarlo"
+  },
+  "authWarning": {
+    "title": "La interfaz web no está protegida con contraseña",
+    "description": "La autenticación está desactivada, por lo que cualquier persona en su red puede cambiar la configuración del puente.",
+    "action": "Establecer contraseña",
+    "dismiss": "Ocultar aviso"
+  },
+  "a11y": {
+    "skipToContent": "Ir al contenido principal"
   }
 }

@@ -5,7 +5,8 @@ import { useBridgeStore } from '@/stores/bridge'
 import StatusState from '@/components/StatusState.vue'
 import MaLoginFlow from '@/components/ma/MaLoginFlow.vue'
 import MaGroupList from '@/components/ma/MaGroupList.vue'
-import { Loader2 } from 'lucide-vue-next'
+import { SbButton } from '@/kit'
+import { Loader2, RefreshCw } from 'lucide-vue-next'
 
 const { t } = useI18n()
 const ma = useMaStore()
@@ -14,12 +15,27 @@ const bridge = useBridgeStore()
 
 <template>
   <div>
-    <div class="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold tracking-tight text-text-primary">{{ t('nav.groups') }}</h1>
-      <p v-if="bridge.maConnected" class="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-sm break-words text-text-secondary">
-        <StatusState kind="ma_account" :status="bridge.maAccount" variant="full" />
-        {{ t('groups.via', { url: bridge.bridge?.ma_web_url ?? 'Music Assistant' }) }}
-      </p>
+      <div class="flex flex-wrap items-center gap-3">
+        <p v-if="bridge.maConnected" class="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-sm break-words text-text-secondary">
+          <StatusState kind="ma_account" :status="bridge.maAccount" variant="full" />
+          {{ t('groups.via', { url: bridge.bridge?.ma_web_url ?? 'Music Assistant' }) }}
+        </p>
+        <SbButton
+          v-if="!ma.autoConnecting && (ma.connected || bridge.maConnected)"
+          variant="outline"
+          size="sm"
+          data-groups-refresh
+          :loading="ma.discovering"
+          @click="ma.refresh()"
+        >
+          <template #icon-left>
+            <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+          </template>
+          {{ t('groups.refresh') }}
+        </SbButton>
+      </div>
     </div>
 
     <div v-if="ma.autoConnecting" class="mb-6 flex items-center gap-3 rounded-(--radius-card) border border-border bg-surface-card p-4">

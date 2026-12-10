@@ -70,9 +70,9 @@ describe('deviceState: richer runtime states', () => {
     expect(deviceState(connected({ audio: { sink_muted: true }, bluetooth: { connected: false } }))).not.toBe('sink_muted')
   })
 
-  it('says buffering while audio is buffering or Music Assistant plays but the speaker has not started', () => {
+  it('says buffering while native audio is buffering and ignores MA now_playing', () => {
     expect(deviceState(connected({ audio: { buffering: true } }))).toBe('buffering')
-    expect(deviceState(connected({ music_assistant: { now_playing: { state: 'playing' } } }))).toBe('buffering')
+    expect(deviceState(connected({ music_assistant: { now_playing: { state: 'playing' } } }))).toBe('ready')
     expect(deviceState(connected({ audio: { buffering: true, streaming: true }, playback: { playing: true } }))).toBe('streaming')
   })
 })

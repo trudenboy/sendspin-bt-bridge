@@ -52,7 +52,7 @@ class TransportIn(BaseModel):
     command: playback.TransportAction
     value: Any = Field(
         default=None,
-        description="volume: 0-100; mute: bool; seek: absolute position in ms within the current track.",
+        description="volume: 0-100; mute: bool; seek: ms position; seek_relative: signed ms offset.",
     )
 
 
@@ -192,6 +192,25 @@ def post_playback(device_id: str, body: PlaybackIn) -> Response:
 def post_transport(device_id: str, body: TransportIn) -> Response:
     playback.transport(device_id, body.command, body.value)
     return Response(status_code=204)
+
+
+@router.get(
+    "/devices/{device_id}/artwork",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}, "description": "Track artwork image"}},
+    summary="Native Sendspin track artwork",
+)
+def get_device_artwork(device_id: str, v: str | None = None) -> Response:
+    body, content_type = playback.get_device_artwork(device_id)
+    max_age = 3600 if v else 60
+    headers = {
+        "Cache-Control": f"private, max-age={max_age}",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if content_type == "application/octet-stream":
+        headers["Content-Disposition"] = "attachment"
+    return Response(body, media_type=content_type, headers=headers)
 
 
 @router.put("/devices/{device_id}/latency", response_model=LatencyOut, summary="Set a latency value")

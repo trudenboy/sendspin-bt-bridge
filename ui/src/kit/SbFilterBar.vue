@@ -43,10 +43,10 @@ function clearSearch() {
       />
       <input
         v-model="search"
-        type="text"
+        type="search"
         role="searchbox"
         :placeholder="placeholder"
-        class="w-full rounded-(--radius-input) border border-border bg-surface-card py-2 pl-9 pr-8 text-sm text-text-primary transition-colors placeholder:text-text-disabled focus:border-primary"
+        class="w-full rounded-(--radius-input) border border-border bg-surface-card py-2 pl-9 pr-8 text-sm text-text-primary transition-colors placeholder:text-text-disabled focus:border-primary [&::-webkit-search-cancel-button]:appearance-none"
       />
       <button
         v-if="search"

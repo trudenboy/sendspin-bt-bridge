@@ -359,6 +359,7 @@ async def test_client_carries_the_output_delay_and_declares_commands_in_state(tm
         PlayerCommand.VOLUME,
         PlayerCommand.MUTE,
         PlayerCommand.SET_OUTPUT_DELAY,
+        PlayerCommand.SET_MULTICHANNEL_GROUP,
     }
     assert client.player_support.supported_commands is None
 

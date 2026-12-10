@@ -3127,6 +3127,16 @@
             "default": "default",
             "title": "Idle Mode"
           },
+          "multichannel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MultichannelInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "muted": {
             "default": false,
             "title": "Muted",
@@ -3230,7 +3240,8 @@
           "static_delay_ms",
           "static_delay_source",
           "static_delay_calibrated_at",
-          "static_delay_codec"
+          "static_delay_codec",
+          "multichannel"
         ],
         "title": "DeviceAudio",
         "type": "object"
@@ -3863,6 +3874,16 @@
       },
       "DevicePlayback": {
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackColor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "connected": {
             "default": false,
             "title": "Connected",
@@ -3904,6 +3925,17 @@
               }
             ],
             "title": "Repeat Mode"
+          },
+          "seek_max_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seek Max Ms"
           },
           "server": {
             "$ref": "#/components/schemas/DeviceServer"
@@ -3967,8 +3999,10 @@
           "refused_servers",
           "track",
           "playback_speed",
+          "seek_max_ms",
           "shuffle",
           "repeat_mode",
+          "color",
           "supported_commands",
           "group"
         ],
@@ -4122,6 +4156,17 @@
             "title": "Reloading",
             "type": "boolean"
           },
+          "server_client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Client Name"
+          },
           "server_host": {
             "anyOf": [
               {
@@ -4152,6 +4197,7 @@
         },
         "required": [
           "client_id",
+          "server_client_name",
           "listen_port",
           "active_listen_port",
           "port_collision",
@@ -5926,6 +5972,39 @@
           "host"
         ],
         "title": "MqttTestIn",
+        "type": "object"
+      },
+      "MultichannelInfo": {
+        "properties": {
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "channels"
+        ],
+        "title": "MultichannelInfo",
         "type": "object"
       },
       "MuteOut": {
@@ -8751,6 +8830,17 @@
             ],
             "title": "Artist"
           },
+          "artwork_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Revision"
+          },
           "artwork_url": {
             "anyOf": [
               {
@@ -8773,6 +8863,11 @@
             ],
             "title": "Duration Ms"
           },
+          "has_artwork": {
+            "default": false,
+            "title": "Has Artwork",
+            "type": "boolean"
+          },
           "number": {
             "anyOf": [
               {
@@ -8794,6 +8889,17 @@
               }
             ],
             "title": "Progress Ms"
+          },
+          "progress_updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Updated At"
           },
           "title": {
             "anyOf": [
@@ -8824,12 +8930,95 @@
           "album",
           "album_artist",
           "artwork_url",
+          "artwork_revision",
+          "has_artwork",
           "year",
           "number",
           "progress_ms",
+          "progress_updated_at",
           "duration_ms"
         ],
         "title": "Track",
+        "type": "object"
+      },
+      "TrackColor": {
+        "properties": {
+          "accent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent"
+          },
+          "background_dark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Dark"
+          },
+          "background_light": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background Light"
+          },
+          "on_dark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Dark"
+          },
+          "on_light": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Light"
+          },
+          "primary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary"
+          }
+        },
+        "required": [
+          "primary",
+          "accent",
+          "background_dark",
+          "background_light",
+          "on_dark",
+          "on_light"
+        ],
+        "title": "TrackColor",
         "type": "object"
       },
       "TransportIn": {
@@ -8849,13 +9038,14 @@
               "shuffle",
               "unshuffle",
               "switch",
-              "seek"
+              "seek",
+              "seek_relative"
             ],
             "title": "Command",
             "type": "string"
           },
           "value": {
-            "description": "volume: 0-100; mute: bool; seek: absolute position in ms within the current track.",
+            "description": "volume: 0-100; mute: bool; seek: ms position; seek_relative: signed ms offset.",
             "title": "Value"
           }
         },
@@ -12445,6 +12635,72 @@
           }
         },
         "summary": "Retry the A2DP profile for a Bluetooth player",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{device_id}/artwork": {
+      "get": {
+        "operationId": "get_device_artwork_api_v1_devices__device_id__artwork_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "Track artwork image"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Native Sendspin track artwork",
         "tags": [
           "devices"
         ]

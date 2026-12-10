@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, VueWrapper, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SbDialog from '@/kit/SbDialog.vue'
+import SbDrawer from '@/kit/SbDrawer.vue'
+import { resetBodyScrollLocks } from '@/kit/overlay'
 
 async function mountDialog(props: Record<string, unknown> = {}, slots: Record<string, string> = {}) {
   const w = mount(SbDialog, {
@@ -16,7 +18,7 @@ async function mountDialog(props: Record<string, unknown> = {}, slots: Record<st
 
 describe('SbDialog', () => {
   afterEach(() => {
-    document.body.classList.remove('overflow-hidden')
+    resetBodyScrollLocks()
   })
 
   describe('rendering', () => {
@@ -142,6 +144,51 @@ describe('SbDialog', () => {
       const w = await mountDialog()
       w.unmount()
       expect(document.body.classList.contains('overflow-hidden')).toBe(false)
+    })
+
+    it('keeps overflow-hidden when a nested dialog closes while a drawer remains open', async () => {
+      const drawer = mount(SbDrawer, {
+        props: { modelValue: true, title: 'Drawer' },
+        global: { stubs: { Teleport: true } },
+      })
+      const dialog = await mountDialog()
+      expect(document.body.classList.contains('overflow-hidden')).toBe(true)
+
+      await dialog.setProps({ modelValue: false })
+      await nextTick()
+      expect(document.body.classList.contains('overflow-hidden')).toBe(true)
+
+      drawer.unmount()
+      expect(document.body.classList.contains('overflow-hidden')).toBe(false)
+    })
+  })
+
+  describe('focus trap visibility', () => {
+    it('skips disabled buttons and display:none elements when trapping Tab', async () => {
+      const w = mount(SbDialog, {
+        props: { modelValue: true, title: 'Trap', closable: false },
+        attachTo: document.body,
+        global: { stubs: { Teleport: true } },
+        slots: {
+          default: `
+            <button id="first" type="button">First</button>
+            <div style="display: none"><button id="hidden-btn" type="button">Hidden</button></div>
+            <button id="disabled-btn" type="button" disabled>Disabled</button>
+            <button id="last" type="button">Last</button>
+          `,
+        },
+      })
+      await nextTick()
+      await nextTick()
+
+      const last = w.find('#last').element as HTMLElement
+      last.focus()
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+      expect(document.activeElement?.id).toBe('first')
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+      expect(document.activeElement?.id).toBe('last')
+      w.unmount()
     })
   })
 })

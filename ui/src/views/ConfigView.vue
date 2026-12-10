@@ -3,7 +3,7 @@ import { useTheme } from '@/composables/useTheme'
 import { technicalDetails, setTechnicalDetails } from '@/composables/useTechnicalDetails'
 import { speakerName } from '@/utils/speakerName'
 import { confirmAction } from '@/composables/useActionPolicy'
-import { computed, nextTick, onMounted, ref, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { useConfigStore } from '@/stores/config'
@@ -26,6 +26,7 @@ import {
 } from 'lucide-vue-next'
 import {
   COMPONENT_OWNED_KEYS,
+  COMPONENT_SEARCH_TERMS,
   RESTART_REQUIRED_FIELDS,
   SECTIONS,
   type ConfigDoc,
@@ -46,6 +47,7 @@ import AreaMapSection from '@/components/settings/AreaMapSection.vue'
 import PasswordSection from '@/components/settings/PasswordSection.vue'
 import TokensSection from '@/components/settings/TokensSection.vue'
 import UpdatesSection from '@/components/settings/UpdatesSection.vue'
+import GuidancePrefsSection from '@/components/settings/GuidancePrefsSection.vue'
 import BackupSection from '@/components/settings/BackupSection.vue'
 
 const { t } = useI18n()
@@ -79,6 +81,7 @@ const PARTS: Record<SectionComponent, Component> = {
   password: PasswordSection,
   tokens: TokensSection,
   updates: UpdatesSection,
+  guidancePrefs: GuidancePrefsSection,
   backup: BackupSection,
 }
 
@@ -113,6 +116,21 @@ function sectionTitleMatches(section: SectionDef) {
   return !!q.value && t(`settings.sections.${section.id}.title`).toLowerCase().includes(q.value)
 }
 
+function partMatches(part: SectionComponent): boolean {
+  if (!q.value) return true
+  const terms = COMPONENT_SEARCH_TERMS[part] ?? []
+  if (terms.some((term) => term.toLowerCase().includes(q.value))) return true
+  return Object.entries(COMPONENT_OWNED_KEYS).some(
+    ([key, owner]) => owner === part && key.toLowerCase().includes(q.value),
+  )
+}
+
+function visibleParts(section: SectionDef, slot: 'before' | 'after'): SectionComponent[] {
+  const parts = section[slot] ?? []
+  if (!q.value || sectionTitleMatches(section)) return [...parts]
+  return parts.filter(partMatches)
+}
+
 function visibleFields(section: SectionDef) {
   const searching = !!q.value && !sectionTitleMatches(section)
   return section.fields.filter(
@@ -124,23 +142,74 @@ function visibleFields(section: SectionDef) {
   )
 }
 
-/** While searching, a section shows only if something in it matches. */
+/** While searching, a section shows if its title, any field, or any custom component matches. */
 function sectionShown(section: SectionDef) {
-  return !q.value || sectionTitleMatches(section) || visibleFields(section).length > 0
-}
-
-/** Section components (sign-in, adapters, tokens…) show unless a search hides them. */
-function partsShown(section: SectionDef) {
-  return !q.value || sectionTitleMatches(section)
+  return (
+    !q.value ||
+    sectionTitleMatches(section) ||
+    visibleFields(section).length > 0 ||
+    visibleParts(section, 'before').length > 0 ||
+    visibleParts(section, 'after').length > 0
+  )
 }
 
 const nothingFound = computed(() => !!q.value && !SECTIONS.some(sectionShown))
 
+function scrollBehavior(): ScrollBehavior {
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return 'auto'
+  }
+  return 'smooth'
+}
+
 const active = ref(SECTIONS[0]!.id)
+let jumpLockTimer: ReturnType<typeof setTimeout> | null = null
+let jumpLocked = false
+
 function jump(id: string) {
   active.value = id
-  document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  jumpLocked = true
+  if (jumpLockTimer) clearTimeout(jumpLockTimer)
+  jumpLockTimer = setTimeout(() => {
+    jumpLocked = false
+  }, 650)
+  document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
 }
+
+let observer: IntersectionObserver | null = null
+function setupScrollSpy() {
+  observer?.disconnect()
+  observer = null
+  if (typeof IntersectionObserver === 'undefined') return
+  const sections = document.querySelectorAll<HTMLElement>('[data-settings-section]')
+  if (!sections.length) return
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (jumpLocked) return
+      const visible = entries
+        .filter((e) => e.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      const firstId = visible[0]?.target.getAttribute('data-section-id')
+      if (firstId) active.value = firstId
+    },
+    { rootMargin: '-96px 0px -65% 0px', threshold: 0 },
+  )
+  sections.forEach((el) => observer?.observe(el))
+}
+
+watch(
+  [() => configStore.config, q],
+  async () => {
+    await nextTick()
+    setupScrollSpy()
+  },
+  { flush: 'post' },
+)
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (jumpLockTimer) clearTimeout(jumpLockTimer)
+})
 
 const restartNeeded = ref(false)
 
@@ -195,7 +264,7 @@ onMounted(async () => {
     // A device card's adapter chip adds ``?adapter=hci1``: land on that adapter.
     const adapter = route.query?.adapter
     if (typeof adapter === 'string') {
-      document.getElementById(`settings-adapter-${adapter}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      document.getElementById(`settings-adapter-${adapter}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
     }
   }
 })
@@ -270,6 +339,8 @@ onMounted(async () => {
           v-for="s in SECTIONS.filter(sectionShown)"
           :id="`settings-${s.id}`"
           :key="s.id"
+          data-settings-section
+          :data-section-id="s.id"
           class="scroll-mt-24 overflow-hidden rounded-(--radius-card) border border-border bg-surface-card"
           :aria-labelledby="`settings-${s.id}-title`"
         >
@@ -293,13 +364,9 @@ onMounted(async () => {
             {{ t(HA_OWNED[s.id]!) }}
           </p>
           <div v-else class="divide-y divide-border px-4 pb-1 sm:px-5">
-            <template v-if="partsShown(s)">
-              <component :is="PARTS[part]" v-for="part in s.before ?? []" :key="part" />
-            </template>
+            <component :is="PARTS[part]" v-for="part in visibleParts(s, 'before')" :key="part" />
             <SettingField v-for="f in visibleFields(s)" :key="f.key" :field="f" />
-            <template v-if="partsShown(s)">
-              <component :is="PARTS[part]" v-for="part in s.after ?? []" :key="part" />
-            </template>
+            <component :is="PARTS[part]" v-for="part in visibleParts(s, 'after')" :key="part" />
           </div>
         </section>
       </div>

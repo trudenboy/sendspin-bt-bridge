@@ -262,6 +262,24 @@
       "underMinute": "<1분",
       "minutes": "{n}분",
       "hours": "{h}시간 {m}분"
+    },
+    "pairingPin": {
+      "title": "페어링 코드",
+      "waiting": "페어링 창이 열려 있습니다 — 서버에 코드를 입력하세요",
+      "copy": "페어링 코드 복사",
+      "copied": "복사됨"
+    },
+    "multichannel": "멀티채널: {value}",
+    "detail": {
+      "nowPlaying": "지금 재생 중",
+      "album": "앨범",
+      "albumArtist": "앨범 아티스트",
+      "year": "연도",
+      "trackNumber": "트랙 번호",
+      "playbackSpeed": "재생 속도",
+      "seekRange": "탐색 범위",
+      "multichannel": "멀티채널 그룹",
+      "serverClientName": "서버 이름"
     }
   },
   "config": {
@@ -328,7 +346,9 @@
       "loadFailed": "로그를 불러오지 못했습니다.",
       "levelApplied": "이제 {level} 수준으로 기록합니다",
       "levelFailed": "로그 레벨을 변경하지 못했습니다",
-      "copyLine": "줄 복사"
+      "copyLine": "줄 복사",
+      "live": "실시간",
+      "lines": "줄 수"
     },
     "timeline": {
       "title": "최근 이벤트"
@@ -651,8 +671,16 @@
       "all": "전체 반복 — 한 곡 반복",
       "one": "한 곡 반복 — 끄기"
     },
-    "pending": "Music Assistant의 확인을 기다리는 중",
-    "queue": "대기열 제어"
+    "queue": "대기열 제어",
+    "live": "라이브",
+    "stop": "정지",
+    "seekBackward10s": "10초 뒤로 이동",
+    "seekForward10s": "10초 앞으로 이동",
+    "switchGroup": "그룹 전환",
+    "groupVolume": "그룹 볼륨",
+    "groupMute": "그룹 음소거",
+    "groupUnmute": "그룹 음소거 해제",
+    "playbackSpeed": "재생 속도 {speed}"
   },
   "adapter": {
     "turnOff": "끄기",
@@ -874,7 +902,13 @@
       "maUnsupportedNext": "Music Assistant를 2.10 이상으로 업데이트하고 Sendspin 소스 제공자를 활성화하세요.",
       "maPairingNext": "페어링 대기 시간을 열고 Music Assistant에 코드를 입력하세요."
     },
-    "sourceDevice": "소스 기기"
+    "sourceDevice": "소스 기기",
+    "tabs": {
+      "bluetooth": "Bluetooth",
+      "audio": "오디오"
+    },
+    "search": "컨트롤러, 기기 또는 오디오 필터링…",
+    "noMatches": "“{query}”과(와) 일치하는 항목이 없습니다."
   },
   "kit": {
     "closeDialog": "대화상자 닫기",
@@ -1335,7 +1369,15 @@
         "label": "어댑터별 룸",
         "help": "어댑터의 스피커는 해당 룸을 사용합니다. 영역 ID는 Home Assistant(설정 → 영역)에서 영역 주소의 마지막 부분입니다.",
         "areaId": "영역 ID",
-        "areaName": "룸 이름"
+        "areaName": "룸 이름",
+        "tokenLabel": "Home Assistant 액세스 토큰",
+        "tokenPlaceholder": "임시 HA 액세스 토큰 붙여넣기…",
+        "fetchAreas": "영역 가져오기",
+        "applySuggestions": "일치 항목 적용",
+        "lookupFailed": "Home Assistant에서 영역을 불러오지 못했습니다.",
+        "loadedCount": "Home Assistant에서 {count}개 영역을 불러왔습니다.",
+        "pickArea": "Home Assistant 영역 선택",
+        "chooseArea": "영역 선택…"
       },
       "password": {
         "label": "비밀번호",
@@ -1421,6 +1463,22 @@
         "note": "기기가 스트리밍을 시작하면 이 플레이어 또는 그룹에서 소스가 시작됩니다. 라우팅을 Music Assistant에 맡기려면 “Music Assistant에서 선택”을 고르십시오.",
         "unsupported": "지원되지 않음",
         "unsupportedSelected": "이 플레이어는 라이브 오디오 소스를 지원하지 않습니다. 다른 플레이어나 그룹을 선택하세요."
+      },
+      "guidancePrefs": {
+        "showOnboarding": {
+          "label": "설정 체크리스트 표시",
+          "help": "완료하거나 숨길 때까지 기기 페이지에 초기 설정 단계를 표시합니다."
+        },
+        "showRecovery": {
+          "label": "주의 및 복구 알림 표시",
+          "help": "확인이 필요할 때 브리지 안내 배너를 표시합니다."
+        },
+        "reset": {
+          "label": "숨긴 알림",
+          "help": "이 브라우저에서 닫은 알림과 체크리스트를 다시 표시합니다.",
+          "action": "숨긴 알림 복원",
+          "actionWithCount": "숨긴 알림 복원 ({count})"
+        }
       }
     },
     "leaveConfirm": "저장하지 않은 설정이 있습니다. 그래도 나갈까요?",
@@ -1528,9 +1586,15 @@
     "retry": "다시 시도",
     "autosave": {
       "saved": "저장됨",
-      "failed": "저장 안 됨: {reason}"
+      "failed": "저장 안 됨: {reason}",
+      "hint": "변경 사항은 자동으로 저장됩니다.",
+      "saving": "저장 중…"
     },
-    "appliesAfterRestart": "여기의 일부 설정은 다시 시작한 후 적용됩니다. 필요하면 저장 시 다시 시작할 수 있습니다."
+    "appliesAfterRestart": "여기의 일부 설정은 다시 시작한 후 적용됩니다. 필요하면 저장 시 다시 시작할 수 있습니다.",
+    "timezone": {
+      "preview": "현지 시각: {time}",
+      "invalid": "알 수 없는 IANA 시간대 이름입니다"
+    }
   },
   "timing": {
     "suggestion": "권장 지연 보정: {value} ms",
@@ -1672,7 +1736,8 @@
   },
   "guidance": {
     "title": "확인이 필요한 항목",
-    "done": "완료: {action}"
+    "done": "완료: {action}",
+    "dismiss": "알림 닫기"
   },
   "nav": {
     "home": "기기",
@@ -1702,7 +1767,8 @@
   },
   "groups": {
     "via": "{url}의 Music Assistant",
-    "connectFirst": "브리지를 Music Assistant에 연결하면 그룹을 보고 제어할 수 있습니다."
+    "connectFirst": "브리지를 Music Assistant에 연결하면 그룹을 보고 제어할 수 있습니다.",
+    "refresh": "새로고침"
   },
   "addSpeaker": {
     "title": "기기 추가",
@@ -2586,5 +2652,14 @@
     "cancel": "취소",
     "cancelling": "취소하는 중…",
     "retry": "다시 시도"
+  },
+  "authWarning": {
+    "title": "웹 UI가 비밀번호로 보호되어 있지 않습니다",
+    "description": "인증이 꺼져 있어 네트워크의 누구나 브리지 설정을 변경할 수 있습니다.",
+    "action": "비밀번호 설정",
+    "dismiss": "경고 닫기"
+  },
+  "a11y": {
+    "skipToContent": "본문으로 건너뛰기"
   }
 }

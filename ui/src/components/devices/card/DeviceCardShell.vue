@@ -13,12 +13,15 @@ const props = withDefaults(
     selectable?: boolean;
     selected?: boolean;
     loading?: boolean;
+    /** Optional `#rrggbb` accent derived from Sendspin color@v1 frames. */
+    accentColor?: string | null;
   }>(),
   {
     density: "comfortable",
     selectable: false,
     selected: false,
     loading: false,
+    accentColor: null,
   },
 );
 
@@ -51,6 +54,16 @@ const meta = computed(() =>
 const contextText = computed(() =>
   props.view.contextKey ? t(props.view.contextKey) : "",
 );
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const accentStyle = computed(() => {
+  const c = props.accentColor?.trim();
+  if (!c || !HEX_RE.test(c)) return undefined;
+  return {
+    borderTopColor: c,
+    borderTopWidth: "2px",
+    "--sb-device-accent": c,
+  } as Record<string, string>;
+});
 
 function activate() {
   emit("open-card", props.view.id);
@@ -65,6 +78,7 @@ function activate() {
     :data-disabled="view.role === 'disabled' ? '' : undefined"
     :data-density="density"
     class="relative flex flex-col rounded-(--radius-card) border bg-surface-card transition-colors"
+    :style="accentStyle"
     :class="[
       selected
         ? 'border-primary ring-1 ring-primary'

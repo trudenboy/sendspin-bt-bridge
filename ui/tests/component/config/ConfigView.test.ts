@@ -47,6 +47,7 @@ vi.mock('@/api/haIntegration', () => ({
   getMdns: vi.fn().mockResolvedValue({ advertised: false }),
   probeMqtt: vi.fn(),
   testMqtt: vi.fn(),
+  fetchHaAreas: vi.fn(),
 }))
 vi.mock('@/api/updates', () => ({
   getUpdateInfo: vi.fn().mockResolvedValue({ update_available: false }),
@@ -210,6 +211,16 @@ describe('ConfigView (settings)', () => {
 
     await w.get('input[type="search"]').setValue('zzz-nothing')
     expect(w.text()).toContain('Nothing matches')
+  })
+
+  it('finds custom component sections such as tokens and backup when searching', async () => {
+    const w = await mountView()
+    await w.get('input[type="search"]').setValue('token')
+    expect(w.findAll('section h2').map((h) => h.text())).toContain('Security')
+    expect(w.find('[data-tokens]').exists() || w.text().includes('API tokens') || w.text().includes('Access tokens')).toBe(true)
+
+    await w.get('input[type="search"]').setValue('backup')
+    expect(w.findAll('section h2').map((h) => h.text())).toEqual(['Backup'])
   })
 
   it('marks a field that was edited but not saved', async () => {

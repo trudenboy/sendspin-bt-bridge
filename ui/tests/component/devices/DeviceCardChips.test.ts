@@ -73,15 +73,27 @@ describe('DeviceCard chips', () => {
   describe('artwork', () => {
     const withArt = () =>
       makeDevice({
-        music_assistant: { now_playing: { track: 'Song', artist: 'Band', image_url: 'api/v1/ma/artwork?sig=1' } },
+        playback: {
+          track: { title: 'Song', artist: 'Band', has_artwork: true, artwork_revision: 'rev1' },
+        },
       })
 
-    it('shows Music Assistant artwork beside the track and enlarges it on click', async () => {
+    it('shows native Sendspin artwork beside the track and enlarges it on click', async () => {
       const { wrapper } = await mountCard(withArt())
       const img = wrapper.find('img')
-      expect(img.attributes('src')).toContain('/api/v1/ma/artwork?sig=1')
+      expect(img.attributes('src')).toContain('/api/v1/devices/dev-1/artwork?v=rev1')
       await wrapper.find('button[aria-label="Artwork Preview"]').trigger('click')
       expect(wrapper.findAll('img')).toHaveLength(2)
+    })
+
+    it('ignores Music Assistant artwork URLs when Sendspin artwork is absent', async () => {
+      const { wrapper } = await mountCard(
+        makeDevice({
+          playback: { track: { title: 'Song', artist: 'Band', has_artwork: false } },
+          music_assistant: { now_playing: { track: 'Song', image_url: 'api/v1/ma/artwork?sig=1' } },
+        }),
+      )
+      expect(wrapper.find('img').exists()).toBe(false)
     })
 
     it('falls back to the music icon when the image fails', async () => {
@@ -166,6 +178,22 @@ describe('DeviceCard chips', () => {
     it('shows # and the id tail for an unnamed group', async () => {
       const { wrapper } = await mountCard(grouped())
       expect(wrapper.find('[data-chip="group"]').text()).toContain('#1234')
+    })
+
+    it('opens a native Sendspin group controls popover when switch/group volume are supported', async () => {
+      const nativeGroup = makeDevice({
+        playback: {
+          server_connected: true,
+          supported_commands: ['switch', 'volume'],
+          group: { id: 'grp_native_1', name: 'Living Room', volume: 42, muted: false },
+        },
+      })
+      const { wrapper } = await mountCard(nativeGroup)
+      await wrapper.get('[data-chip="group"]').trigger('click')
+      const popover = wrapper.get('[data-group-popover]')
+      expect(popover.text()).toContain('Living Room')
+      expect(popover.find('input[type="range"]').exists()).toBe(true)
+      expect(popover.find('[data-switch-group]').exists()).toBe(true)
     })
   })
 

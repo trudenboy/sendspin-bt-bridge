@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { setActivePinia, createPinia } from 'pinia'
 import LogsViewer from '@/components/diagnostics/LogsViewer.vue'
+import { useConfigStore } from '@/stores/config'
 import en from '@/i18n/locales/en.json'
 
 const api = vi.hoisted(() => ({ getLogs: vi.fn(), downloadLogs: vi.fn(), setLogLevel: vi.fn() }))
@@ -51,6 +52,43 @@ describe('LogsViewer', () => {
     await apply.trigger('click')
     await flushPromises()
     expect(notes.error).toHaveBeenCalled()
+  })
+
+  it('offers only INFO and DEBUG for backend log level and initializes from config', async () => {
+    api.getLogs.mockResolvedValue({ logs: [] })
+    setActivePinia(createPinia())
+    const cfg = useConfigStore()
+    cfg.originalConfig = { LOG_LEVEL: 'DEBUG' } as never
+    const w = mount(LogsViewer, { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] } })
+    await flushPromises()
+
+    const select = w.get('[data-log-level-select]')
+    const options = select.findAll('option').map((o) => o.element.value)
+    expect(options).toEqual(['INFO', 'DEBUG'])
+    expect((select.element as HTMLSelectElement).value).toBe('DEBUG')
+  })
+
+  it('polls when Live is toggled on and stops on unmount', async () => {
+    vi.useFakeTimers()
+    try {
+      api.getLogs.mockResolvedValue({ logs: [] })
+      const w = await mountViewer()
+      const callsBefore = api.getLogs.mock.calls.length
+
+      await w.get('[data-live-toggle]').trigger('click')
+      await flushPromises()
+      expect(api.getLogs.mock.calls.length).toBe(callsBefore + 1)
+
+      await vi.advanceTimersByTimeAsync(4000)
+      await flushPromises()
+      expect(api.getLogs.mock.calls.length).toBe(callsBefore + 2)
+
+      w.unmount()
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(api.getLogs.mock.calls.length).toBe(callsBefore + 2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

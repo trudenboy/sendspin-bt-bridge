@@ -20,6 +20,10 @@ import { openPairingWindow, reconnectDevice, repairDevice, setPowerSave, unmuteS
 import { ApiError } from '@/api/client'
 import DeviceSettingsPanel from './DeviceSettingsPanel.vue'
 import DeviceTimingPanel from './DeviceTimingPanel.vue'
+import PairingPinNotice from './PairingPinNotice.vue'
+import ArtworkThumb from '@/components/playback/ArtworkThumb.vue'
+import { deviceArtworkUrl } from '@/utils/deviceArtwork'
+import { formatTime } from '@/composables/usePlaybackProgress'
 import type { Device } from '@/api/types'
 import { technicalDetails } from '@/composables/useTechnicalDetails'
 import { canDo } from '@/utils/supportedActions'
@@ -93,6 +97,24 @@ const serverInfo = computed(() => {
   return { rows, foreign: s.own === false, where }
 })
 const refusedServers = computed(() => device.value?.playback.refused_servers ?? [])
+const drawerArtwork = computed(() => (device.value ? deviceArtworkUrl(device.value) ?? null : null))
+const trackSpeedLabel = computed(() => {
+  const raw = device.value?.playback.playback_speed
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0 || raw === 1000) return null
+  return `${Number((raw / 1000).toFixed(2))}×`
+})
+const multichannelSummary = computed(() => {
+  const mc = device.value?.audio.multichannel
+  if (!mc) return null
+  const ch = mc.channels.length ? ` (${mc.channels.join(', ')})` : ''
+  return `${mc.name || mc.id}${ch}`
+})
+const serverClientName = computed(() => {
+  const d = device.value
+  const scn = d?.sendspin.server_client_name
+  if (!scn || scn === d?.name) return null
+  return scn
+})
 
 const signalSegments = computed(() => {
   const d = device.value
@@ -230,6 +252,47 @@ function onPrimary() {
               </SbBadge>
             </div>
 
+            <PairingPinNotice :device="device" />
+
+            <section v-if="device.playback.track.title" data-drawer-track class="rounded-lg border border-border bg-surface-secondary/50 p-3 text-sm">
+              <h4 class="mb-2 text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                {{ t('device.detail.nowPlaying') }}
+              </h4>
+              <div class="flex items-start gap-3">
+                <ArtworkThumb :url="drawerArtwork" :alt="device.playback.track.title" size-class="size-12" icon-class="size-5" />
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <p class="truncate font-medium text-text-primary">{{ device.playback.track.title }}</p>
+                  <p v-if="device.playback.track.artist" class="truncate text-xs text-text-secondary">{{ device.playback.track.artist }}</p>
+                </div>
+              </div>
+              <dl class="mt-2.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                <template v-if="device.playback.track.album">
+                  <dt class="text-text-secondary">{{ t('device.detail.album') }}</dt>
+                  <dd class="min-w-0 truncate text-text-primary">{{ device.playback.track.album }}</dd>
+                </template>
+                <template v-if="device.playback.track.album_artist">
+                  <dt class="text-text-secondary">{{ t('device.detail.albumArtist') }}</dt>
+                  <dd class="min-w-0 truncate text-text-primary">{{ device.playback.track.album_artist }}</dd>
+                </template>
+                <template v-if="device.playback.track.year">
+                  <dt class="text-text-secondary">{{ t('device.detail.year') }}</dt>
+                  <dd class="text-text-primary tabular-nums">{{ device.playback.track.year }}</dd>
+                </template>
+                <template v-if="device.playback.track.number">
+                  <dt class="text-text-secondary">{{ t('device.detail.trackNumber') }}</dt>
+                  <dd class="text-text-primary tabular-nums">{{ device.playback.track.number }}</dd>
+                </template>
+                <template v-if="trackSpeedLabel">
+                  <dt class="text-text-secondary">{{ t('device.detail.playbackSpeed') }}</dt>
+                  <dd class="text-text-primary tabular-nums">{{ trackSpeedLabel }}</dd>
+                </template>
+                <template v-if="device.playback.seek_max_ms">
+                  <dt class="text-text-secondary">{{ t('device.detail.seekRange') }}</dt>
+                  <dd class="text-text-primary tabular-nums">{{ formatTime(device.playback.seek_max_ms / 1000) }}</dd>
+                </template>
+              </dl>
+            </section>
+
             <div class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div v-if="device.links.bluetooth">
                 <span class="text-text-secondary">{{ t('status.kind.bluetooth') }}</span>
@@ -318,6 +381,14 @@ function onPrimary() {
                 </template>
                 <dt class="text-text-secondary">{{ t('diagnostics.sampleRate') }}</dt>
                 <dd class="text-text-primary">{{ device.audio.format ?? '—' }}</dd>
+                <template v-if="multichannelSummary">
+                  <dt class="text-text-secondary">{{ t('device.detail.multichannel') }}</dt>
+                  <dd class="text-text-primary">{{ multichannelSummary }}</dd>
+                </template>
+                <template v-if="serverClientName">
+                  <dt class="text-text-secondary">{{ t('device.detail.serverClientName') }}</dt>
+                  <dd class="text-text-primary">{{ serverClientName }}</dd>
+                </template>
                 <dt class="text-text-secondary">{{ t('diagnostics.reanchorCount') }}</dt>
                 <dd class="text-text-primary">{{ device.timing.reanchor_count > 0 ? t('drawer.signal.corrections', { n: device.timing.reanchor_count }, device.timing.reanchor_count) : '—' }}</dd>
               </dl>

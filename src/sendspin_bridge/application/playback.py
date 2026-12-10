@@ -10,8 +10,9 @@ tells Music Assistant itself.
 from __future__ import annotations
 
 import logging
-import math
 import threading
+import urllib.parse as _up
+import urllib.request as _ur
 from typing import Any, Literal, TypeGuard
 
 from sendspin_bridge.application.errors import UseCaseError
@@ -23,9 +24,10 @@ from sendspin_bridge.config import (
 )
 from sendspin_bridge.services.audio.pulse import get_sink_mute, set_sink_mute, set_sink_volume
 from sendspin_bridge.services.bluetooth.device_registry import get_device_registry_snapshot
+from sendspin_bridge.services.infrastructure.url_safety import safe_build_opener
+from sendspin_bridge.services.ipc.artwork_cache import default_artwork_cache_dir, read_artwork
 from sendspin_bridge.services.ipc.commands import OpenPairingWindow, Pause, Play, SetMute, SetVolume
-from sendspin_bridge.services.lifecycle.status_snapshot import build_device_snapshot_pairs, ma_now_playing_for_player
-from sendspin_bridge.services.music_assistant.ma_runtime_state import get_ma_api_credentials, get_ma_group_for_player
+from sendspin_bridge.services.lifecycle.status_snapshot import build_device_snapshot_pairs
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +118,19 @@ def _group_members(group_id: str) -> list[tuple[Any, Any]]:
 
 
 def set_group_volume(group_id: str, volume: int) -> dict[str, Any]:
+    """Set volume on a Sendspin group via native controller when available, else per-member sinks."""
     volume = max(0, min(100, int(volume)))
-    results = [
-        {"device_id": str(client.player_id), "ok": _apply_volume(client, volume)}
-        for client, _ in _group_members(group_id)
-    ]
+    members = _group_members(group_id)
+    for client, _ in members:
+        supported = client.status.get("supported_commands") or []
+        if client.is_running() and "volume" in supported and client.status.get("group_id"):
+            if run_on_loop(
+                client.send_transport_command("volume", value=volume),
+                timeout=5.0,
+                description=f"group volume for {group_id}",
+            ):
+                return {"volume": volume}
+    results = [{"device_id": str(client.player_id), "ok": _apply_volume(client, volume)} for client, _ in members]
     if not any(r["ok"] for r in results):
         raise UseCaseError(409, "no_sink", "No member of the group has an audio sink")
     return {"volume": volume, "results": results}
@@ -176,62 +186,26 @@ def device_playback(device_id: str, action: PlaybackAction) -> dict[str, Any]:
     return {"action": action}
 
 
-def _ma_group_play(player_id: str) -> dict[str, Any] | None:
-    """Resume through Music Assistant's persistent sync group, so all members resume together."""
-    ma_url, ma_token = get_ma_api_credentials()
-    if not (ma_url and ma_token):
-        return None
-    ma_group = get_ma_group_for_player(player_id)
-    if not ma_group:
-        return None
-    from sendspin_bridge.services.music_assistant.ma_client import ma_group_play
-
-    try:
-        if run_on_loop(ma_group_play(ma_url, ma_token, ma_group["id"]), timeout=10.0, description="MA group play"):
-            return ma_group
-    except Exception as exc:
-        logger.warning("MA group play failed for %s, falling back: %s", ma_group.get("id"), exc)
-    return None
-
-
 def group_playback(group_id: str, action: PlaybackAction) -> dict[str, Any]:
+    """Pause or resume a Sendspin group natively without calling the MA API."""
     members = [(c, d) for c, d in _group_members(group_id) if c.is_running()]
     if not members:
         raise UseCaseError(404, "unknown_group", "Group not found or no running members")
     client, device = members[0]
-    if action == "play":
-        ma_group = _ma_group_play(str(getattr(client, "player_id", "")))
-        if ma_group:
-            return {
-                "action": action,
-                "group_id": group_id,
-                "ma_syncgroup_id": ma_group["id"],
-                "ma_syncgroup_name": ma_group["name"],
-            }
     _send_playback(client, action, f"{action} for group {group_id}")
     return {"action": action, "group_id": group_id, "group_name": device.extra.get("group_name")}
 
 
 def all_playback(action: PlaybackAction) -> dict[str, Any]:
-    """Pause or resume everything: one command per session group, solo players directly."""
+    """Pause or resume everything natively: one command per Sendspin group, solo players directly."""
     bridge_loop()
     count = 0
     pairs = build_device_snapshot_pairs(get_device_registry_snapshot().active_clients)
     seen_groups: set = set()
-    seen_ma: set = set()
     for client, device in pairs:
         if not client.is_running():
             continue
-        if action == "play":
-            ma_group = get_ma_group_for_player(getattr(client, "player_id", ""))
-            if ma_group:
-                if ma_group["id"] in seen_ma:
-                    continue
-                seen_ma.add(ma_group["id"])
-                if _ma_group_play(str(client.player_id)):
-                    count += 1
-                    continue
-        gid = device.extra.get("ma_syncgroup_id") or device.extra.get("group_id")
+        gid = device.extra.get("group_id") or device.extra.get("ma_syncgroup_id")
         if gid:
             if gid in seen_groups:
                 continue
@@ -299,6 +273,7 @@ TransportAction = Literal[
     "unshuffle",
     "switch",
     "seek",
+    "seek_relative",
 ]
 
 
@@ -306,36 +281,44 @@ def _positive(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
 
 
-def _track_duration_ms(client) -> int | None:
-    """The current track's length, in the order the dashboard's progress bar reads it:
-    Music Assistant's (seconds) first, then the daemon's own ``track_duration_ms``."""
-    now_playing = ma_now_playing_for_player(client.player_id, client.status.get("group_id"))
-    duration = now_playing.get("duration")
-    if _positive(duration):
-        # Up, never down: the bar rounds its end the JS way (half up), so it may ask for x.5 ms more.
-        return math.ceil(duration * 1000)
+def _max_seek_ms(client) -> int | None:
+    """Upper bound for seeking from native Sendspin state (`seek_max_ms` and `track_duration_ms`)."""
+    seek_max = client.status.get("seek_max_ms")
     native = client.status.get("track_duration_ms")
+    if _positive(seek_max) and _positive(native):
+        return min(int(seek_max), int(native))
+    if _positive(seek_max):
+        return int(seek_max)
     if _positive(native):
         return int(native)
     return None
 
 
 def _seek_position(client, value: Any) -> int:
-    """A seek target in ms, checked against the track (0..duration)."""
+    """A seek target in ms, checked against native Sendspin bounds."""
     if isinstance(value, bool) or not isinstance(value, int):
         raise UseCaseError(400, "invalid_position", "Seek needs a whole number of milliseconds")
-    duration = _track_duration_ms(client)
-    if duration is None:
+    limit = _max_seek_ms(client)
+    if limit is None:
         raise UseCaseError(409, "unknown_duration", "The track's length is not known; cannot seek")
-    if not 0 <= value <= duration:
-        raise UseCaseError(400, "out_of_range", f"Seek position must be between 0 and {duration} ms")
+    if not 0 <= value <= limit:
+        raise UseCaseError(400, "out_of_range", f"Seek position must be between 0 and {limit} ms")
+    return value
+
+
+def _seek_relative_offset(value: Any) -> int:
+    """A relative seek offset in ms (-1h..+1h)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise UseCaseError(400, "invalid_position", "Relative seek needs a whole number of milliseconds")
+    if not -3_600_000 <= value <= 3_600_000:
+        raise UseCaseError(400, "out_of_range", "Relative seek offset out of range")
     return value
 
 
 def transport(device_id: str, action: TransportAction, value: Any = None) -> None:
-    """A native Sendspin controller command (lower latency than going through MA).
+    """A native Sendspin controller command.
 
-    ``seek`` takes an absolute position in ms within the current track.
+    ``seek`` takes an absolute position in ms; ``seek_relative`` takes a signed ms offset.
     """
     client = find_client(device_id)
     supported = client.status.get("supported_commands")
@@ -343,7 +326,70 @@ def transport(device_id: str, action: TransportAction, value: Any = None) -> Non
         raise UseCaseError(409, "unsupported_command", f"Command {action!r} not supported by device")
     if action == "seek":
         value = _seek_position(client, value)
+    elif action == "seek_relative":
+        value = _seek_relative_offset(value)
     if not run_on_loop(
         client.send_transport_command(action, value=value), timeout=5.0, description=f"transport {action}"
     ):
         raise UseCaseError(409, "not_running", "Daemon subprocess not running")
+
+
+_ARTWORK_MAX_BYTES = 10 * 1024 * 1024
+_SAFE_ARTWORK_MIME_TYPES = frozenset(
+    {
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/avif",
+        "image/bmp",
+        "image/x-icon",
+        "image/vnd.microsoft.icon",
+    }
+)
+
+
+def _resolve_sendspin_artwork_url(client, raw_url: str) -> str:
+    parsed = _up.urlsplit(raw_url)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return raw_url
+    if raw_url.startswith("/"):
+        server_url = str(client.status.get("connected_server_url") or "").strip()
+        if server_url:
+            sp = _up.urlsplit(server_url)
+            scheme = "https" if sp.scheme == "wss" else "http"
+            if sp.netloc:
+                return _up.urlunsplit((scheme, sp.netloc, parsed.path, parsed.query, ""))
+    raise UseCaseError(400, "invalid_url", "Unsupported Sendspin artwork URL")
+
+
+def get_device_artwork(device_id: str) -> tuple[bytes, str]:
+    """Return artwork bytes + MIME type from native ``artwork@v1`` cache or ``metadata.artwork_url``."""
+    client = find_client(device_id)
+    cache_dir = getattr(client, "artwork_cache_dir", None) or default_artwork_cache_dir()
+    cached = read_artwork(cache_dir, client.player_id)
+    if cached is not None:
+        return cached
+    raw_url = str(client.status.get("artwork_url") or "").strip()
+    if not raw_url:
+        raise UseCaseError(404, "artwork_not_found", "No artwork available for this player")
+    artwork_url = _resolve_sendspin_artwork_url(client, raw_url)
+    req = _ur.Request(artwork_url, headers={"Accept": "image/*", "User-Agent": "sendspin-bt-bridge"})
+    opener = safe_build_opener()
+    try:
+        with opener.open(req, timeout=10) as resp:
+            declared = resp.headers.get("Content-Length")
+            if declared and int(declared) > _ARTWORK_MAX_BYTES:
+                raise UseCaseError(413, "too_large", "Artwork too large")
+            body = resp.read(_ARTWORK_MAX_BYTES + 1)
+            if len(body) > _ARTWORK_MAX_BYTES:
+                raise UseCaseError(413, "too_large", "Artwork too large")
+            raw_ct = resp.headers.get("Content-Type", "application/octet-stream")
+            base_ct = raw_ct.split(";", 1)[0].strip().lower()
+            content_type = base_ct if base_ct in _SAFE_ARTWORK_MIME_TYPES else "application/octet-stream"
+            return body, content_type
+    except UseCaseError:
+        raise
+    except Exception as exc:
+        logger.debug("Sendspin artwork URL fetch failed for %s: %s", artwork_url, exc)
+        raise UseCaseError(502, "artwork_unavailable", "Artwork unavailable") from exc
