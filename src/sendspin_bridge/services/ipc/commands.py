@@ -37,14 +37,17 @@ __all__ = [
     "AirEnvelope",
     "AirFold",
     "AirSource",
+    "ClosePairingWindow",
     "Command",
     "CommandError",
     "InvalidCommand",
+    "LeaveGroup",
     "OpenPairingWindow",
     "Pause",
     "Play",
     "Reconnect",
     "SetAirHostOffset",
+    "SetAvailable",
     "SetLogLevel",
     "SetMeasurementMode",
     "SetMinBufferMs",
@@ -152,6 +155,23 @@ class SetStandby:
 @dataclass(frozen=True)
 class OpenPairingWindow:
     """Admit one Sendspin pairing attempt."""
+
+
+@dataclass(frozen=True)
+class ClosePairingWindow:
+    """Cancel or close an open Sendspin pairing window."""
+
+
+@dataclass(frozen=True)
+class SetAvailable:
+    """Advertise whether this player can accept playback right now."""
+
+    available: bool
+
+
+@dataclass(frozen=True)
+class LeaveGroup:
+    """Leave the current Sendspin playback group (``client/leave``)."""
 
 
 @dataclass(frozen=True)
@@ -274,6 +294,9 @@ Command = (
     | Transport
     | SetStandby
     | OpenPairingWindow
+    | ClosePairingWindow
+    | SetAvailable
+    | LeaveGroup
     | AirEnvelope
     | AirSource
     | SetAirHostOffset
@@ -540,6 +563,14 @@ def decode_command(message: Any, *, now_raw_us: Callable[[], float] | None = Non
         return SetStandby(sink=str(sink) if sink else None)
     if name == "open_pairing_window":
         return OpenPairingWindow()
+    if name == "close_pairing_window":
+        return ClosePairingWindow()
+    if name == "set_available":
+        if "available" not in message or type(message["available"]) is not bool:
+            raise InvalidCommand("set_available requires boolean 'available'")
+        return SetAvailable(available=message["available"])
+    if name == "leave_group":
+        return LeaveGroup()
     if name == "air_envelope":
         return _decode_air_envelope(message, now_raw_us)
     if name == "air_source":
@@ -584,6 +615,12 @@ def encode_command(command: Command) -> dict:
         return build_command_envelope("set_standby", sink=command.sink)
     if isinstance(command, OpenPairingWindow):
         return build_command_envelope("open_pairing_window")
+    if isinstance(command, ClosePairingWindow):
+        return build_command_envelope("close_pairing_window")
+    if isinstance(command, SetAvailable):
+        return build_command_envelope("set_available", available=command.available)
+    if isinstance(command, LeaveGroup):
+        return build_command_envelope("leave_group")
     if isinstance(command, AirEnvelope):
         return build_command_envelope(
             "air_envelope",

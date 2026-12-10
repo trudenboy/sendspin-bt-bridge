@@ -188,7 +188,8 @@
       "group": {
         "title": "Music Assistant-Gruppe {name}",
         "external": "{n} weitere auf anderen Bridges",
-        "openAction": "In Music Assistant öffnen"
+        "openAction": "In Music Assistant öffnen",
+        "leave": "Gruppe verlassen"
       },
       "adapter": {
         "title": "Adapter {name} ({hci}) · {state}",
@@ -268,7 +269,10 @@
       "title": "Kopplungscode",
       "waiting": "Kopplungsfenster offen — Code auf dem Server eingeben",
       "copy": "Kopplungscode kopieren",
-      "copied": "Kopiert"
+      "copied": "Kopiert",
+      "trustHint": "Vertrauen Sie nur einem Code, der erschienen ist, nachdem Sie die Kopplung für diesen Lautsprecher geöffnet haben.",
+      "close": "Kopplungsfenster schließen",
+      "aborted": "Kopplung abgebrochen: {reason}"
     },
     "multichannel": "Mehrkanal: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "Gruppensynchronisierung",
       "help": "Akustische Verzögerungskalibrierung und Raumkorrektur laufen in Music Assistant unter Einstellungen -> Sendspin Sync.",
       "open": "In Music Assistant kalibrieren"
-    }
+    },
+    "calibrationActive": "Die Music-Assistant-Kalibrierung oder Raumkorrektur läuft — automatische Sync-Anpassungen sind pausiert und manuelle Verzögerungsänderungen gesperrt.",
+    "calibrationSilentHint": "Dieser Lautsprecher ist stummgeschaltet oder steht auf 0 %. Heben Sie die Stummschaltung auf und erhöhen Sie die Lautstärke vor der Kalibrierung in Music Assistant."
   },
   "system": {
     "bridge": "Bridge",

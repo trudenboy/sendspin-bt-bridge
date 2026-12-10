@@ -902,6 +902,19 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
             if daemon is not None and hasattr(daemon, "open_pairing_window"):
                 daemon.open_pairing_window()
                 logger.info("Opened Sendspin pairing window")
+        elif cmd.cmd == "close_pairing_window":
+            daemon = daemon_ref[0] if daemon_ref else None
+            if daemon is not None and hasattr(daemon, "close_pairing_window"):
+                daemon.close_pairing_window()
+                logger.info("Closed Sendspin pairing window")
+        elif cmd.cmd == "set_available":
+            daemon = daemon_ref[0] if daemon_ref else None
+            if daemon is not None and hasattr(daemon, "set_available"):
+                await daemon.set_available(bool(cmd.payload.get("available", True)))
+        elif cmd.cmd == "leave_group":
+            daemon = daemon_ref[0] if daemon_ref else None
+            if daemon is not None and hasattr(daemon, "leave_group"):
+                await daemon.leave_group()
         elif cmd.cmd == "set_warm_hold_seconds":
             daemon = daemon_ref[0] if daemon_ref else None
             raw_val = cmd.payload.get("value")
@@ -986,10 +999,13 @@ async def _run(params: dict) -> None:
     config_dir = Path(os.environ.get("CONFIG_DIR", "/config")).resolve()
     identity_path = (config_dir / "identity" / f"{safe_id}.key").resolve()
     pairing_path = (config_dir / "pairing" / f"{safe_id}.json").resolve()
+    multichannel_path = (config_dir / "multichannel" / f"{safe_id}.json").resolve()
     if not str(identity_path).startswith(str(config_dir)):
         identity_path = config_dir / "identity" / "default.key"
     if not str(pairing_path).startswith(str(config_dir)):
         pairing_path = config_dir / "pairing" / "default.json"
+    if not str(multichannel_path).startswith(str(config_dir)):
+        multichannel_path = config_dir / "multichannel" / "default.json"
 
     # PLAYOUT_SYNC (the parent's ``playout`` dict); anything unknown runs the legacy player.
     raw_playout = params.get("playout")
@@ -1026,6 +1042,12 @@ async def _run(params: dict) -> None:
         air_sensor=_air_sensor_args(params.get("air_sensor")),
         artwork_cache_dir=params.get("artwork_cache_dir"),
         artwork_cache_key=params.get("artwork_cache_key"),
+        local_pairing_enabled=bool(params.get("local_pairing_enabled", bool(os.environ.get("SUPERVISOR_TOKEN")))),
+        local_pairing_host=str(params.get("local_pairing_host") or "172.30.32.1"),
+        multichannel_group=params.get("multichannel_group")
+        if isinstance(params.get("multichannel_group"), dict)
+        else None,
+        multichannel_group_path=str(multichannel_path),
     )
 
     status = StatusStore(
@@ -1037,6 +1059,7 @@ async def _run(params: dict) -> None:
             "server_connected_at": None,
             "pairing_pin": None,
             "pairing_window_open": False,
+            "pairing_abort_reason": None,
             "pairing_state": "unpaired" if params.get("require_pairing", False) else "disabled",
             "server_url": server_url,
             "current_track": None,

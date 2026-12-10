@@ -188,7 +188,8 @@
       "group": {
         "title": "Music Assistant 组 {name}",
         "external": "其他桥接器上还有 {n} 个",
-        "openAction": "在 Music Assistant 中打开"
+        "openAction": "在 Music Assistant 中打开",
+        "leave": "离开群组"
       },
       "adapter": {
         "title": "适配器 {name}（{hci}）· {state}",
@@ -268,7 +269,10 @@
       "title": "配对码",
       "waiting": "配对窗口已开启 — 请在服务器上输入配对码",
       "copy": "复制配对码",
-      "copied": "已复制"
+      "copied": "已复制",
+      "trustHint": "仅信任在您为此扬声器打开配对窗口后出现的配对码。",
+      "close": "关闭配对窗口",
+      "aborted": "配对已中断：{reason}"
     },
     "multichannel": "多声道: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "组同步校准",
       "help": "声学延迟校准和房间校正在 Music Assistant 的设置 -> Sendspin Sync 中进行。",
       "open": "在 Music Assistant 中校准"
-    }
+    },
+    "calibrationActive": "Music Assistant 校准或房间校正正在运行 — 自动同步调整已暂停，手动延迟编辑已锁定。",
+    "calibrationSilentHint": "此扬声器当前已静音或音量为 0%。请在启动 Music Assistant 校准前取消静音并调高音量。"
   },
   "system": {
     "bridge": "桥接器",

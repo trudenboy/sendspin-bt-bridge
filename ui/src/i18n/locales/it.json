@@ -188,7 +188,8 @@
       "group": {
         "title": "Gruppo Music Assistant {name}",
         "external": "{n} altri su altri bridge",
-        "openAction": "Apri in Music Assistant"
+        "openAction": "Apri in Music Assistant",
+        "leave": "Esci dal gruppo"
       },
       "adapter": {
         "title": "Adattatore {name} ({hci}) · {state}",
@@ -268,7 +269,10 @@
       "title": "Codice di abbinamento",
       "waiting": "Finestra di abbinamento aperta — inserisci il codice sul server",
       "copy": "Copia codice di abbinamento",
-      "copied": "Copiato"
+      "copied": "Copiato",
+      "trustHint": "Fidati solo di un codice apparso dopo aver aperto l'abbinamento per questo altoparlante.",
+      "close": "Chiudi finestra di abbinamento",
+      "aborted": "Abbinamento interrotto: {reason}"
     },
     "multichannel": "Multicanale: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "Calibrazione sincronizzazione",
       "help": "La calibrazione acustica e la correzione ambientale si eseguono in Music Assistant (Impostazioni -> Sendspin Sync).",
       "open": "Calibra in Music Assistant"
-    }
+    },
+    "calibrationActive": "La calibrazione o correzione ambientale di Music Assistant è in corso: le regolazioni automatiche sono in pausa e la modifica manuale del ritardo è bloccata.",
+    "calibrationSilentHint": "Questo altoparlante è attualmente disattivato o al 0% di volume. Riattiva l'audio prima di avviare la calibrazione in Music Assistant."
   },
   "system": {
     "bridge": "Bridge",

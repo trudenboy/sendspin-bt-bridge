@@ -138,3 +138,83 @@ async def test_speaker_timing_zero_skips_persist_when_calibration_active_and_cle
     await asyncio.sleep(0)
     await asyncio.sleep(0)
     assert persisted[-1] == ("static_delay_ms", 0, "music_assistant", None)
+
+
+@pytest.mark.asyncio
+async def test_calibration_session_lifecycle_freezes_zero_speakers_and_persists_final_zero(monkeypatch):
+    persisted: list[tuple[str, int, str, str | None]] = []
+    mode_calls: list[tuple[bool, float | None]] = []
+
+    class _Host:
+        player_id = "sendspin-aa"
+        config_id = "sendspin-aa"
+        ma_player_id = "ma_aa"
+        sendspin_client_id = "sendspin-aa"
+        static_delay_ms = 120.0
+        status = {"static_delay_ms": 120}
+
+        def _update_status(self, updates: dict) -> None:
+            self.status.update(updates)
+
+        def _schedule_persist(self, _key: str, fn, owner: str, val: int) -> None:
+            fn(owner, val)
+
+        async def set_measurement_mode(self, enabled: bool, *, ttl_s: float | None = None) -> None:
+            mode_calls.append((enabled, ttl_s))
+
+    host = _Host()
+    timing = SpeakerTiming(
+        host,
+        persist=lambda field, value, source, codec: persisted.append((field, value, source, codec)),
+        calibration_checker=lambda _ids: asyncio.sleep(0, result=True),
+    )
+
+    # Start session via MaMonitor even before SET_OUTPUT_DELAY arrives:
+    # zeroes stay unpersisted, non-zero apply_measurements keeps measurement_mode active,
+    # and if the speaker finishes at 0 ms, stop_session persists 0 ms.
+    await timing.on_calibration_session_started()
+    assert mode_calls == [(True, 600.0)]
+
+    timing.observe_server(0.0)
+    await asyncio.sleep(0)
+    assert persisted == []
+
+    # Measure -> apply -> measure again: non-zero apply stays frozen until session ends.
+    timing.observe_server(95.0)
+    await asyncio.sleep(0)
+    assert persisted == [("static_delay_ms", 95, "music_assistant", None)]
+    assert mode_calls[-1] == (True, 600.0)
+
+    # Now re-zero / finalize as earliest speaker at 0 ms and end session.
+    timing.observe_server(0.0)
+    await asyncio.sleep(0)
+    await timing.on_calibration_session_ended(persist_if_zero=True)
+    assert mode_calls[-1] == (False, None)
+    assert persisted[-1] == ("static_delay_ms", 0, "music_assistant", None)
+
+
+@pytest.mark.asyncio
+async def test_ma_monitor_sync_calibration_session_tracks_start_and_end(monkeypatch):
+    client = _FakeClient("sendspin-aa", ma_player_id="ma_aa")
+    client.sendspin_client_id = "sendspin-aa"
+    client.static_delay_ms = 0.0
+    client.status = {"static_delay_ms": 0}
+    monkeypatch.setattr(ma_monitor, "_active_bridge_clients", lambda: [client])
+
+    mon = ma_monitor.MaMonitor.__new__(ma_monitor.MaMonitor)
+    mon._active_calibration_clients = {}
+    session_payload = {"result": {"active": True, "player_ids": ["ma_aa"]}}
+
+    async def _req(_ws, cmd: str, _args: dict, **_kw):
+        assert cmd == "sendspin/calibration/session"
+        return session_payload
+
+    mon._request_command = _req  # type: ignore[method-assign]
+    await mon._sync_calibration_session(object())
+    assert "sendspin-aa" in mon._active_calibration_clients
+    assert client.measurement_mode is True
+
+    session_payload = {"result": None}
+    await mon._sync_calibration_session(object())
+    assert mon._active_calibration_clients == {}
+    assert client.measurement_mode is False

@@ -17,6 +17,7 @@ _ma_groups_lock = threading.Lock()
 _ma_all_groups: list[dict[str, Any]] = []
 _ma_api_url = ""
 _ma_api_token = ""
+_ma_addon_slug: str | None = None
 _ma_api_lock = threading.Lock()
 _ma_connected = False
 _ma_connected_lock = threading.Lock()
@@ -100,8 +101,10 @@ def set_ma_groups(mapping: dict[str, dict[str, Any]], all_groups: list[dict[str,
 
 def set_ma_api_credentials(url: str, token: str) -> None:
     """Store resolved MA API URL and token for use across modules."""
-    global _ma_api_url, _ma_api_token
+    global _ma_api_url, _ma_api_token, _ma_addon_slug
     with _ma_api_lock:
+        if url != _ma_api_url:
+            _ma_addon_slug = None
         _ma_api_url = url
         _ma_api_token = token
 
@@ -110,6 +113,23 @@ def get_ma_api_credentials() -> tuple[str, str]:
     """Return (ma_api_url, ma_api_token)."""
     with _ma_api_lock:
         return _ma_api_url, _ma_api_token
+
+
+def set_ma_addon_slug(slug: str | None) -> None:
+    """Store the trusted running Music Assistant HA add-on slug, or None."""
+    global _ma_addon_slug
+    cleaned = str(slug or "").strip() or None
+    with _ma_api_lock:
+        if _ma_addon_slug == cleaned:
+            return
+        _ma_addon_slug = cleaned
+    notify_status_changed()
+
+
+def get_ma_addon_slug() -> str | None:
+    """Return the cached trusted Music Assistant HA add-on slug, or None."""
+    with _ma_api_lock:
+        return _ma_addon_slug
 
 
 _ACTIVE_MA_STATES = frozenset({"playing", "paused", "buffering"})

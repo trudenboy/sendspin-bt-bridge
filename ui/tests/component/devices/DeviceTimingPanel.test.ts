@@ -12,8 +12,12 @@ vi.mock('@/api/calibration', () => ({
   getLatencyHistory: vi.fn().mockResolvedValue({ samples: [] }),
 }))
 let mockBridgeUrl: string | null = 'http://ma:8095'
+let mockAddonSlug: string | null = null
 vi.mock('@/stores/bridge', () => ({
-  useBridgeStore: () => ({ devices: [], bridge: mockBridgeUrl ? { ma_web_url: mockBridgeUrl } : null }),
+  useBridgeStore: () => ({
+    devices: [],
+    bridge: mockBridgeUrl || mockAddonSlug ? { ma_web_url: mockBridgeUrl, ma_addon_slug: mockAddonSlug } : null,
+  }),
 }))
 
 function mountPanel(overrides: Parameters<typeof makeDevice>[0] = {}) {
@@ -28,6 +32,7 @@ describe('DeviceTimingPanel', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     mockBridgeUrl = 'http://ma:8095'
+    mockAddonSlug = null
   })
 
   it('applies a new speaker delay at once', async () => {
@@ -113,5 +118,37 @@ describe('DeviceTimingPanel', () => {
     const w = mountPanel({ timing: { playout: null, pa_latency_ms: 790 } })
     expect(w.find('[data-testid="timing-latency"]').text()).toContain('790 ms')
     expect(w.find('[data-testid="timing-latency"]').text()).not.toContain('Clock slew')
+  })
+
+  it('shows active calibration banner, locks delay edits, and warns when speaker is silent', () => {
+    const w = mountPanel({
+      audio: { static_delay_ms: 120, has_sink: true, muted: true, volume: 0 },
+      timing: { playout: { mode: 'measure', measurement_mode: true } },
+    })
+    expect(w.find('[data-calibration-active]').exists()).toBe(true)
+    expect(w.find('[data-calibration-silent-hint]').exists()).toBe(true)
+    const lockable = w.get('[aria-disabled="true"]')
+    expect(lockable.find('input[type="number"]').exists()).toBe(true)
+  })
+
+  it('opens Music Assistant Sendspin Sync via current HA origin + add-on slug when rendered inside HA Ingress', async () => {
+    mockBridgeUrl = 'http://192.168.10.10:8095'
+    mockAddonSlug = 'd5369777_music_assistant_dev'
+    const prevPath = window.location.pathname
+    window.history.replaceState({}, '', '/api/hassio_ingress/test-token/')
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    try {
+      const w = mountPanel()
+      const btn = w.get('[data-testid="ma-sync-link"]')
+      await btn.trigger('click')
+      expect(open).toHaveBeenCalledWith(
+        `${window.location.origin}/d5369777_music_assistant_dev/settings/sendspin/sync`,
+        '_blank',
+        'noopener,noreferrer',
+      )
+    } finally {
+      open.mockRestore()
+      window.history.replaceState({}, '', prevPath)
+    }
   })
 })

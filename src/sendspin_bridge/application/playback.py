@@ -258,6 +258,15 @@ def open_pairing_window(device_id: str) -> None:
     run_on_loop(client._send_subprocess_command(OpenPairingWindow()), timeout=2.0, description="pairing command")
 
 
+def close_pairing_window(device_id: str) -> None:
+    """Close or cancel any open Sendspin pairing window for the speaker."""
+    client = find_client(device_id)
+    if not client.is_running():
+        raise UseCaseError(409, "not_running", "Player daemon is not running")
+    if not run_on_loop(client.close_pairing_window(), timeout=2.0, description="close pairing window"):
+        raise UseCaseError(409, "not_running", "Player daemon is not running")
+
+
 TransportAction = Literal[
     "play",
     "pause",
@@ -272,6 +281,7 @@ TransportAction = Literal[
     "shuffle",
     "unshuffle",
     "switch",
+    "leave_group",
     "seek",
     "seek_relative",
 ]
@@ -319,8 +329,13 @@ def transport(device_id: str, action: TransportAction, value: Any = None) -> Non
     """A native Sendspin controller command.
 
     ``seek`` takes an absolute position in ms; ``seek_relative`` takes a signed ms offset.
+    ``leave_group`` dispatches client-level ``client/leave`` to leave the active group.
     """
     client = find_client(device_id)
+    if action == "leave_group":
+        if not run_on_loop(client.send_leave_group(), timeout=5.0, description="leave_group"):
+            raise UseCaseError(409, "not_running", "Daemon subprocess not running")
+        return
     supported = client.status.get("supported_commands")
     if supported is not None and action not in supported:
         raise UseCaseError(409, "unsupported_command", f"Command {action!r} not supported by device")

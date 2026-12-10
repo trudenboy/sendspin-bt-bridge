@@ -188,7 +188,8 @@
       "group": {
         "title": "Music Assistant group {name}",
         "external": "{n} more on other bridges",
-        "openAction": "Open in Music Assistant"
+        "openAction": "Open in Music Assistant",
+        "leave": "Leave group"
       },
       "adapter": {
         "title": "Adapter {name} ({hci}) · {state}",
@@ -268,7 +269,10 @@
       "title": "Pairing code",
       "waiting": "Pairing window open — enter code on server",
       "copy": "Copy pairing code",
-      "copied": "Copied"
+      "copied": "Copied",
+      "trustHint": "Only trust a code that appeared after you opened pairing for this speaker.",
+      "close": "Close pairing window",
+      "aborted": "Pairing interrupted: {reason}"
     },
     "multichannel": "Multichannel: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "Group sync calibration",
       "help": "Speaker acoustic delay calibration and room correction run in Music Assistant under Settings -> Sendspin Sync.",
       "open": "Calibrate in Music Assistant"
-    }
+    },
+    "calibrationActive": "Music Assistant calibration or room correction is running — automatic sync adjustments are paused and manual delay edits are locked.",
+    "calibrationSilentHint": "This speaker is currently muted or at 0% volume. Unmute it and raise its volume before starting Music Assistant calibration."
   },
   "system": {
     "bridge": "Bridge",

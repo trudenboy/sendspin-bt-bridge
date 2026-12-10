@@ -11,11 +11,14 @@ from __future__ import annotations
 import pytest
 
 from sendspin_bridge.services.ipc.commands import (
+    ClosePairingWindow,
     InvalidCommand,
+    LeaveGroup,
     OpenPairingWindow,
     Pause,
     Play,
     Reconnect,
+    SetAvailable,
     SetLogLevel,
     SetMinBufferMs,
     SetMute,
@@ -52,6 +55,9 @@ def _roundtrip(command):
         SetStandby(sink="bluez_sink.AA_BB"),
         SetStandby(sink=None),
         OpenPairingWindow(),
+        ClosePairingWindow(),
+        SetAvailable(available=False),
+        LeaveGroup(),
     ],
 )
 def test_every_command_survives_a_roundtrip(command):
@@ -121,6 +127,7 @@ def test_a_missing_command_name_is_rejected():
         {"cmd": "set_log_level", "level": "SHOUT"},
         {"cmd": "set_mute"},
         {"cmd": "transport"},
+        {"cmd": "set_available", "available": "yes"},
     ],
 )
 def test_a_payload_that_cannot_be_honoured_is_rejected(payload):

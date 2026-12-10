@@ -181,6 +181,7 @@ describe('DeviceCard chips', () => {
     })
 
     it('opens a native Sendspin group controls popover when switch/group volume are supported', async () => {
+      const { transport } = await import('@/api/playback')
       const nativeGroup = makeDevice({
         playback: {
           server_connected: true,
@@ -194,6 +195,8 @@ describe('DeviceCard chips', () => {
       expect(popover.text()).toContain('Living Room')
       expect(popover.find('input[type="range"]').exists()).toBe(true)
       expect(popover.find('[data-switch-group]').exists()).toBe(true)
+      await popover.get('[data-group-leave]').trigger('click')
+      expect(transport).toHaveBeenCalledWith('dev-1', 'leave_group')
     })
   })
 

@@ -343,3 +343,12 @@ def test_official_add_on_must_be_at_the_ma_url_too(monkeypatch):
     _install(monkeypatch, [_addon("d5369777_music_assistant", "Music Assistant")])
 
     assert ha_addon.find_ma_addon_info(MA_URL) is None
+
+
+def test_get_ma_addon_slug_requires_ingress_and_trusted_addon(monkeypatch):
+    _install(monkeypatch, [_host_ma("d5369777_music_assistant_dev", "Music Assistant (dev)")])
+    assert ha_addon.get_ma_addon_slug(MA_URL) == "d5369777_music_assistant_dev"
+
+    _install(monkeypatch, [_host_ma("d5369777_music_assistant_dev", "Music Assistant (dev)", ingress=False)])
+    ha_addon.reset_ma_addon_cache()
+    assert ha_addon.get_ma_addon_slug(MA_URL) is None

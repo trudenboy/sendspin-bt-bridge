@@ -7,13 +7,12 @@ any other source and owns the clock, the jitter buffer and the routing.
 
 Two things drive the capture independently, matching ``sendspin_source``'s autostart:
 
-* the phone's capture endpoint (running or not) is reported as the ``line_sense`` signal,
-  which MA uses to decide whether the source is available;
+* the phone's capture endpoint (running or not) and streaming signal gate
+  are reported as the ``line_sense`` signal, which MA uses to decide whether
+  the source has active audio;
 * the server's ``server/command`` (``start``/``stop``) is what starts and stops the capture.
 
-``aiosendspin`` 10.2.1 has no public ``send_source_signal``; :class:`AdmittedSignal` is the one
-place that reaches into the private admitted connection, with a shape check and a pinned
-dependency (see ``pyproject.toml``).
+Uses ``SendspinClient.set_source_signal()`` (``aiosendspin`` 13.1.0+).
 """
 
 from __future__ import annotations
@@ -62,6 +61,10 @@ LEVEL_PUBLISH_INTERVAL_S = 0.1
 #: Per-10 ms-chunk decay of the level after a peak: slow enough to read, fast
 #: enough that silence reaches zero in a couple of seconds.
 LEVEL_DECAY = 0.98
+#: Peak sample amplitude (~ -54 dBFS) above which streaming audio counts as present for line_sense.
+SIGNAL_PEAK_THRESHOLD = 0.002
+#: How long digital silence must hold during streaming before line_sense flips to absent.
+SILENCE_HOLD_S = 5.0
 
 #: Keep in sync with the exact aiosendspin pin in pyproject.toml.
 AIOSENDSPIN_PIN = "aiosendspin==13.1.0"
@@ -163,6 +166,8 @@ class SourceClient:
         self._muted = False
         self._level = 0.0
         self._level_published_at = 0.0
+        self._last_signal_at: float | None = None
+        self._streaming_audio_gate = False
 
     # -- lifecycle -------------------------------------------------------------------------
 
@@ -659,7 +664,10 @@ class SourceClient:
 
     async def _feed(self, sendspin_capture: Any, stream: CaptureStream) -> None:
         self._level = 0.0
-        self._level_published_at = self._monotonic()
+        now = self._monotonic()
+        self._level_published_at = now
+        self._last_signal_at = now
+        self._streaming_audio_gate = True
         try:
             async for chunk in stream.chunks():
                 if self._client is None:
@@ -672,6 +680,8 @@ class SourceClient:
         except Exception:
             logger.warning("Source: the capture stream ended with an error", exc_info=True)
         finally:
+            self._streaming_audio_gate = False
+            self._last_signal_at = None
             if self._stream is stream:
                 self._stream = None
                 with contextlib.suppress(Exception):
@@ -685,11 +695,23 @@ class SourceClient:
                 await self._report_signal(force=True)
 
     def _track_level(self, chunk: bytes) -> None:
-        """A smoothed peak: the signal attacks instantly and decays chunk by chunk."""
-        self._level = max(_chunk_peak(chunk), self._level * LEVEL_DECAY)
+        """A smoothed peak: update level and track signal presence hysteresis."""
+        peak = _chunk_peak(chunk)
+        self._level = max(peak, self._level * LEVEL_DECAY)
+        if peak >= SIGNAL_PEAK_THRESHOLD:
+            self._last_signal_at = self._monotonic()
+            if self._streaming_audio_gate and self._reported_signal is False:
+                self._spawn(self._report_signal())
 
     def _publish_level_if_due(self) -> None:
         now = self._monotonic()
+        if (
+            self._streaming_audio_gate
+            and self._reported_signal is True
+            and self._last_signal_at is not None
+            and (now - self._last_signal_at) >= SILENCE_HOLD_S
+        ):
+            self._spawn(self._report_signal())
         if now - self._level_published_at < LEVEL_PUBLISH_INTERVAL_S:
             return
         self._level_published_at = now
@@ -750,7 +772,15 @@ class SourceClient:
 
     async def _report_signal(self, *, force: bool = False) -> None:
         async with self._signal_lock:
-            present = bool(self._endpoint is not None and self._endpoint.running)
+            endpoint_running = bool(self._endpoint is not None and self._endpoint.running)
+            if self._streaming_audio_gate:
+                present = (
+                    endpoint_running
+                    and self._last_signal_at is not None
+                    and (self._monotonic() - self._last_signal_at) < SILENCE_HOLD_S
+                )
+            else:
+                present = endpoint_running
             if not force and present == self._reported_signal:
                 return
             if self._signal is None:

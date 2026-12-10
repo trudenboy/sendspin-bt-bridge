@@ -35,6 +35,7 @@ def _client(player_id: str, supported=None, result=True, **status_extra):
     client.player_name = player_id.title()
     client.status = {"supported_commands": supported, **status_extra}
     client.send_transport_command = AsyncMock(return_value=result)
+    client.send_leave_group = AsyncMock(return_value=result)
     return client
 
 
@@ -64,6 +65,13 @@ def test_volume_carries_its_value(api_client, registry, bridge_loop):
         api_client.post("/api/v1/devices/kitchen/transport", json={"command": "volume", "value": 75}).status_code == 204
     )
     registry[0].send_transport_command.assert_awaited_once_with("volume", value=75)
+
+
+def test_leave_group_dispatches_native_client_leave(api_client, registry, bridge_loop):
+    registry.append(_client("kitchen", supported=["play"]))
+    resp = api_client.post("/api/v1/devices/kitchen/transport", json={"command": "leave_group"})
+    assert resp.status_code == 204
+    registry[0].send_leave_group.assert_awaited_once()
 
 
 def test_unknown_device_is_404(api_client, registry):

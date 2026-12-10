@@ -63,6 +63,7 @@ __all__ = [
     "get_device_events",
     "get_disabled_devices",
     "get_duplicate_device_warnings",
+    "get_ma_addon_slug",
     "get_ma_api_credentials",
     "get_ma_group_for_player",
     "get_ma_groups",
@@ -88,6 +89,7 @@ __all__ = [
     "set_clients",
     "set_disabled_devices",
     "set_duplicate_device_warnings",
+    "set_ma_addon_slug",
     "set_ma_api_credentials",
     "set_ma_connected",
     "set_ma_groups",
@@ -516,6 +518,16 @@ def set_ma_api_credentials(url: str, token: str) -> None:
 def get_ma_api_credentials() -> tuple[str, str]:
     """Return (ma_api_url, ma_api_token)."""
     return _ma_runtime_state.get_ma_api_credentials()
+
+
+def set_ma_addon_slug(slug: str | None) -> None:
+    """Store the cached Music Assistant HA add-on slug, or None."""
+    _ma_runtime_state.set_ma_addon_slug(slug)
+
+
+def get_ma_addon_slug() -> str | None:
+    """Return the cached Music Assistant HA add-on slug, or None."""
+    return _ma_runtime_state.get_ma_addon_slug()
 
 
 def get_ma_group_for_player_id(player_id: str) -> dict | None:

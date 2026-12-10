@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { openExternal } from '@/utils/safeUrl'
+import { maAppUrl } from '@/utils/maUrl'
 import { speakerName } from '@/utils/speakerName'
-import { onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMaStore } from '@/stores/ma'
 import { useBridgeStore } from '@/stores/bridge'
@@ -14,22 +15,40 @@ const { t } = useI18n()
 const ma = useMaStore()
 const bridge = useBridgeStore()
 
+const maSyncUrl = computed(() =>
+  maAppUrl('settings/sendspin/sync', {
+    maWebUrl: bridge.bridge?.ma_web_url,
+    maAddonSlug: bridge.bridge?.ma_addon_slug,
+  }),
+)
+const maPlayersUrl = computed(() =>
+  maAppUrl('settings/players', {
+    maWebUrl: bridge.bridge?.ma_web_url,
+    maAddonSlug: bridge.bridge?.ma_addon_slug,
+  }),
+)
+
 function openMaSync() {
-  const baseUrl = bridge.bridge?.ma_web_url
-  if (baseUrl) openExternal(`${baseUrl.replace(/\/$/, '')}/#/settings/sendspin/sync`)
+  if (maSyncUrl.value) openExternal(maSyncUrl.value)
 }
 
 /** Bridge players are named "Speaker @ bridge"; the group already says where it is. */
 const memberName = (name: string | null | undefined, id: string) => speakerName(name, id)
 
+function maGroupRouteUrl(groupId: string) {
+  return maAppUrl(`player/${encodeURIComponent(groupId)}`, {
+    maWebUrl: bridge.bridge?.ma_web_url,
+    maAddonSlug: bridge.bridge?.ma_addon_slug,
+  })
+}
+
 function openInMA(groupId: string) {
-  const baseUrl = bridge.bridge?.ma_web_url
-  if (baseUrl) openExternal(`${baseUrl.replace(/\/$/, '')}/#/player/${encodeURIComponent(groupId)}`)
+  const url = maGroupRouteUrl(groupId)
+  if (url) openExternal(url)
 }
 
 function createInMA() {
-  const baseUrl = bridge.bridge?.ma_web_url
-  if (baseUrl) openExternal(`${baseUrl.replace(/\/$/, '')}/#/settings/players`)
+  if (maPlayersUrl.value) openExternal(maPlayersUrl.value)
 }
 
 async function discoverGroups() {
@@ -66,11 +85,11 @@ onUnmounted(() => pending && clearTimeout(pending))
         <div class="flex items-center gap-3 px-4 pt-3">
           <SpeakerMultipleIcon class="size-5 shrink-0 text-text-secondary" aria-hidden="true" />
           <h2 class="min-w-0 flex-1 truncate font-medium text-text-primary">{{ group.name }}</h2>
-          <SbButton v-if="bridge.bridge?.ma_web_url" variant="outline" size="sm" :aria-label="`${t('timing.maSync.open')}: ${group.name}`" @click="openMaSync">
+          <SbButton v-if="maSyncUrl" variant="outline" size="sm" :aria-label="`${t('timing.maSync.open')}: ${group.name}`" @click="openMaSync">
             {{ t('timing.maSync.open') }} ↗
           </SbButton>
           <button
-            v-if="bridge.bridge?.ma_web_url"
+            v-if="maPlayersUrl"
             type="button"
             class="inline-flex size-10 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
             :title="t('ma.openInMA')"
@@ -105,7 +124,7 @@ onUnmounted(() => pending && clearTimeout(pending))
         <SbButton variant="primary" :loading="ma.discovering" @click="discoverGroups">
           {{ t('ma.groups.discover') }}
         </SbButton>
-        <SbButton v-if="bridge.bridge?.ma_web_url" variant="outline" class="ml-2" @click="createInMA">
+        <SbButton v-if="maPlayersUrl" variant="outline" class="ml-2" @click="createInMA">
           {{ t('ma.groups.create') }} ↗
         </SbButton>
       </template>

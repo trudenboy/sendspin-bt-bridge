@@ -188,7 +188,8 @@
       "group": {
         "title": "Grupo de Music Assistant {name}",
         "external": "{n} más en otros puentes",
-        "openAction": "Abrir en Music Assistant"
+        "openAction": "Abrir en Music Assistant",
+        "leave": "Salir del grupo"
       },
       "adapter": {
         "title": "Adaptador {name} ({hci}) · {state}",
@@ -268,7 +269,10 @@
       "title": "Código de emparejamiento",
       "waiting": "Ventana de emparejamiento abierta — introduce el código en el servidor",
       "copy": "Copiar código de emparejamiento",
-      "copied": "Copiado"
+      "copied": "Copiado",
+      "trustHint": "Confía solo en un código que haya aparecido después de abrir el emparejamiento para este altavoz.",
+      "close": "Cerrar ventana de emparejamiento",
+      "aborted": "Emparejamiento interrumpido: {reason}"
     },
     "multichannel": "Multicanal: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "Calibración de sincronización",
       "help": "La calibración acústica y la corrección de sala se realizan en Music Assistant (Ajustes -> Sendspin Sync).",
       "open": "Calibrar en Music Assistant"
-    }
+    },
+    "calibrationActive": "La calibración o corrección de sala de Music Assistant está activa: los ajustes automáticos de sincronización están pausados y la edición manual de retardo está bloqueada.",
+    "calibrationSilentHint": "Este altavoz está silenciado o al 0 % de volumen. Activa el sonido y sube el volumen antes de iniciar la calibración en Music Assistant."
   },
   "system": {
     "bridge": "Puente",

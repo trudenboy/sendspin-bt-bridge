@@ -68,6 +68,17 @@ class BridgeMaIntegrationService:
             monitor = start_monitor(ma_api_url, ma_api_token)
             ma_monitor_task = asyncio.create_task(monitor.run())
 
+        if supervisor_token:
+            try:
+                from sendspin_bridge.services.ha.ha_addon import get_ma_addon_slug
+                from sendspin_bridge.services.music_assistant.ma_runtime_state import set_ma_addon_slug
+
+                slug = await asyncio.to_thread(get_ma_addon_slug, ma_api_url)
+                if slug:
+                    set_ma_addon_slug(slug)
+            except Exception as exc:
+                logger.debug("MA add-on slug lookup failed: %s", exc)
+
         return ResolvedMaIntegration(
             ma_api_url=ma_api_url,
             ma_api_token=ma_api_token,

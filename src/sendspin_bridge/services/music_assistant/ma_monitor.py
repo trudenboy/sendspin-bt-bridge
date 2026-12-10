@@ -16,6 +16,7 @@ import contextlib
 import itertools
 import json
 import logging
+import os
 import re
 import time
 import urllib.parse as _up
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _POLL_INTERVAL = 15  # seconds between queue polls alongside events
+_CALIBRATION_POLL_INTERVAL = 3.0  # seconds while a Sendspin calibration session is active
 #: How long a single request may wait for its answer before we call it lost.
 _REQUEST_TIMEOUT_S = 15.0
 _GROUPS_REFRESH_INTERVAL = 60  # seconds between syncgroup cache refreshes
@@ -353,6 +355,7 @@ class MaMonitor:
         self._pending_queue_refresh = False
         self._pending_groups_refresh = False
         self._pending_room_correction_events: list[dict] = []
+        self._active_calibration_clients: dict[str, object] = {}
         self._wake_event = asyncio.Event()
         # Set when new credentials arrive: cuts the reconnect backoff short.
         self._credentials_changed = asyncio.Event()
@@ -520,6 +523,14 @@ class MaMonitor:
 
     async def _clear_measurement_modes(self) -> None:
         """Exit measurement mode on any active bridge clients after MA disconnect."""
+        from sendspin_bridge.services.audio.speaker_timing import timing_for
+
+        active_calib = getattr(self, "_active_calibration_clients", None)
+        if active_calib:
+            for client in list(active_calib.values()):
+                with contextlib.suppress(Exception):
+                    await timing_for(client).on_calibration_session_ended(persist_if_zero=False)
+            active_calib.clear()
         for client in _active_bridge_clients():
             if not getattr(client, "measurement_mode", False):
                 continue
@@ -527,6 +538,38 @@ class MaMonitor:
             if callable(setter):
                 with contextlib.suppress(Exception):
                     await setter(False)
+
+    async def _sync_calibration_session(self, ws) -> None:
+        """Synchronize MA Sendspin calibration session participation across bridge clients."""
+        from sendspin_bridge.services.audio.speaker_timing import timing_for
+
+        if not hasattr(self, "_active_calibration_clients"):
+            self._active_calibration_clients = {}
+        try:
+            resp = await self._request_command(ws, "sendspin/calibration/session", {}, flush=False)
+        except Exception:
+            return
+        if not isinstance(resp, dict) or resp.get("error") is not None or resp.get("error_code") is not None:
+            return
+        result = resp.get("result")
+        active = _session_is_active(result)
+        session_ids = _extract_session_player_ids({"data": result}) if active else set()
+        if active and session_ids:
+            matched = {str(getattr(c, "player_id", id(c))): c for c in _matching_clients_for_ma_ids(session_ids)}
+        else:
+            matched = {}
+
+        for key, client in list(self._active_calibration_clients.items()):
+            if key not in matched:
+                self._active_calibration_clients.pop(key, None)
+                with contextlib.suppress(Exception):
+                    await timing_for(client).on_calibration_session_ended(persist_if_zero=not active)
+
+        for key, client in matched.items():
+            if key not in self._active_calibration_clients:
+                self._active_calibration_clients[key] = client
+                with contextlib.suppress(Exception):
+                    await timing_for(client).on_calibration_session_started()
 
     async def _flush_deferred_updates(self, ws) -> None:
         """Process interleaved events after the current command round-trip finishes."""
@@ -544,6 +587,7 @@ class MaMonitor:
             self._pending_groups_refresh = False
             logger.debug("MA monitor: flushing deferred groups refresh")
             await self._refresh_groups_via_ws(ws)
+            await self._sync_calibration_session(ws)
 
     @staticmethod
     def _detect_ha_addon(server_info: dict) -> None:
@@ -868,6 +912,14 @@ class MaMonitor:
             # ``_detect_ha_addon`` may read + rewrite config.json — run its
             # blocking file I/O off the loop during the handshake.
             await asyncio.get_running_loop().run_in_executor(None, self._detect_ha_addon, server_info)
+            if os.environ.get("SUPERVISOR_TOKEN", "").strip():
+                try:
+                    from sendspin_bridge.services.ha.ha_addon import get_ma_addon_slug
+
+                    slug = await asyncio.get_running_loop().run_in_executor(None, get_ma_addon_slug, self._url)
+                    _state.set_ma_addon_slug(slug)
+                except Exception as exc:
+                    logger.debug("MA add-on slug lookup failed during connect: %s", exc)
             # Cache MA server version + banner-line it into the runtime
             # log so operators can grep one line for "what MA build
             # are we talking to".  Mirrors the entrypoint banner's
@@ -929,6 +981,7 @@ class MaMonitor:
         except Exception as exc:
             logger.debug("MA monitor: could not learn players at connect: %s", exc)
         await self._poll_queues(ws)
+        await self._sync_calibration_session(ws)
 
     async def _poll_queues(self, ws) -> None:
         """Fetch player_queues/all and update now-playing cache per syncgroup and solo player."""
@@ -956,12 +1009,16 @@ class MaMonitor:
         """Process incoming MA events until connection drops."""
         _poll_deadline = time.monotonic() + _POLL_INTERVAL
         _groups_deadline = time.monotonic() + _GROUPS_REFRESH_INTERVAL
+        _calib_deadline = time.monotonic() + _CALIBRATION_POLL_INTERVAL
         while self._running:
             try:
                 await self._process_local_work(ws)
 
                 now = time.monotonic()
-                next_deadline = min(_poll_deadline, _groups_deadline)
+                deadlines = [_poll_deadline, _groups_deadline]
+                if getattr(self, "_active_calibration_clients", None):
+                    deadlines.append(_calib_deadline)
+                next_deadline = min(deadlines)
                 timeout = max(0.5, next_deadline - now)
 
                 recv_task = asyncio.create_task(ws.recv())
@@ -1012,6 +1069,9 @@ class MaMonitor:
                     if now >= _groups_deadline:
                         await self._refresh_groups_via_ws(ws)
                         _groups_deadline = time.monotonic() + _GROUPS_REFRESH_INTERVAL
+                    if getattr(self, "_active_calibration_clients", None) and now >= _calib_deadline:
+                        await self._sync_calibration_session(ws)
+                        _calib_deadline = time.monotonic() + _CALIBRATION_POLL_INTERVAL
             except Exception as exc:
                 logger.debug("MA monitor event error: %s", exc)
                 raise  # bubble up to reconnect loop

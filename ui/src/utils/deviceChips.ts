@@ -8,7 +8,7 @@
 import type { AudioSink, Device, Group } from '@/api/types'
 import { isPulseSink, resolveAdapter } from './deviceBackend'
 import { deviceState, isDeviceConnected } from './deviceStatus'
-import { safeHttpUrl } from './safeUrl'
+import { maAppUrl } from './maUrl'
 import { queueControls } from './queueControls'
 
 export type Tone = 'success' | 'warning' | 'error' | 'info' | 'neutral'
@@ -150,10 +150,11 @@ export interface GroupChip {
 }
 
 /** Music Assistant's group settings page (stable's link), only for an http(s) base. */
-export function maGroupUrl(base: string | null | undefined, groupId: string): string | null {
-  const safe = safeHttpUrl(base)
-  if (!safe) return null
-  return `${safe.replace(/\/+$/, '')}/#/settings/editplayer/${encodeURIComponent(groupId)}`
+export function maGroupUrl(base: string | null | undefined, groupId: string, maAddonSlug: string | null = null): string | null {
+  return maAppUrl(`settings/editplayer/${encodeURIComponent(groupId)}`, {
+    maWebUrl: base,
+    maAddonSlug,
+  })
 }
 
 /**
@@ -161,7 +162,13 @@ export function maGroupUrl(base: string | null | undefined, groupId: string): st
  * worth a chip; an MA sync group, a shared group or one with members
  * elsewhere is.
  */
-export function groupChip(d: Device, groups: Group[], devices: Device[], maWebUrl: string | null): GroupChip | null {
+export function groupChip(
+  d: Device,
+  groups: Group[],
+  devices: Device[],
+  maWebUrl: string | null,
+  maAddonSlug: string | null = null,
+): GroupChip | null {
   const syncgroupId = d.music_assistant.syncgroup_id
   const id = d.playback.group.id || syncgroupId
   if (!id) return null
@@ -175,7 +182,7 @@ export function groupChip(d: Device, groups: Group[], devices: Device[], maWebUr
     id,
     label: name || `#${id.slice(-4)}`,
     external,
-    url: maId ? maGroupUrl(maWebUrl, maId) : null,
+    url: maId ? maGroupUrl(maWebUrl, maId, maAddonSlug) : null,
   }
 }
 

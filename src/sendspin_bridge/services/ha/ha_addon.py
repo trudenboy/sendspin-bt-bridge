@@ -821,6 +821,15 @@ def get_ma_addon_ui_url(ma_url: str = "") -> str:
     return str(data.get("ingress_url") or data.get("ingress_entry") or "").rstrip("/")
 
 
+def get_ma_addon_slug(ma_url: str = "") -> str | None:
+    """Slug of the trusted running Music Assistant HA add-on with ingress enabled, or None."""
+    data = find_ma_addon_info(ma_url)
+    if not data or not data.get("ingress"):
+        return None
+    slug = str(data.get("slug") or "").strip()
+    return slug or None
+
+
 def get_ma_addon_internal_ingress_url(ma_url: str = "") -> str:
     """The trusted MA add-on's internal ingress site, or "" when there is none."""
     data = find_ma_addon_info(ma_url)

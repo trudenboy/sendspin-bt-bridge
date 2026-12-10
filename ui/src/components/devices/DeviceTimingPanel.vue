@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { openExternal } from '@/utils/safeUrl'
+import { maAppUrl } from '@/utils/maUrl'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNow } from '@/composables/useNow'
@@ -23,10 +24,12 @@ const { t, te } = useI18n()
 const bridge = useBridgeStore()
 const notifications = useNotificationStore()
 
-const maSyncUrl = computed(() => {
-  const base = bridge.bridge?.ma_web_url
-  return base ? `${base.replace(/\/$/, '')}/#/settings/sendspin/sync` : null
-})
+const maSyncUrl = computed(() =>
+  maAppUrl('settings/sendspin/sync', {
+    maWebUrl: bridge.bridge?.ma_web_url,
+    maAddonSlug: bridge.bridge?.ma_addon_slug,
+  }),
+)
 
 function openMaSync() {
   if (maSyncUrl.value) openExternal(maSyncUrl.value)
@@ -52,8 +55,14 @@ async function apply(field: 'static_delay_ms' | 'min_buffer_ms' | 'required_lead
 }
 
 function write(key: string, value: unknown) {
+  if (inMeasurementMode.value && key === 'static_delay_ms') return
   if (typeof value === 'number') void apply(key as 'static_delay_ms', value)
 }
+
+const inMeasurementMode = computed(() => Boolean(props.device.timing.playout?.measurement_mode))
+const isSilentForCalibration = computed(
+  () => props.device.audio.muted || (typeof props.device.audio.volume === 'number' && props.device.audio.volume <= 0),
+)
 
 /* The bridge's own suggestion (BlueZ delay report, codec defaults). */
 const suggestion = computed(() => props.device.timing.latency_suggestion)
@@ -166,9 +175,21 @@ const syncError = computed(() => props.device.timing.sync_error_ms)
 
 <template>
   <div class="py-2">
+    <p
+      v-if="inMeasurementMode"
+      data-calibration-active
+      class="mb-3 rounded-(--radius-button) border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-text-primary"
+    >
+      {{ t('timing.calibrationActive') }}
+    </p>
     <div data-timing-main class="divide-y divide-border">
       <template v-for="f in fields" :key="f.key">
-        <SettingField v-if="!f.advanced" :field="f" i18n-base="settings.device" :read="read" :write="write" />
+        <div
+          :aria-disabled="inMeasurementMode && f.key === 'static_delay_ms' ? 'true' : undefined"
+          :class="inMeasurementMode && f.key === 'static_delay_ms' ? 'pointer-events-none opacity-60' : ''"
+        >
+          <SettingField v-if="!f.advanced" :field="f" i18n-base="settings.device" :read="read" :write="write" />
+        </div>
       </template>
       <SettingsRow
         v-if="canSuggest"
@@ -178,6 +199,7 @@ const syncError = computed(() => props.device.timing.sync_error_ms)
         <SbButton
           variant="outline"
           size="sm"
+          :disabled="inMeasurementMode"
           @click="apply('static_delay_ms', suggestion!.suggested_static_delay_ms!, 'recommendation', suggestion!.revision ?? undefined)"
         >{{ t('timing.applySuggestion') }}</SbButton>
       </SettingsRow>
@@ -186,6 +208,9 @@ const syncError = computed(() => props.device.timing.sync_error_ms)
           {{ t('timing.maSync.open') }} ↗
         </SbButton>
       </SettingsRow>
+      <p v-if="isSilentForCalibration" data-calibration-silent-hint class="py-2 text-xs text-warning-text">
+        {{ t('timing.calibrationSilentHint') }}
+      </p>
     </div>
 
     <details v-if="technicalDetails" data-timing-details class="mt-4 rounded-(--radius-card) border border-border">

@@ -25,7 +25,10 @@ vi.mock('@/stores/devices', async (importOriginal) => ({
 const notes = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), undo: vi.fn() }))
 vi.mock('@/stores/notifications', () => ({ useNotificationStore: () => notes }))
 vi.mock('@/api/playback', () => ({ transport: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/api/devices', () => ({ claimAudio: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('@/api/devices', () => ({
+  claimAudio: vi.fn().mockResolvedValue(undefined),
+  closePairingWindow: vi.fn().mockResolvedValue(undefined),
+}))
 
 const streaming = () =>
   makeDevice({ playback: { playing: true, track: { title: 'Song', artist: 'Band' } }, audio: { streaming: true } })
@@ -92,7 +95,8 @@ describe('DeviceCard', () => {
     expect(compact.text()).not.toContain('Album LP')
   })
 
-  it('shows Sendspin v13 color accent bar, highlights the whole player area, pairing PIN notice, and Bluetooth battery badge', () => {
+  it('shows Sendspin v13 color accent bar, highlights the whole player area, pairing PIN notice, and Bluetooth battery badge', async () => {
+    const { closePairingWindow } = await import('@/api/devices')
     const dev = makeDevice({
       bluetooth: { battery_level: 85, microphone_available: true },
       sendspin: { pairing_window_open: true, pairing_pin: '4829' },
@@ -104,11 +108,21 @@ describe('DeviceCard', () => {
     expect(area.attributes('data-accent-color')).toBe('#336699')
     expect(area.attributes('style')).toContain('--sb-player-accent: #336699')
     expect(w.find('[data-pairing-pin]').text()).toContain('4829')
+    expect(w.find('[data-pin-trust-hint]').exists()).toBe(true)
+    await w.get('[data-pin-close]').trigger('click')
+    expect(closePairingWindow).toHaveBeenCalledWith('dev-1')
     expect(w.find('[data-battery-badge]').text()).toContain('85%')
     // Each status/feature badge renders once (never duplicated between shell and player panel)
     expect(w.findAll('[data-status-state="bluetooth"]')).toHaveLength(1)
     expect(w.findAll('[data-status-state="audio_link"]')).toHaveLength(1)
     expect(w.findAll('[data-chip="microphone"]')).toHaveLength(1)
+
+    const aborted = mountCard(
+      makeDevice({
+        sendspin: { pairing_window_open: false, pairing_pin: null, pairing_abort_reason: 'cancelled' },
+      }),
+    )
+    expect(aborted.get('[data-pin-abort]').text()).toContain('cancelled')
 
     const compact = mount(DeviceCard, {
       props: { device: dev, density: 'compact' },

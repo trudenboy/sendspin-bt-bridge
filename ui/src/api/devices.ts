@@ -56,6 +56,10 @@ export function openPairingWindow(deviceId: string) {
   return unwrap(api().POST('/api/v1/devices/{device_id}/pairing-window', path(deviceId)))
 }
 
+export function closePairingWindow(deviceId: string) {
+  return unwrap(api().DELETE('/api/v1/devices/{device_id}/pairing-window', path(deviceId)))
+}
+
 export function unmuteSink(deviceId: string) {
   return unwrap(api().POST('/api/v1/devices/{device_id}/unmute-sink', path(deviceId)))
 }

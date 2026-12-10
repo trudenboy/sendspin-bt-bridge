@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
+import pytest
 from aiosendspin.models.types import RepeatMode, Roles, SpeakerChannel
 
 from sendspin_bridge.services.ipc.artwork_cache import clear_artwork, read_artwork
@@ -150,3 +152,86 @@ def test_create_client_registers_v13_roles_and_listeners(tmp_path, monkeypatch):
     assert Roles.COLOR in captured["roles"]
     assert captured["artwork_state"].channels[0].width == 256
     assert set(["artwork", "color", "multichannel", "client_name"]).issubset(client.listeners)
+
+
+def test_gapless_track_change_and_empty_artwork_clear_stale_media_state(tmp_path):
+    from aiosendspin.models.types import UndefinedField
+
+    d, status, _notified = _daemon(tmp_path)
+    d._on_metadata_update(SimpleNamespace(metadata=SimpleNamespace(title="Track A", artist="Artist A")))
+    d._on_artwork_frame(0, b"\xff\xd8\xff\xe0" + b"imgA")
+    d._on_color_update(SimpleNamespace(color=SimpleNamespace(primary=(10, 20, 30), accent=(40, 50, 60))))
+    status["artwork_url"] = "https://example.com/a.jpg"
+    assert status["artwork_revision"] is not None
+    assert status["track_color"] is not None
+
+    # Gapless switch to Track B without a new color or artwork_url clears Track A's leftovers.
+    d._on_metadata_update(
+        SimpleNamespace(metadata=SimpleNamespace(title="Track B", artist="Artist B", artwork_url=UndefinedField()))
+    )
+    assert status["current_track"] == "Track B"
+    assert status["artwork_revision"] is None
+    assert status["artwork_url"] is None
+    assert status["track_color"] is None
+    assert read_artwork(str(tmp_path), "dev-1") is None
+
+    # Empty artwork frame clears artwork_url as well as cached frame revision.
+    status["artwork_url"] = "https://example.com/b.jpg"
+    d._on_artwork_frame(0, b"")
+    assert status["artwork_url"] is None
+
+
+@pytest.mark.asyncio
+async def test_pa_mute_failure_rolls_back_and_reports_true_state(tmp_path):
+    from unittest.mock import AsyncMock
+
+    from aiosendspin.models.types import PlayerCommand
+
+    d, status, _notified = _daemon(tmp_path)
+    d._volume = 55
+    d._muted = False
+    d._volume_controller = SimpleNamespace(set_state=AsyncMock(side_effect=RuntimeError("pa denied")))
+    d._client = SimpleNamespace(connected=True, send_player_state=AsyncMock())
+
+    d._handle_server_command(
+        SimpleNamespace(player=SimpleNamespace(command=PlayerCommand.MUTE, volume=None, mute=True))
+    )
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+
+    assert d._muted is False
+    assert status["muted"] is False
+    d._client.send_player_state.assert_awaited_with(available=True, volume=55, muted=False)
+
+
+@pytest.mark.asyncio
+async def test_daemon_available_leave_and_pairing_window_controls(tmp_path):
+    from unittest.mock import AsyncMock, MagicMock
+
+    d, status, _notified = _daemon(tmp_path)
+    client = SimpleNamespace(
+        connected=True,
+        pairing_window_open=True,
+        send_available=AsyncMock(),
+        send_leave=AsyncMock(),
+        send_player_state=AsyncMock(),
+        open_pairing_window=MagicMock(),
+        close_pairing_window=MagicMock(),
+        cancel_pairing=MagicMock(),
+    )
+    d._client = client
+
+    await d.set_available(False)
+    client.send_available.assert_awaited_once_with(available=False)
+    await d.leave_group()
+    client.send_leave.assert_awaited_once()
+
+    d.open_pairing_window()
+    assert status["pairing_window_open"] is True
+    d.close_pairing_window()
+    client.close_pairing_window.assert_called_once()
+    assert status["pairing_window_open"] is False
+    assert status["pairing_pin"] is None
+
+    d._on_pairing_abort("server_cancelled")
+    assert status["pairing_abort_reason"] == "server_cancelled"

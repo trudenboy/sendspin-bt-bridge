@@ -144,6 +144,7 @@ class Bridge(ResponseModel):
     )
     verdict: BridgeVerdict
     ma_web_url: str | None = None
+    ma_addon_slug: str | None = None
     device_count: int = 0
     disabled_devices: list[DisabledDevice] = Field(default_factory=list)
     startup: StartupProgress | None = None

@@ -130,6 +130,7 @@ def build_status(*, auth_enabled: bool) -> BridgeStatus:
         ),
         verdict=BridgeVerdict(level=verdict.level, count=verdict.count),
         ma_web_url=snapshot.ma_web_url,
+        ma_addon_slug=snapshot.ma_addon_slug,
         device_count=len(running),
         disabled_devices=[_disabled(d, config) for d in snapshot.disabled_devices]
         + [_disabled_running(d) for d in off],

@@ -188,7 +188,8 @@
       "group": {
         "title": "Music Assistant 그룹 {name}",
         "external": "다른 브리지에 {n}개 더 있음",
-        "openAction": "Music Assistant에서 열기"
+        "openAction": "Music Assistant에서 열기",
+        "leave": "그룹 나가기"
       },
       "adapter": {
         "title": "어댑터 {name} ({hci}) · {state}",
@@ -268,7 +269,10 @@
       "title": "페어링 코드",
       "waiting": "페어링 창이 열려 있습니다 — 서버에 코드를 입력하세요",
       "copy": "페어링 코드 복사",
-      "copied": "복사됨"
+      "copied": "복사됨",
+      "trustHint": "이 스피커의 페어링을 연 뒤에 표시된 코드만 신뢰하세요.",
+      "close": "페어링 창 닫기",
+      "aborted": "페어링 중단됨: {reason}"
     },
     "multichannel": "멀티채널: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "그룹 동기화 보정",
       "help": "스피커 지연 보정 및 룸 보정은 Music Assistant(설정 -> Sendspin Sync)에서 실행됩니다.",
       "open": "Music Assistant에서 보정"
-    }
+    },
+    "calibrationActive": "Music Assistant 보정 또는 룸 보정이 실행 중입니다 — 자동 동기화 조정이 일시 중지되고 수동 지연 편집이 잠겨 있습니다.",
+    "calibrationSilentHint": "이 스피커가 현재 음소거되었거나 볼륨이 0%입니다. Music Assistant 보정을 시작하기 전에 음소거를 해제하고 볼륨을 높이세요."
   },
   "system": {
     "bridge": "브리지",

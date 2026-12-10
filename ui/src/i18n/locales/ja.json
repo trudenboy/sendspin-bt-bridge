@@ -188,7 +188,8 @@
       "group": {
         "title": "Music Assistant グループ {name}",
         "external": "他のブリッジにさらに {n} 台",
-        "openAction": "Music Assistant で開く"
+        "openAction": "Music Assistant で開く",
+        "leave": "グループを離れる"
       },
       "adapter": {
         "title": "アダプター {name}（{hci}）· {state}",
@@ -268,7 +269,10 @@
       "title": "ペアリングコード",
       "waiting": "ペアリング受付中 — サーバーにコードを入力してください",
       "copy": "ペアリングコードをコピー",
-      "copied": "コピーしました"
+      "copied": "コピーしました",
+      "trustHint": "このスピーカーのペアリングを開いた後に表示されたコードのみを信頼してください。",
+      "close": "ペアリングウィンドウを閉じる",
+      "aborted": "ペアリングが中断されました: {reason}"
     },
     "multichannel": "マルチチャンネル: {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "グループ同期キャリブレーション",
       "help": "音響遅延キャリブレーションとルーム補正は Music Assistant (設定 -> Sendspin Sync) で行います。",
       "open": "Music Assistant で調整"
-    }
+    },
+    "calibrationActive": "Music Assistant のキャリブレーションまたはルーム補正が実行中です — 自動同期調整は一時停止され、手動の遅延変更はロックされています。",
+    "calibrationSilentHint": "このスピーカーは現在ミュートまたは音量 0% です。Music Assistant のキャリブレーションを開始する前にミュートを解除し音量を上げてください。"
   },
   "system": {
     "bridge": "ブリッジ",

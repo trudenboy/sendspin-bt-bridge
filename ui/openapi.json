@@ -822,6 +822,17 @@
             ],
             "title": "Ipc Protocol Version"
           },
+          "ma_addon_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma Addon Slug"
+          },
           "ma_connected": {
             "default": false,
             "title": "Ma Connected",
@@ -987,6 +998,7 @@
           "music_assistant_account",
           "verdict",
           "ma_web_url",
+          "ma_addon_slug",
           "device_count",
           "disabled_devices",
           "startup",
@@ -4092,6 +4104,17 @@
             ],
             "title": "Listen Port"
           },
+          "pairing_abort_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Abort Reason"
+          },
           "pairing_pin": {
             "anyOf": [
               {
@@ -4173,6 +4196,7 @@
           "pairing_state",
           "pairing_window_open",
           "pairing_pin",
+          "pairing_abort_reason",
           "reloading",
           "stopping",
           "daemon_recurring_lifetime_s"
@@ -9005,6 +9029,7 @@
               "shuffle",
               "unshuffle",
               "switch",
+              "leave_group",
               "seek",
               "seek_relative"
             ],
@@ -12962,6 +12987,51 @@
       }
     },
     "/api/v1/devices/{device_id}/pairing-window": {
+      "delete": {
+        "operationId": "delete_pairing_window_api_v1_devices__device_id__pairing_window_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Close Sendspin pairing window",
+        "tags": [
+          "devices"
+        ]
+      },
       "post": {
         "operationId": "post_pairing_window_api_v1_devices__device_id__pairing_window_post",
         "parameters": [

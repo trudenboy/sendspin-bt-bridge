@@ -1094,7 +1094,8 @@ export interface paths {
         put?: never;
         /** Let Music Assistant pair (Sendspin) */
         post: operations["post_pairing_window_api_v1_devices__device_id__pairing_window_post"];
-        delete?: never;
+        /** Close Sendspin pairing window */
+        delete: operations["delete_pairing_window_api_v1_devices__device_id__pairing_window_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2581,6 +2582,8 @@ export interface components {
             ip_address: string;
             /** Ipc Protocol Version */
             ipc_protocol_version: number | null;
+            /** Ma Addon Slug */
+            ma_addon_slug: string | null;
             /**
              * Ma Connected
              * @default false
@@ -3942,6 +3945,8 @@ export interface components {
             daemon_recurring_lifetime_s: number | null;
             /** Listen Port */
             listen_port: number | null;
+            /** Pairing Abort Reason */
+            pairing_abort_reason: string | null;
             /** Pairing Pin */
             pairing_pin: string | null;
             /**
@@ -6000,7 +6005,7 @@ export interface components {
              * Command
              * @enum {string}
              */
-            command: "play" | "pause" | "stop" | "next" | "previous" | "volume" | "mute" | "repeat_off" | "repeat_one" | "repeat_all" | "shuffle" | "unshuffle" | "switch" | "seek" | "seek_relative";
+            command: "play" | "pause" | "stop" | "next" | "previous" | "volume" | "mute" | "repeat_off" | "repeat_one" | "repeat_all" | "shuffle" | "unshuffle" | "switch" | "leave_group" | "seek" | "seek_relative";
             /**
              * Value
              * @description volume: 0-100; mute: bool; seek: ms position; seek_relative: signed ms offset.
@@ -9080,6 +9085,46 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    delete_pairing_window_api_v1_devices__device_id__pairing_window_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error */
             "4XX": {

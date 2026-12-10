@@ -196,6 +196,7 @@ class BridgeSnapshot:
     disabled_devices: list[dict[str, Any]]
     system_info: dict[str, Any] = field(default_factory=dict)
     ma_web_url: str | None = None
+    ma_addon_slug: str | None = None
     update_available: dict[str, Any] | None = None
     startup_progress: StartupProgressSnapshot | None = None
     runtime_mode: str = "production"
@@ -224,6 +225,8 @@ class BridgeSnapshot:
             payload["mock_runtime"] = self.mock_runtime.to_dict()
         if self.ma_web_url:
             payload["ma_web_url"] = self.ma_web_url
+        if self.ma_addon_slug:
+            payload["ma_addon_slug"] = self.ma_addon_slug
         if self.update_available:
             payload["update_available"] = self.update_available
         return payload
@@ -762,6 +765,7 @@ def build_group_snapshots(
 def build_bridge_snapshot(clients: list[Any]) -> BridgeSnapshot:
     """Build the normalized bridge snapshot for `/api/status`-style responses."""
     ma_url, _token = state.get_ma_api_credentials()
+    ma_addon_slug = state.get_ma_addon_slug()
     update_available = state.get_update_available()
     mock_runtime = build_mock_runtime_snapshot()
     configured_enabled = _configured_enabled_by_player_name()
@@ -771,6 +775,7 @@ def build_bridge_snapshot(clients: list[Any]) -> BridgeSnapshot:
             groups=[],
             ma_connected=state.is_ma_connected(),
             ma_web_url=ma_url or None,
+            ma_addon_slug=ma_addon_slug,
             disabled_devices=state.get_disabled_devices(),
             system_info=state.get_bridge_system_info(),
             update_available=update_available,
@@ -787,6 +792,7 @@ def build_bridge_snapshot(clients: list[Any]) -> BridgeSnapshot:
         groups=build_group_snapshots(clients, snapshot_pairs=snapshot_pairs),
         ma_connected=state.is_ma_connected(),
         ma_web_url=ma_url or None,
+        ma_addon_slug=ma_addon_slug,
         disabled_devices=state.get_disabled_devices(),
         update_available=update_available,
         startup_progress=build_startup_progress_snapshot(),

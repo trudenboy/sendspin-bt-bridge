@@ -439,6 +439,7 @@ def test_build_bridge_snapshot_no_clients_preserves_bridge_metadata():
 
     state.set_disabled_devices([{"player_name": "Disabled", "enabled": False}])
     state.set_ma_api_credentials("http://ma.local:8095", "token")
+    state.set_ma_addon_slug("d5369777_music_assistant_dev")
     state.set_ma_connected(False)
     state.set_update_available({"version": "2.33.0"})
     state.reset_startup_progress(3, message="Booting")
@@ -460,6 +461,7 @@ def test_build_bridge_snapshot_no_clients_preserves_bridge_metadata():
         assert payload["groups"] == []
         assert payload["ma_connected"] is False
         assert payload["ma_web_url"] == "http://ma.local:8095"
+        assert payload["ma_addon_slug"] == "d5369777_music_assistant_dev"
         assert payload["disabled_devices"][0]["player_name"] == "Disabled"
         assert payload["update_available"]["version"] == "2.33.0"
         assert payload["startup_progress"]["phase"] == "devices"
@@ -471,8 +473,13 @@ def test_build_bridge_snapshot_no_clients_preserves_bridge_metadata():
         assert payload["runtime"]
         assert payload["config_schema_version"] == CONFIG_SCHEMA_VERSION
         assert payload["ipc_protocol_version"] == IPC_PROTOCOL_VERSION
+
+        # Changing MA URL clears cached ma_addon_slug until re-resolved.
+        state.set_ma_api_credentials("http://ma-other.local:8095", "token")
+        assert state.get_ma_addon_slug() is None
     finally:
         state.set_disabled_devices([])
+        state.set_ma_addon_slug(None)
         state.set_ma_api_credentials("", "")
         state.set_ma_connected(False)
         state.set_update_available(None)

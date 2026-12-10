@@ -89,6 +89,8 @@ class SpeakerTiming:
         self._write_lock = threading.Lock()
         self._epoch_lock = threading.Lock()
         self._calibration_measurement_mode = False
+        self._calibration_session_active = False
+        self._skipped_zero_during_calibration: tuple[str, int] | None = None
         self._zero_check_task: asyncio.Task[None] | None = None
 
     def invalidate_pending_writes(self) -> int:
@@ -249,6 +251,9 @@ class SpeakerTiming:
             self._zero_check_task = None
         if round(value) == 0:
             self.host._update_status({"static_delay_ms": 0})
+            if self._calibration_session_active:
+                self._skipped_zero_during_calibration = (set_at, epoch)
+                return
             try:
                 loop = asyncio.get_running_loop()
             except RuntimeError:
@@ -257,8 +262,9 @@ class SpeakerTiming:
             self._zero_check_task = loop.create_task(self._finish_zero_observation(value, set_at, epoch))
             return
 
+        self._skipped_zero_during_calibration = None
         self._apply_observed_status_and_persist(value, set_at, epoch)
-        if self._calibration_measurement_mode:
+        if self._calibration_measurement_mode and not self._calibration_session_active:
             self._calibration_measurement_mode = False
             setter = getattr(self.host, "set_measurement_mode", None)
             if callable(setter):
@@ -290,6 +296,30 @@ class SpeakerTiming:
                 return True
         return False
 
+    async def on_calibration_session_started(self) -> None:
+        """Freeze playout sync for a speaker participating in an MA calibration session."""
+        self._calibration_session_active = True
+        self._calibration_measurement_mode = True
+        setter = getattr(self.host, "set_measurement_mode", None)
+        if callable(setter):
+            await self._set_host_measurement_mode(setter, True, ttl_s=_CALIBRATION_MEASUREMENT_TTL_S)
+
+    async def on_calibration_session_ended(self, *, persist_if_zero: bool = True) -> None:
+        """Unfreeze playout sync when MA calibration finishes, persisting 0 ms if finalized at 0."""
+        self._calibration_session_active = False
+        if self._calibration_measurement_mode:
+            self._calibration_measurement_mode = False
+            setter = getattr(self.host, "set_measurement_mode", None)
+            if callable(setter):
+                await self._set_host_measurement_mode(setter, False)
+        skipped = self._skipped_zero_during_calibration
+        self._skipped_zero_during_calibration = None
+        if persist_if_zero and skipped is not None and round(float(getattr(self.host, "static_delay_ms", 0.0))) == 0:
+            set_at, epoch = skipped
+            if epoch == self._current_epoch():
+                self._apply_observed_status_and_persist(0.0, set_at, epoch)
+                logger.info("Persisted finalized static_delay_ms = 0 after MA calibration session ended")
+
     async def _finish_zero_observation(self, value: float, set_at: str, epoch: int) -> None:
         try:
             active = await self._is_ma_calibration_active()
@@ -299,11 +329,13 @@ class SpeakerTiming:
             return
         if active:
             self._calibration_measurement_mode = True
+            self._skipped_zero_during_calibration = (set_at, epoch)
             setter = getattr(self.host, "set_measurement_mode", None)
             if callable(setter):
                 await self._set_host_measurement_mode(setter, True, ttl_s=_CALIBRATION_MEASUREMENT_TTL_S)
             logger.info("Skipping static_delay_ms = 0 persistence during active MA Sendspin calibration")
             return
+        self._skipped_zero_during_calibration = None
         self._apply_observed_status_and_persist(value, set_at, epoch)
 
     def _apply_observed_status_and_persist(self, value: float, set_at: str, epoch: int) -> None:

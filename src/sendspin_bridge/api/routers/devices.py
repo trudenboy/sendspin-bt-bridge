@@ -306,6 +306,17 @@ def post_pairing_window(device_id: str) -> Response:
     return Response(status_code=202)
 
 
+@router.delete(
+    "/devices/{device_id}/pairing-window",
+    status_code=204,
+    summary="Close Sendspin pairing window",
+    dependencies=[supports("pairing_window")],
+)
+def delete_pairing_window(device_id: str) -> Response:
+    playback.close_pairing_window(device_id)
+    return Response(status_code=204)
+
+
 @router.put("/groups/{group_id}/volume", response_model=VolumeOut, summary="Set volume for every member")
 def put_group_volume(group_id: str, body: VolumeIn) -> VolumeOut:
     return VolumeOut(**playback.set_group_volume(group_id, body.level))

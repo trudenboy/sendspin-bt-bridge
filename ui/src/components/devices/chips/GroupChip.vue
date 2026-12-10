@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ExternalLink, Shuffle, Volume2, VolumeX } from 'lucide-vue-next'
+import { ExternalLink, LogOut, Shuffle, Volume2, VolumeX } from 'lucide-vue-next'
 import SpeakerMultipleIcon from '@/components/icons/SpeakerMultipleIcon.vue'
 import { SbBadge } from '@/kit'
 import { useBridgeStore } from '@/stores/bridge'
@@ -29,7 +29,13 @@ const root = ref<HTMLElement | null>(null)
 
 const controls = computed(() => queueControls(props.device))
 const chip = computed(() => {
-  const base = groupChip(props.device, bridge.groups, bridge.devices, bridge.bridge?.ma_web_url ?? null)
+  const base = groupChip(
+    props.device,
+    bridge.groups,
+    bridge.devices,
+    bridge.bridge?.ma_web_url ?? null,
+    bridge.bridge?.ma_addon_slug ?? null,
+  )
   if (base) return base
   const gid = props.device.playback.group?.id
   if (gid && controls.value.switchGroup.available) {
@@ -95,6 +101,18 @@ async function onSwitchGroup() {
   busy.value = true
   try {
     await sendQueueCommand(props.device, 'switch')
+    open.value = false
+  } catch {
+    notifications.error(t('transport.failed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function onLeaveGroup() {
+  busy.value = true
+  try {
+    await transport(props.device.id, 'leave_group')
     open.value = false
   } catch {
     notifications.error(t('transport.failed'))
@@ -187,17 +205,30 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutsideClick))
         </span>
       </div>
 
-      <button
-        v-if="controls.switchGroup.available"
-        type="button"
-        data-switch-group
-        class="inline-flex w-full items-center justify-center gap-1.5 rounded-(--radius-button) border border-border bg-surface-secondary px-2.5 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-elevated disabled:opacity-50"
-        :disabled="busy"
-        @click.stop="onSwitchGroup"
-      >
-        <Shuffle class="size-3.5" aria-hidden="true" />
-        {{ t('transport.switchGroup') }}
-      </button>
+      <div v-if="controls.switchGroup.available || props.device.playback.group?.id" class="flex flex-col gap-1.5">
+        <button
+          v-if="controls.switchGroup.available"
+          type="button"
+          data-switch-group
+          class="inline-flex w-full items-center justify-center gap-1.5 rounded-(--radius-button) border border-border bg-surface-secondary px-2.5 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-elevated disabled:opacity-50"
+          :disabled="busy"
+          @click.stop="onSwitchGroup"
+        >
+          <Shuffle class="size-3.5" aria-hidden="true" />
+          {{ t('transport.switchGroup') }}
+        </button>
+        <button
+          v-if="props.device.playback.group?.id"
+          type="button"
+          data-group-leave
+          class="inline-flex w-full items-center justify-center gap-1.5 rounded-(--radius-button) border border-border bg-surface-secondary px-2.5 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-elevated hover:text-text-primary disabled:opacity-50"
+          :disabled="busy"
+          @click.stop="onLeaveGroup"
+        >
+          <LogOut class="size-3.5" aria-hidden="true" />
+          {{ t('device.chips.group.leave') }}
+        </button>
+      </div>
     </div>
   </div>
 </template>

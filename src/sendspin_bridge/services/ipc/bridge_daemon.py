@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import signal
@@ -172,6 +173,10 @@ class DaemonArgs:
     measurement_mode: bool = False
     artwork_cache_dir: str | None = None
     artwork_cache_key: str | None = None
+    local_pairing_enabled: bool = False
+    local_pairing_host: str = "172.30.32.1"
+    multichannel_group: dict | None = None
+    multichannel_group_path: str | None = None
 
 
 class _AirCalibrationTee:
@@ -249,7 +254,13 @@ class BridgeDaemon:
         self._pairing_window_task: asyncio.Task[None] | None = None
         self._volume = args.initial_volume
         self._muted = args.initial_muted
+        self._available = True
         self._volume_controller: Any = None
+        self._sink_write_seq = 0
+        self._local_pairing_server: Any = None
+        self._multichannel_group: dict | None = self._load_initial_multichannel_group()
+        if self._multichannel_group is not None:
+            status["multichannel_group"] = self._multichannel_group
         self._static_delay_ms = max(0.0, min(5000.0, args.static_delay_ms))
         self._server_delay_seq = 0
         # The output delay the queued audio is timed with, the latest one set,
@@ -547,6 +558,7 @@ class BridgeDaemon:
                 # then never dialled the respawned daemon again.
                 await self._client.disconnect(GoodbyeReason.RESTART)
                 self._client = None
+            await self._stop_local_pairing_server()
             if self._listener is not None:
                 await self._listener.stop()
                 self._listener = None
@@ -604,18 +616,69 @@ class BridgeDaemon:
             self._pairing_store = await FileClientPairingStore.open(pairing_path)
             await self._apply_pairing_policy()
         await self._refresh_pairing_state()
+        await self._ensure_local_pairing_server()
+
+    async def _stop_local_pairing_server(self) -> None:
+        server = getattr(self, "_local_pairing_server", None)
+        self._local_pairing_server = None
+        if getattr(self, "_client", None) is not None:
+            with contextlib.suppress(Exception):
+                self._client._local_pairing_port = None
+        if server is not None:
+            with contextlib.suppress(Exception):
+                await server.stop()
+
+    async def _ensure_local_pairing_server(self) -> None:
+        """Serve an ephemeral PSK token on the hassio network when unpaired in HA add-on mode."""
+        if (
+            not bool(getattr(self._args, "require_pairing", False))
+            or not bool(getattr(self._args, "local_pairing_enabled", False))
+            or getattr(self, "_pairing_store", None) is None
+            or getattr(self, "_identity", None) is None
+            or self._bridge_status.get("pairing_state") == "paired"
+        ):
+            await self._stop_local_pairing_server()
+            return
+        if getattr(self, "_local_pairing_server", None) is not None:
+            return
+        try:
+            from aiosendspin.noise.pairing_token import PSKPairingToken, encode_psk_token
+            from aiosendspin.noise.trust_store import PairingPsk, generate_psk, psk_id_for
+
+            from sendspin_bridge.services.ipc.local_pairing import (
+                LOCAL_PAIRING_HOST,
+                LocalPairingServer,
+                install_local_pairing_hello_hook,
+            )
+
+            psk = generate_psk()
+            await self._pairing_store.set_pairing_psk(PairingPsk(psk_id=psk_id_for(psk), psk=psk))
+            client_id_for_token = self._identity.peer_id
+            token = encode_psk_token(PSKPairingToken(client_id=client_id_for_token, pairing_psk=psk))
+            install_local_pairing_hello_hook()
+            host = str(getattr(self._args, "local_pairing_host", LOCAL_PAIRING_HOST) or LOCAL_PAIRING_HOST)
+            server = LocalPairingServer(token, host=host)
+            port = await server.start()
+            self._local_pairing_server = server
+            if getattr(self, "_client", None) is not None:
+                self._client._local_pairing_port = port
+        except Exception as exc:
+            logger.debug("Local auto-pairing unavailable (falling back to PIN): %s", exc)
+            await self._stop_local_pairing_server()
 
     async def _refresh_pairing_state(self) -> None:
         if not bool(getattr(self._args, "require_pairing", False)):
             self._bridge_status["pairing_state"] = "disabled"
             self._notify()
+            await self._stop_local_pairing_server()
             return
         store = getattr(self, "_pairing_store", None)
         records = await store.list_records() if store is not None else ()
-        self._bridge_status["pairing_state"] = (
-            "paired" if any(getattr(record, "server_id", None) for record in records) else "unpaired"
-        )
+        paired = any(getattr(record, "server_id", None) for record in records)
+        self._bridge_status["pairing_state"] = "paired" if paired else "unpaired"
         self._notify()
+        if paired:
+            await self._stop_local_pairing_server()
 
     async def _apply_pairing_policy(self) -> None:
         store = getattr(self, "_pairing_store", None)
@@ -668,9 +731,63 @@ class BridgeDaemon:
             opener()
             self._bridge_status["pairing_window_open"] = bool(getattr(client, "pairing_window_open", True))
             self._bridge_status["pairing_state"] = "window_open"
+            self._bridge_status["pairing_abort_reason"] = None
             self._notify()
             if self._pairing_window_task is None or self._pairing_window_task.done():
                 self._pairing_window_task = asyncio.create_task(self._watch_pairing_window(client))
+
+    def close_pairing_window(self) -> None:
+        """Close/cancel any open Sendspin pairing window on user request."""
+        client = getattr(self, "_client", None)
+        if client is not None:
+            for method_name in ("close_pairing_window", "cancel_pairing"):
+                method = getattr(client, method_name, None)
+                if callable(method):
+                    with contextlib.suppress(Exception):
+                        method()
+        window_task = getattr(self, "_pairing_window_task", None)
+        if window_task is not None:
+            window_task.cancel()
+            self._pairing_window_task = None
+        self._bridge_status["pairing_window_open"] = False
+        self._bridge_status["pairing_pin"] = None
+        self._bridge_status["pairing_abort_reason"] = None
+        self._notify()
+        with contextlib.suppress(RuntimeError):
+            asyncio.get_running_loop().create_task(self._refresh_pairing_state())
+
+    def _on_pairing_abort(self, reason: Any = None, *_args: Any) -> None:
+        """Record pairing abort reason when the server or user cancels an attempt."""
+        label = getattr(reason, "value", reason)
+        cleaned = str(label or "aborted").strip() or "aborted"
+        self._bridge_status["pairing_window_open"] = False
+        self._bridge_status["pairing_pin"] = None
+        self._bridge_status["pairing_abort_reason"] = cleaned
+        self._notify()
+        with contextlib.suppress(RuntimeError):
+            asyncio.get_running_loop().create_task(self._refresh_pairing_state())
+
+    async def set_available(self, available: bool) -> None:
+        """Advertise availability changes cleanly via ``send_available``."""
+        self._available = bool(available)
+        client = getattr(self, "_client", None)
+        if client is None or not getattr(client, "connected", False):
+            return
+        sender = getattr(client, "send_available", None)
+        if callable(sender):
+            await sender(available=self._available)
+            return
+        await client.send_player_state(available=self._available, volume=self._volume, muted=self._muted)
+
+    async def leave_group(self) -> None:
+        """Leave the active playback group via native ``client/leave``."""
+        client = getattr(self, "_client", None)
+        if client is None or not getattr(client, "connected", False):
+            logger.warning("leave_group ignored — client not connected")
+            return
+        sender = getattr(client, "send_leave", None)
+        if callable(sender):
+            await sender()
 
     async def _watch_pairing_window(self, client: object) -> None:
         while bool(getattr(client, "pairing_window_open", False)):
@@ -1001,10 +1118,13 @@ class BridgeDaemon:
                 # Declared in client/state: volume, mute, set_output_delay and set_multichannel_group.
                 "state_supported_commands": list(_PLAYER_COMMANDS),
                 "client_supported_commands": [ClientLevelCommand.SET_NAME],
+                "multichannel_group": self._multichannel_group_model(),
             },
         )
 
         client = self._own_server_client_class(_AioSendspinClient)(**client_kwargs)  # type: ignore[arg-type]
+        if getattr(self, "_local_pairing_server", None) is not None and self._local_pairing_server.port:
+            client._local_pairing_port = self._local_pairing_server.port
 
         client.add_group_update_listener(self._on_group_update)
         client.add_metadata_listener(self._on_metadata_update)
@@ -1019,6 +1139,8 @@ class BridgeDaemon:
             client.add_multichannel_group_listener(self._on_multichannel_group_update)
         if hasattr(client, "add_client_name_listener"):
             client.add_client_name_listener(self._on_client_name_update)
+        if hasattr(client, "add_pairing_abort_listener"):
+            client.add_pairing_abort_listener(self._on_pairing_abort)
         if hasattr(client, "add_output_delay_listener"):
             if self._delay_resync_handle is not None:
                 self._delay_resync_handle.cancel()
@@ -1121,6 +1243,9 @@ class BridgeDaemon:
             self._bridge_status["connected_server_url"] = url
         self._publish_connected_server(ws, url)
         self._notify()
+        if bool(getattr(self._args, "require_pairing", False)) and self._bridge_status.get("pairing_state") != "paired":
+            with contextlib.suppress(RuntimeError):
+                asyncio.get_running_loop().create_task(self._refresh_pairing_state())
 
     def _publish_connected_server(self, ws, url: str | None) -> None:
         """Say which server the player is connected to, and whether it is the bridge's own."""
@@ -1358,17 +1483,15 @@ class BridgeDaemon:
             return
         cmd = payload.player
         if cmd.command == PlayerCommand.VOLUME and cmd.volume is not None:
+            prev_volume = getattr(self, "_volume", 100)
+            prev_muted = getattr(self, "_muted", False)
             self._volume = max(0, min(100, cmd.volume))
-            self._bridge_status["volume"] = self._volume
-            self._notify()
-            self._apply_sink_volume()
-            self._report_player_state()
+            self._apply_volume_or_mute_command(prev_volume, prev_muted)
         elif cmd.command == PlayerCommand.MUTE and cmd.mute is not None:
+            prev_volume = getattr(self, "_volume", 100)
+            prev_muted = getattr(self, "_muted", False)
             self._muted = cmd.mute
-            self._bridge_status["muted"] = cmd.mute
-            self._notify()
-            self._apply_sink_volume()
-            self._report_player_state()
+            self._apply_volume_or_mute_command(prev_volume, prev_muted)
         elif cmd.command == PlayerCommand.SET_OUTPUT_DELAY and cmd.output_delay_ms is not None:
             # aiosendspin's SendspinClient._handle_server_command auto-applied
             # the new delay via self.set_output_delay_ms(value) before this
@@ -1502,6 +1625,7 @@ class BridgeDaemon:
             return
         changed = False
         if not isinstance(metadata.title, UndefinedField):
+            prev_title = self._bridge_status.get("current_track")
             self._bridge_status["current_track"] = metadata.title
             if metadata.title is None:
                 self._bridge_status["track_progress_ms"] = None
@@ -1510,7 +1634,23 @@ class BridgeDaemon:
                 self._bridge_status["playback_speed"] = None
                 self._bridge_status["artwork_revision"] = None
                 self._bridge_status["artwork_mime"] = None
-                clear_artwork(self._artwork_cache_dir, self._artwork_cache_key)
+                self._bridge_status["artwork_url"] = None
+                self._bridge_status["track_color"] = None
+                cache_dir = getattr(self, "_artwork_cache_dir", None)
+                cache_key = getattr(self, "_artwork_cache_key", None)
+                if cache_dir is not None and cache_key is not None:
+                    clear_artwork(cache_dir, cache_key)
+            elif metadata.title != prev_title:
+                # Gapless / track transition: clear stale artwork and track color until
+                # fresh artwork@v1 / color@v1 or explicit artwork_url arrives for the new item.
+                self._bridge_status["artwork_revision"] = None
+                self._bridge_status["artwork_mime"] = None
+                self._bridge_status["artwork_url"] = None
+                self._bridge_status["track_color"] = None
+                cache_dir = getattr(self, "_artwork_cache_dir", None)
+                cache_key = getattr(self, "_artwork_cache_key", None)
+                if cache_dir is not None and cache_key is not None:
+                    clear_artwork(cache_dir, cache_key)
             changed = True
         if not isinstance(metadata.artist, UndefinedField):
             self._bridge_status["current_artist"] = metadata.artist
@@ -1613,9 +1753,14 @@ class BridgeDaemon:
         cache_key = getattr(self, "_artwork_cache_key", None) or self._args.client_id
         if not data:
             clear_artwork(cache_dir, cache_key)
-            if self._bridge_status.get("artwork_revision") is not None:
+            if (
+                self._bridge_status.get("artwork_revision") is not None
+                or self._bridge_status.get("artwork_mime") is not None
+                or self._bridge_status.get("artwork_url") is not None
+            ):
                 self._bridge_status["artwork_revision"] = None
                 self._bridge_status["artwork_mime"] = None
+                self._bridge_status["artwork_url"] = None
                 self._notify()
             return
         stored = write_artwork(cache_dir, cache_key, data)
@@ -1646,9 +1791,70 @@ class BridgeDaemon:
             self._bridge_status["track_color"] = next_val
             self._notify()
 
+    def _load_initial_multichannel_group(self) -> dict | None:
+        raw = getattr(self._args, "multichannel_group", None)
+        if isinstance(raw, dict) and raw.get("id"):
+            return {
+                "id": str(raw["id"]),
+                "name": raw.get("name"),
+                "channels": [str(ch) for ch in (raw.get("channels") or [])],
+            }
+        path_str = getattr(self._args, "multichannel_group_path", None)
+        if not path_str:
+            return None
+        try:
+            from pathlib import Path
+
+            path = Path(path_str)
+            if not path.exists():
+                return None
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("id"):
+                return {
+                    "id": str(data["id"]),
+                    "name": data.get("name"),
+                    "channels": [str(ch) for ch in (data.get("channels") or [])],
+                }
+        except Exception as exc:
+            logger.debug("Ignoring unreadable multichannel group file %s: %s", path_str, exc)
+        return None
+
+    def _save_multichannel_group(self, value: dict | None) -> None:
+        path_str = getattr(self._args, "multichannel_group_path", None)
+        if not path_str:
+            return
+        try:
+            from pathlib import Path
+
+            path = Path(path_str)
+            if value is None:
+                if path.exists():
+                    path.unlink()
+                return
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f"{path.name}.tmp")
+            tmp.write_text(json.dumps(value), encoding="utf-8")
+            tmp.replace(path)
+        except Exception as exc:
+            logger.warning("Could not persist multichannel group %s: %s", path_str, exc)
+
+    def _multichannel_group_model(self):
+        data = getattr(self, "_multichannel_group", None)
+        if not isinstance(data, dict) or not data.get("id"):
+            return None
+        try:
+            from aiosendspin.models.player import MultichannelGroup, MultichannelSpeaker
+
+            speakers = [MultichannelSpeaker(channel=str(ch)) for ch in (data.get("channels") or [])]
+            return MultichannelGroup(id=str(data["id"]), name=data.get("name"), speakers=speakers)
+        except Exception:
+            return None
+
     def _on_multichannel_group_update(self, group: Any) -> None:
         """Store multichannel speaker assignment reported by ``player@v1``."""
         if group is None:
+            self._multichannel_group = None
+            self._save_multichannel_group(None)
             if self._bridge_status.get("multichannel_group") is not None:
                 self._bridge_status["multichannel_group"] = None
                 self._notify()
@@ -1665,6 +1871,8 @@ class BridgeDaemon:
             "name": getattr(group, "name", None),
             "channels": channels,
         }
+        self._multichannel_group = next_val
+        self._save_multichannel_group(next_val)
         if next_val != self._bridge_status.get("multichannel_group"):
             self._bridge_status["multichannel_group"] = next_val
             self._notify()
@@ -1699,6 +1907,58 @@ class BridgeDaemon:
         if viz:
             self._bridge_status["visualizer"] = viz
 
+    def _apply_volume_or_mute_command(self, prev_volume: int, prev_muted: bool) -> None:
+        """Apply volume/mute from server command and confirm sink state before echoing client/state."""
+        if getattr(self, "_scales_stream", False):
+            self._bridge_status["volume"] = self._volume
+            self._bridge_status["muted"] = self._muted
+            self._notify()
+            self._apply_stream_volume()
+            self._report_player_state()
+            return
+        controller = getattr(self, "_volume_controller", None)
+        if controller is None:
+            self._bridge_status["volume"] = self._volume
+            self._bridge_status["muted"] = self._muted
+            self._notify()
+            self._report_player_state()
+            return
+        seq = getattr(self, "_sink_write_seq", 0) + 1
+        self._sink_write_seq = seq
+        target_volume, target_muted = self._volume, self._muted
+        asyncio.get_running_loop().create_task(
+            self._apply_pa_state_and_report(seq, prev_volume, prev_muted, target_volume, target_muted)
+        )
+
+    async def _apply_pa_state_and_report(
+        self,
+        seq: int,
+        prev_volume: int,
+        prev_muted: bool,
+        target_volume: int,
+        target_muted: bool,
+    ) -> None:
+        controller = getattr(self, "_volume_controller", None)
+        if controller is None:
+            return
+        try:
+            await controller.set_state(target_volume, muted=target_muted)
+        except Exception as exc:
+            logger.warning("sink volume/mute apply failed: %s", exc)
+            if seq == self._sink_write_seq:
+                self._volume = prev_volume
+                self._muted = prev_muted
+                self._bridge_status["volume"] = prev_volume
+                self._bridge_status["muted"] = prev_muted
+                self._notify()
+                self._report_player_state()
+            return
+        if seq == self._sink_write_seq:
+            self._bridge_status["volume"] = target_volume
+            self._bridge_status["muted"] = target_muted
+            self._notify()
+            self._report_player_state()
+
     def _apply_sink_volume(self) -> None:
         if self._scales_stream:
             self._apply_stream_volume()
@@ -1729,9 +1989,10 @@ class BridgeDaemon:
         if client is None or not getattr(client, "connected", False):
             logger.debug("player state report skipped: client not connected")
             return
-        logger.debug("player state report: available, volume %s, muted %s", self._volume, self._muted)
+        available = getattr(self, "_available", True)
+        logger.debug("player state report: available=%s, volume %s, muted %s", available, self._volume, self._muted)
         task = asyncio.get_running_loop().create_task(
-            client.send_player_state(available=True, volume=self._volume, muted=self._muted)
+            client.send_player_state(available=available, volume=self._volume, muted=self._muted)
         )
 
         def _done(done: asyncio.Task) -> None:

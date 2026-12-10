@@ -701,3 +701,47 @@ def test_the_client_reads_the_saved_state_from_the_config_file(tmp_config):
     save_source_input_state("local:alsa_input.line", volume=44, muted=True)
 
     assert client_module._load_saved_input_state("local:alsa_input.line") == {"volume": 44, "muted": True}
+
+
+async def test_streaming_silence_gate_reports_absent_after_hold_and_recovers_on_audio(harness):
+    from array import array
+
+    from sendspin_bridge.services.source.client import SILENCE_HOLD_S
+
+    now = [100.0]
+    reported: list[bool] = []
+
+    class _FakeSignal:
+        async def report(self, present: bool) -> bool:
+            reported.append(present)
+            return True
+
+    harness.client._monotonic = lambda: now[0]
+    harness.client._signal = _FakeSignal()
+    harness.client._endpoint = CaptureEndpoint(node=PHONE_NODE, backend="fake", phone_mac=PHONE, running=True)
+    harness.client._streaming_audio_gate = True
+    harness.client._last_signal_at = now[0]
+    harness.client._reported_signal = True
+
+    silent_chunk = b"\x00\x00" * 480
+    loud_chunk = array("h", [4000, -4000] * 240).tobytes()
+
+    # Brief pause (< SILENCE_HOLD_S) stays PRESENT.
+    now[0] += SILENCE_HOLD_S - 1.0
+    harness.client._track_level(silent_chunk)
+    harness.client._publish_level_if_due()
+    await asyncio.sleep(0)
+    assert reported == []
+
+    # Sustained silence (>= SILENCE_HOLD_S) transitions line_sense -> ABSENT.
+    now[0] += 2.0
+    harness.client._publish_level_if_due()
+    await asyncio.sleep(0)
+    assert reported == [False]
+    assert harness.client._reported_signal is False
+
+    # Audio signal above threshold restores line_sense -> PRESENT immediately.
+    harness.client._track_level(loud_chunk)
+    await asyncio.sleep(0)
+    assert reported == [False, True]
+    assert harness.client._reported_signal is True

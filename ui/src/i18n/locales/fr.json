@@ -188,7 +188,8 @@
       "group": {
         "title": "Groupe Music Assistant {name}",
         "external": "{n} de plus sur d’autres ponts",
-        "openAction": "Ouvrir dans Music Assistant"
+        "openAction": "Ouvrir dans Music Assistant",
+        "leave": "Quitter le groupe"
       },
       "adapter": {
         "title": "Adaptateur {name} ({hci}) · {state}",
@@ -268,7 +269,10 @@
       "title": "Code d’appairage",
       "waiting": "Fenêtre d’appairage ouverte — saisissez le code sur le serveur",
       "copy": "Copier le code d’appairage",
-      "copied": "Copié"
+      "copied": "Copié",
+      "trustHint": "Faites confiance uniquement au code apparu après avoir ouvert l'appairage pour cette enceinte.",
+      "close": "Fermer la fenêtre d'appairage",
+      "aborted": "Appairage interrompu : {reason}"
     },
     "multichannel": "Multicanal : {value}",
     "detail": {
@@ -1679,7 +1683,9 @@
       "label": "Calibration de synchronisation",
       "help": "La calibration acoustique et la correction de pièce s'effectuent dans Music Assistant (Paramètres -> Sendspin Sync).",
       "open": "Calibrer dans Music Assistant"
-    }
+    },
+    "calibrationActive": "La calibration ou correction de pièce Music Assistant est en cours : les ajustements automatiques sont en pause et la modification manuelle du délai est verrouillée.",
+    "calibrationSilentHint": "Cette enceinte est actuellement muette ou à 0 %. Rétablissez le son avant de lancer la calibration dans Music Assistant."
   },
   "system": {
     "bridge": "Pont",

@@ -395,6 +395,7 @@ class DeviceSendspin(ResponseModel):
     pairing_state: str = "disabled"
     pairing_window_open: bool = False
     pairing_pin: str | None = None
+    pairing_abort_reason: str | None = None
     reloading: bool = False
     stopping: bool = False
     daemon_recurring_lifetime_s: float | None = None
@@ -697,6 +698,7 @@ class Device(ResponseModel):
                 pairing_state=g("pairing_state") or "disabled",
                 pairing_window_open=bool(g("pairing_window_open")),
                 pairing_pin=g("pairing_pin"),
+                pairing_abort_reason=g("pairing_abort_reason"),
                 reloading=bool(g("reloading")),
                 stopping=bool(g("stopping")),
                 daemon_recurring_lifetime_s=g("daemon_recurring_lifetime_s"),

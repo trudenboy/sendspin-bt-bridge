@@ -91,10 +91,13 @@ from sendspin_bridge.services.ipc.artwork_cache import clear_artwork, default_ar
 from sendspin_bridge.services.ipc.commands import (
     AIR_ENVELOPE_VERSION,
     AirCommand,
+    ClosePairingWindow,
     Command,
+    LeaveGroup,
     Pause,
     Reconnect,
     SetAirHostOffset,
+    SetAvailable,
     SetMeasurementMode,
     SetStandby,
     SetWarmHoldSeconds,
@@ -301,6 +304,7 @@ _IPC_ALLOWED_KEYS = frozenset(
         "air_sensor",
         "pairing_pin",
         "pairing_window_open",
+        "pairing_abort_reason",
         "pairing_state",
         "sendspin_client_id",
     }
@@ -580,6 +584,7 @@ class DeviceStatus:
     # aiosendspin 9 dynamic PIN, shown while a pairing window is open.
     pairing_pin: str | None = None
     pairing_window_open: bool = False
+    pairing_abort_reason: str | None = None
     pairing_state: str = "disabled"
     # The client id the daemon says hello with (its identity key). Music
     # Assistant keys the player by it; the bridge's player_id is MAC-derived.
@@ -1633,6 +1638,7 @@ class SendspinClient:
                 return
             try:
                 await self._send_subprocess_command(SetStandby(sink=pulse.STANDBY_SINK_NAME))
+                await self.send_available(False)
             except IPCError as exc:
                 logger.debug("[%s] set_standby IPC failed (daemon may have exited): %s", self.player_name, exc)
             moved = await pulse.amove_pid_sink_inputs(daemon_pid, pulse.STANDBY_SINK_NAME)
@@ -1651,6 +1657,7 @@ class SendspinClient:
 
                 try:
                     await self._send_subprocess_command(SetStandby(sink=sink_name))
+                    await self.send_available(True)
                 except IPCError as exc:
                     logger.debug("[%s] set_standby IPC failed: %s", self.player_name, exc)
                 moved = await pulse.amove_pid_sink_inputs(daemon.pid, sink_name)
@@ -2548,6 +2555,7 @@ class SendspinClient:
                             "bt_product_name": bt_product_name,
                             "bt_manufacturer": bt_manufacturer,
                             "require_pairing": bool(spawn_config.get("SENDSPIN_PAIRING", False)),
+                            "local_pairing_enabled": bool(os.environ.get("SUPERVISOR_TOKEN")),
                             "own_server": own_server.to_params() if own_server else None,
                             "own_server_only": bool(spawn_config.get("SENDSPIN_OWN_SERVER_ONLY", True)),
                             "compensate_output_latency": bool(spawn_config.get("COMPENSATE_OUTPUT_LATENCY", True)),
@@ -2956,6 +2964,39 @@ class SendspinClient:
             await self._send_subprocess_command(Transport(action=action, value=value))
         except IPCError as exc:
             logger.debug("[%s] transport %s IPC failed: %s", self.player_name, action, exc)
+            return False
+        return True
+
+    async def send_available(self, available: bool) -> bool:
+        """Advertise availability change to Sendspin server when daemon is running."""
+        if self._daemon_proc is None or self._daemon_proc.returncode is not None:
+            return False
+        try:
+            await self._send_subprocess_command(SetAvailable(available=bool(available)))
+        except IPCError as exc:
+            logger.debug("[%s] set_available IPC failed: %s", self.player_name, exc)
+            return False
+        return True
+
+    async def send_leave_group(self) -> bool:
+        """Send native Sendspin ``client/leave`` via daemon subprocess."""
+        if self._daemon_proc is None or self._daemon_proc.returncode is not None:
+            return False
+        try:
+            await self._send_subprocess_command(LeaveGroup())
+        except IPCError as exc:
+            logger.debug("[%s] leave_group IPC failed: %s", self.player_name, exc)
+            return False
+        return True
+
+    async def close_pairing_window(self) -> bool:
+        """Close or cancel the Sendspin pairing window on the daemon subprocess."""
+        if self._daemon_proc is None or self._daemon_proc.returncode is not None:
+            return False
+        try:
+            await self._send_subprocess_command(ClosePairingWindow())
+        except IPCError as exc:
+            logger.debug("[%s] close_pairing_window IPC failed: %s", self.player_name, exc)
             return False
         return True
 

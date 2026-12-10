@@ -9,7 +9,7 @@ import pytest
 import sendspin_bridge.application.playback as playback
 import sendspin_bridge.application.status as status
 from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
-from sendspin_bridge.services.ipc.commands import OpenPairingWindow
+from sendspin_bridge.services.ipc.commands import ClosePairingWindow, OpenPairingWindow
 
 
 def _speaker(*, running: bool = True):
@@ -18,11 +18,16 @@ def _speaker(*, running: bool = True):
     async def send(command):
         commands.append(command)
 
+    async def close_pairing():
+        await send(ClosePairingWindow())
+        return True
+
     return SimpleNamespace(
         player_id="stable-player-id",
         player_name="Kitchen",
         is_running=lambda: running,
         _send_subprocess_command=send,
+        close_pairing_window=close_pairing,
         commands=commands,
     )
 
@@ -69,3 +74,10 @@ def test_no_runtime_loop_is_503_and_sends_nothing(api_client, speaker):
     assert resp.status_code == 503
     assert resp.json()["code"] == "not_ready"
     assert speaker.commands == []
+
+
+def test_close_pairing_window_endpoint(api_client, speaker, bridge_loop):
+    resp = api_client.delete("/api/v1/devices/stable-player-id/pairing-window")
+    assert resp.status_code == 204
+    assert len(speaker.commands) == 1
+    assert isinstance(speaker.commands[0], ClosePairingWindow)
