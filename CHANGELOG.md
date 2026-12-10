@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1-beta.3] - 2026-12-10
+
+### Added
+
+- Compact display density mode for both Grid and List views, including a horizontal inline expanded row layout with seekable progress and quick actions.
+- Animated equalizer playback indicator in place of the speaker icon on active players in both Grid and List views.
+- Full player-area artwork color tinting across Grid cards and expanded List rows, with automatic color extraction from track artwork when the server does not send a color palette.
+
+### Changed
+
+- Simplified player cards and expanded List rows by removing duplicate status badges and chips, organizing comfortable card transport controls into a dedicated row, and refreshing the Groups icon to match Music Assistant.
+- Demo mode tracks now include album names and cover accent colors for local UI previews.
+
+### Fixed
+
+- Fixed the "Show technical details by default" setting so the web interface applies the configured server default on load, clears stale browser overrides when the setting changes, and offers a one-click reset to the server default in the header.
+
 ## [3.3.1-beta.2] - 2026-12-10
 
 ### Changed
