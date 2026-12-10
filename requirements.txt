@@ -177,7 +177,7 @@ winrt-windows-foundation==3.2.1 ; sys_platform == 'win32'
     # via bleak
 winrt-windows-foundation-collections==3.2.1 ; sys_platform == 'win32'
     # via bleak
-winrt-windows-storage-streams==3.2.1 ; sys_platform == 'win32'
+winrt-windows-storage-streams==4!10.0.28000.2957 ; sys_platform == 'win32'
     # via bleak
 yarl==1.25.1
     # via aiohttp
