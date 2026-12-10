@@ -436,6 +436,33 @@ def test_fall_back_reports_the_fallback_state_and_reason():
     assert snap["fallback_reason"] == "no audio clock from the sink within 2 s"
 
 
+def test_chronic_underrun_storm_triggers_fallback():
+    eng, port, raw = engine_with_port()
+    drive(eng, port, raw, 1.0)
+    t_s = raw.t_us / 1e6
+    for _ in range(12):
+        t_s += 0.7
+        eng._stats.underrun()
+        eng._check_warnings(t_s)
+    snap = eng.snapshot()
+    assert snap["state"] == "fallback"
+    assert snap["fallback_reason"] is not None
+    assert "chronically starved" in str(snap["fallback_reason"])
+
+
+def test_spaced_underruns_below_window_threshold_do_not_trigger_fallback():
+    eng, port, raw = engine_with_port()
+    drive(eng, port, raw, 1.0)
+    t_s = raw.t_us / 1e6
+    for _ in range(12):
+        t_s += 5.0
+        eng._stats.underrun()
+        eng._check_warnings(t_s)
+    snap = eng.snapshot()
+    assert snap["state"] != "fallback"
+    assert snap["fallback_reason"] is None
+
+
 def test_queued_follows_submitted_audio():
     eng, _port, raw = engine_with_port()
     assert eng.queued is False and eng.queued_chunks == 0

@@ -201,6 +201,61 @@ async def test_a_sink_needing_more_than_the_compensated_latency_is_warned_about_
     assert len(warnings) == 1
 
 
+@pytest.mark.asyncio
+async def test_zero_sink_latency_on_bluez_sink_warns_once_and_resets_when_healthy(tmp_path, monkeypatch, caplog):
+    import sendspin_bridge.services.audio.pulse as pulse
+
+    current_latency = {"buffer_ms": 157.6, "sink_ms": 0.0}
+
+    async def _latency(_pid):
+        return dict(current_latency)
+
+    monkeypatch.setattr(pulse, "apid_sink_input_latency", _latency)
+    daemon = _daemon(tmp_path)
+    daemon._sink_name = "bluez_sink.6C_5C_3D_35_17_99.a2dp_sink"
+    daemon._player = MagicMock()
+    daemon._player.start_report.return_value = {"compensated_latency_ms": 200.0, "min_latency_ms": 110.0}
+    daemon._player.stream_generation = 1
+    caplog.set_level(logging.INFO, logger="sendspin_bridge.services.ipc.bridge_daemon")
+
+    await daemon._log_stream_start_timing(1)
+    await daemon._log_stream_start_timing(1)
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "0.0 ms sink latency" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "Bluetooth adapter" in warnings[0].getMessage()
+
+    # Healthy sink latency clears the latch so a subsequent stall warns again.
+    current_latency = {"buffer_ms": 193.1, "sink_ms": 65.3}
+    await daemon._log_stream_start_timing(1)
+    current_latency = {"buffer_ms": 160.0, "sink_ms": 0.0}
+    await daemon._log_stream_start_timing(1)
+
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "0.0 ms sink latency" in r.getMessage()]
+    assert len(warnings) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sink_name", ["sendspin_fallback", None])
+async def test_zero_sink_latency_on_non_bluez_sink_does_not_warn(tmp_path, monkeypatch, caplog, sink_name):
+    import sendspin_bridge.services.audio.pulse as pulse
+
+    async def _latency(_pid):
+        return {"buffer_ms": 120.0, "sink_ms": 0.0}
+
+    monkeypatch.setattr(pulse, "apid_sink_input_latency", _latency)
+    daemon = _daemon(tmp_path)
+    daemon._sink_name = sink_name
+    daemon._player = MagicMock()
+    daemon._player.start_report.return_value = {"compensated_latency_ms": 200.0, "min_latency_ms": 110.0}
+    daemon._player.stream_generation = 1
+    caplog.set_level(logging.INFO, logger="sendspin_bridge.services.ipc.bridge_daemon")
+
+    await daemon._log_stream_start_timing(1)
+
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "sink latency" in r.getMessage()]
+    assert warnings == []
+
+
 def test_a_start_that_reuses_the_output_logs_no_new_timing_line(tmp_path):
     daemon = _daemon(tmp_path)
     player = MagicMock()

@@ -93,6 +93,8 @@ SUMMARY_EVERY_S = 10.0  # DEBUG summary cadence; 1 s with SENDSPIN_PLAYOUT_DEBUG
 SUMMARY_DEBUG_EVERY_S = 1.0
 UNDERRUN_WARN_COUNT = 3  # more than this many underruns within UNDERRUN_WARN_WINDOW_S
 UNDERRUN_WARN_WINDOW_S = 600.0
+UNDERRUN_FALLBACK_COUNT = 12  # chronic starvation within UNDERRUN_FALLBACK_WINDOW_S triggers legacy fallback
+UNDERRUN_FALLBACK_WINDOW_S = 15.0
 REJECTED_WARN_FRACTION = 0.30
 REJECTED_WINDOW = 600  # readings (60 s)
 SENSOR_DEAD_READS = 10  # consecutive empty readings (1 s) = sensor unavailable
@@ -811,6 +813,11 @@ class PlayoutEngine:
                 "underruns",
                 "playout: %d underruns in the last 10 min; the sink is starved",
                 len(self._underrun_times),
+            )
+        recent_underruns = sum(1 for ts in self._underrun_times if t_s - ts <= UNDERRUN_FALLBACK_WINDOW_S)
+        if recent_underruns >= UNDERRUN_FALLBACK_COUNT:
+            self.fall_back(
+                f"sink chronically starved ({recent_underruns} underruns in {UNDERRUN_FALLBACK_WINDOW_S:.0f} s)"
             )
         n = len(self._recent_rejected)
         if n >= REJECTED_WINDOW // 4:

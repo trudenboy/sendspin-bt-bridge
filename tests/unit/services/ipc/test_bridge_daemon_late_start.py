@@ -17,6 +17,7 @@ import logging
 import threading
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
@@ -499,3 +500,64 @@ async def test_a_stream_start_uses_the_preopened_output_and_ends_the_hold(monkey
     assert daemon._preopen_expiry is None
     assert player.started_with  # the stream started on the already-open output
     assert daemon._start_cost is None or "output_open_ms" in daemon._start_cost
+
+
+@pytest.mark.asyncio
+async def test_non_player_stream_start_does_not_mark_playing_or_cancel_preopen(monkeypatch, tmp_path):
+    daemon, player = _with_stub_playout(monkeypatch, tmp_path)
+    daemon._preopen_output()
+    await _wait_for(lambda: player.output is not None)
+    expiry_before = daemon._preopen_expiry
+    assert expiry_before is not None
+
+    for message in (
+        SimpleNamespace(payload=SimpleNamespace(player=None, artwork=object(), visualizer=None)),
+        SimpleNamespace(payload=SimpleNamespace(player=None, artwork=None, visualizer=object())),
+        SimpleNamespace(player=None),
+    ):
+        daemon._on_stream_start(message)
+        assert not daemon._bridge_status.get("playing")
+        assert not daemon._bridge_status.get("audio_streaming")
+        assert player.started_with == []
+        assert daemon._preopen_expiry is expiry_before
+        daemon._schedule_start_timing_line.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_idle_preopen_does_not_schedule_start_timing_line_until_stream_starts(monkeypatch, tmp_path):
+    daemon, player = _with_stub_playout(monkeypatch, tmp_path)
+
+    daemon._preopen_output()
+    await _wait_for(lambda: player.output is not None)
+    daemon._schedule_start_timing_line.assert_not_called()
+
+    daemon._on_stream_start(_start_message())
+    daemon._schedule_start_timing_line.assert_called_once()
+    assert daemon._start_cost is not None and "output_open_ms" in daemon._start_cost
+
+    # Subsequent start reusing the same running output must not emit a duplicate timing line.
+    daemon._on_stream_start(_start_message())
+    daemon._schedule_start_timing_line.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_stream_arriving_during_preopen_schedules_timing_line_and_logs_attached_stream(
+    monkeypatch, tmp_path, caplog
+):
+    daemon, player = _with_stub_playout(monkeypatch, tmp_path)
+    orig_prepare = player.prepare_output
+    player.prepare_output = lambda fmt: (time.sleep(0.05), orig_prepare(fmt))[1]  # type: ignore[method-assign]
+    caplog.set_level(logging.INFO, logger="sendspin_bridge.services.ipc.bridge_daemon")
+
+    daemon._preopen_output()
+    assert daemon._opening is not None
+
+    daemon._on_stream_start(_start_message())
+    daemon._on_audio_chunk(10_250_000, bytes(1920), _pcm_format())
+    await _wait_for(lambda: player.output is not None)
+
+    daemon._schedule_start_timing_line.assert_called_once()
+    messages = [r.getMessage() for r in caplog.records if "pre-opened" in r.getMessage()]
+    assert len(messages) == 1
+    assert "no stream yet" not in messages[0]
+    assert "stream arrived during open" in messages[0]

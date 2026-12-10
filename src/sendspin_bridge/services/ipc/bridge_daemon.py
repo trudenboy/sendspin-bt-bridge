@@ -48,6 +48,7 @@ from sendspin_bridge.services.audio.playout.engine import PlayoutSettings
 from sendspin_bridge.services.audio.playout.gst_output import LEAD_MS as _PLAYOUT_LEAD_MS
 from sendspin_bridge.services.audio.playout.gst_output import PlayoutPlayer, raw_now_us
 from sendspin_bridge.services.audio.playout.stats import RateLimitedLog
+from sendspin_bridge.services.audio.sink_names import is_bluez_sink_name
 from sendspin_bridge.services.ipc.artwork_cache import (
     clear_artwork,
     default_artwork_cache_dir,
@@ -332,6 +333,7 @@ class BridgeDaemon:
         # adopt; the first start(format) does that. Its hold timers are cancelled by that start.
         self._opening_from_preopen = False
         self._opening_set_format = True
+        self._preopen_awaiting_stream = False
         self._preopen_handle: asyncio.TimerHandle | None = None
         self._preopen_expiry: asyncio.TimerHandle | None = None
         self._opening_watchdog: asyncio.TimerHandle | None = None
@@ -340,6 +342,7 @@ class BridgeDaemon:
         self._warned_hung_open = False
         self._first_arrival_lead_us: int | None = None
         self._warned_min_latency = False
+        self._warned_zero_sink_latency = False
         self._warned_lead_budget = False
         # Air commands from the parent: validated ones go to the sink; without
         # one they are counted as ignored (R-6: the parent should not send them).
@@ -1189,6 +1192,7 @@ class BridgeDaemon:
         self._forget_open()
         self._player = self._make_player(self._sink_name)
         self._audio_handler = self._player
+        self._preopen_awaiting_stream = False
         self._cancel_preopen()
         self._schedule_preopen()
         if old is not None:
@@ -1261,6 +1265,8 @@ class BridgeDaemon:
         if self._player is None:
             return
         # An open in flight belongs to the old sink: its output is closed when it finishes.
+        self._preopen_awaiting_stream = False
+        self._warned_zero_sink_latency = False
         self._forget_open()
         old = self._player
         if not isinstance(old, PlayoutPlayer):
@@ -2292,11 +2298,16 @@ class BridgeDaemon:
         task.add_done_callback(_done)
 
     def _on_stream_start(self, message) -> None:
-        player_cfg = getattr(getattr(message, "payload", message), "player", None)
+        payload = getattr(message, "payload", message)
+        player_cfg = getattr(payload, "player", None)
         if player_cfg is None:
             player_cfg = getattr(message, "player", None)
         if player_cfg is None:
-            self._on_stream_event("start")
+            # aiosendspin 13+ invokes stream_start listeners with player=None for
+            # non-player roles (e.g. artwork@v1 / visualizer@v1) while idle.
+            # Marking playing=True without a player stream leaves audio_streaming=False
+            # and triggers false zombie-playback restarts and skipped MA reconnects.
+            logger.debug("Ignoring stream/start without player payload")
             return
         codec = getattr(player_cfg, "codec", None)
         codec_name = str(getattr(codec, "value", codec or "PCM"))
@@ -2315,12 +2326,16 @@ class BridgeDaemon:
             if state == "opening":
                 # An output already being opened serves this stream too.
                 self._opening_discard = False
+                self._opening_from_start = True
             elif state == "ready":
                 self._first_arrival_lead_us = None
+                from_preopen = self._preopen_awaiting_stream
+                self._preopen_awaiting_stream = False
                 generation = self._player.stream_generation
                 self._player.start(fmt)
-                # A start that keeps the running output has no new start to describe.
-                if self._player.stream_generation != generation:
+                # A start that keeps a running output from an earlier stream has no new
+                # start to describe, but the first stream on a pre-opened output does.
+                if self._player.stream_generation != generation or from_preopen:
                     self._start_cost = {"output_open_ms": (_monotonic() - began) * 1000.0}
                     self._schedule_start_timing_line()
         # What this start held the loop for (chunks sent meanwhile wait unread).
@@ -2392,6 +2407,7 @@ class BridgeDaemon:
     def _expire_preopen(self) -> None:
         """No stream came while the output was held: close it so the speaker can idle out."""
         self._preopen_expiry = None
+        self._preopen_awaiting_stream = False
         player = self._player
         if player is None or not self._playout_active or not isinstance(player, PlayoutPlayer):
             return
@@ -2461,15 +2477,25 @@ class BridgeDaemon:
         self._open_retry_at = 0.0
         opened_ms = (_monotonic() - self._opening_began) * 1000.0
         preopened = self._opening_from_preopen
+        stream_attached = self._opening_from_start or bool(chunks)
         if isinstance(player, PlayoutPlayer):
             player.adopt_output(output, fmt, set_format=self._opening_set_format)
         else:
             player.adopt_output(output, fmt)
-        if preopened:
+        if preopened and not stream_attached:
             # Not this start's cost: the stream will find an open output (no open, no drop).
+            # Do not schedule a Stream start timing line while no stream has started.
+            self._preopen_awaiting_stream = True
             logger.info("playout output pre-opened in %.0f ms (no stream yet)", opened_ms)
-        else:
-            self._start_cost = {"output_open_ms": opened_ms}
+            return
+        self._preopen_awaiting_stream = False
+        if preopened:
+            logger.info(
+                "playout output pre-opened in %.0f ms (stream arrived during open, %d waiting chunk(s))",
+                opened_ms,
+                len(chunks),
+            )
+        self._start_cost = {"output_open_ms": opened_ms}
         if self._opening_from_start and self._start_cost is not None:
             self._start_cost["loop_block_ms"] = self._loop_block_ms
         self._schedule_start_timing_line()
@@ -2785,9 +2811,29 @@ class BridgeDaemon:
             ),
         )
         self._check_min_latency(report)
+        self._check_zero_sink_latency(pa_latency)
         if pa_latency is not None and self._args.compensate_output_latency:
             self._note_sink_lookahead(float(pa_latency["sink_ms"]))
         self._redeclare_lead()
+
+    def _check_zero_sink_latency(self, pa_latency: dict[str, float] | None) -> None:
+        if pa_latency is None or not is_bluez_sink_name(self._sink_name):
+            return
+        buffer_ms = float(pa_latency.get("buffer_ms", 0.0))
+        sink_ms = float(pa_latency.get("sink_ms", 0.0))
+        if sink_ms > 0.0:
+            self._warned_zero_sink_latency = False
+            return
+        if self._warned_zero_sink_latency or buffer_ms <= 0.0:
+            return
+        self._warned_zero_sink_latency = True
+        logger.warning(
+            "Bluetooth sink %s reports 0.0 ms sink latency (buffer %.1f ms) — the A2DP transport "
+            "or Bluetooth adapter may be stalled with no audible output; reconnect the speaker "
+            "or restart the Bluetooth adapter if audio is silent.",
+            self._sink_name,
+            buffer_ms,
+        )
 
     def _check_min_latency(self, report: dict[str, Any]) -> None:
         compensated = report.get("compensated_latency_ms")
