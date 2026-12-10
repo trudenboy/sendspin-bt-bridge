@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1-beta.1] - 2026-12-10
+
+### Added
+
+- Native Sendspin album artwork streaming, dynamic track color accents on player cards, relative ±10 s seek controls, native seek-range bounds, live stream indicator, playback speed display, multichannel group badges, and pairing code banner with one-click copy.
+- Full Grid and List player parity: comfortable Grid cards now include full transport, seek, queue, volume, and Bluetooth battery controls; collapsed List rows show track summary, paused Play/Pause, and pairing code badges, while expanded List rows add the Source-mode toggle; group chips offer a popover with native group volume, mute, and group switching.
+- Web UI quality-of-life additions: unauthenticated mode warning banner, timezone picker with search, guidance notification preferences, Home Assistant area mapping editor, first-run onboarding checklist, keyboard shortcuts, and expanded device detail drawer metadata.
+
+### Changed
+
+- Player playback metadata, track progress, artwork, buffering state, seek bounds, queue controls, and group/all playback commands now use the Sendspin protocol natively instead of falling back to the Music Assistant API.
+- Improved accessibility and ergonomics across dialogs, drawers, dropdowns, filter bars, and touch targets.
+
+### Removed
+
+- Removed legacy Music Assistant API fallbacks from individual player cards, progress bars, seek bounds, and group playback controls (sync-group management remains in the Groups view).
+
+### Fixed
+
+- Fixed native track progress stalling when server updates omit an explicit progress timestamp, and aligned elapsed-time ticking with variable playback speeds.
+
 ## [3.3.0-beta.1] - 2026-12-09
 
 ### Added
