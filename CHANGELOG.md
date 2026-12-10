@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1-beta.5] - 2026-12-10
+
+### Added
+
+- Per-device settings updates can now be saved directly from the web interface without resending the full bridge configuration.
+
+### Changed
+
+- Consolidated bridge configuration validation, defaults, and schema metadata into a single source of truth so settings forms and API responses stay consistent.
+- Hardened parent-to-daemon command validation and runtime state ownership across speakers, playback controls, and Music Assistant standby wake handling.
+
+### Fixed
+
+- Plain-text diagnostics reports now display the actual Music Assistant now-playing and sync-group member playback states instead of `?`.
+
 ## [3.3.1-beta.4] - 2026-12-10
 
 ### Added
@@ -7188,10 +7203,7 @@ Stable rollup of the rc.1 → rc.5 series. Headline theme: **multi-adapter corre
 - mDNS auto-discovery for Music Assistant server (`SENDSPIN_SERVER=auto`)
 - Config persistence via `/config/config.json`
 
-[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.3.0-beta.1...HEAD
-[3.3.0-beta.1]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.29...v3.3.0-beta.1
-[3.2.0-beta.29]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.28...v3.2.0-beta.29
-[3.2.0-beta.28]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.27...v3.2.0-beta.28
+[Unreleased]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.27...HEAD
 [3.2.0-beta.27]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.26...v3.2.0-beta.27
 [3.2.0-beta.26]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.25...v3.2.0-beta.26
 [3.2.0-beta.25]: https://github.com/trudenboy/sendspin-bt-bridge/compare/v3.2.0-beta.24...v3.2.0-beta.25
