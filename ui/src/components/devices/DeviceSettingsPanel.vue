@@ -6,7 +6,8 @@ import { useAudioStore } from '@/stores/audio'
 import { useBridgeStore } from '@/stores/bridge'
 import { useDeviceStore } from '@/stores/devices'
 import { useNotificationStore } from '@/stores/notifications'
-import { getConfig, saveConfig } from '@/api/config'
+import { getConfig } from '@/api/config'
+import { patchDeviceSettings, type PlayerSettingsPatch } from '@/api/devices'
 import { ApiError } from '@/api/client'
 import { SbButton, SbSpinner, SbToggle } from '@/kit'
 import SettingField from '@/components/settings/SettingField.vue'
@@ -38,7 +39,6 @@ const reversible = useReversibleActions()
 
 type Entry = Record<string, unknown>
 
-const config = ref<Record<string, unknown> | null>(null)
 const entry = ref<Entry | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -72,7 +72,6 @@ async function load() {
   try {
     const doc = (await getConfig()) as Record<string, unknown>
     const found = ((doc.players as Entry[] | undefined) ?? []).find((p) => p.id === configId.value)
-    config.value = doc
     // Deep copy: the backend is nested and edited in place.
     entry.value = found ? (JSON.parse(JSON.stringify(found)) as Entry) : null
   } catch (e) {
@@ -131,29 +130,15 @@ function flush() {
 }
 
 async function persist(batch: Map<string, unknown>, undoable: boolean) {
-  if (!config.value || !entry.value) return
+  if (!entry.value) return
   persisting.value = true
   try {
-    /*
-     * The bridge writes into the configuration while it runs (learned air
-     * latencies, calibrations, volumes). Saving the copy loaded when the panel
-     * opened would revert those, so the current document is fetched and only
-     * the fields changed here are applied to this speaker's entry.
-     */
-    const fresh = (await getConfig()) as Record<string, unknown>
-    // ``_effective_*`` is read-only display data and is dropped on save.
-    const players = ((fresh.players as Entry[] | undefined) ?? []).map((p) =>
-      p.id === configId.value ? (Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('_'))) as Entry) : p,
-    )
-    const target = players.find((p) => p.id === configId.value)
-    if (!target) throw new Error(t('drawer.config.notConfigured'))
+    const settings: Record<string, unknown> = {}
     for (const key of batch.keys()) {
       const v = getPath(entry.value, key)
-      setPath(target, key, v === null || v === '' ? undefined : v)
+      setPath(settings, key, v === undefined ? null : v)
     }
-    const doc = { ...fresh, players }
-    const result = await saveConfig(doc as never)
-    config.value = doc
+    const result = await patchDeviceSettings(props.device.id, settings as PlayerSettingsPatch)
     const restart = ((result?.reconfig ?? {}) as { restart_required?: unknown[] }).restart_required?.length
     if (restart) notifications.warning(t('settings.restartNeeded'))
     for (const key of batch.keys()) showSaved(key, undoable ? batch.get(key) : undefined, undoable)

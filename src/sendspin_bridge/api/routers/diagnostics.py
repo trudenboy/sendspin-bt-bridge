@@ -7,10 +7,10 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+import sendspin_bridge.application.system as sys_uc
 from sendspin_bridge.api.auth import auth_settings, client_id, require_principal
 from sendspin_bridge.api.errors import PROBLEM_RESPONSES
 from sendspin_bridge.application import calibration as cal
-from sendspin_bridge.application import config as cfg
 from sendspin_bridge.application import diagnostics as diag
 from sendspin_bridge.application.jobs import Job
 
@@ -77,12 +77,12 @@ def run_check(check_key: str, body: CheckIn | None = None) -> dict[str, Any]:
 
 @router.get("/diagnostics/logs", response_model=dict[str, Any], tags=["diagnostics"], summary="Service log")
 def logs(lines: int = 150) -> dict[str, Any]:
-    return cfg.service_logs(lines)
+    return sys_uc.service_logs(lines)
 
 
 @router.get("/diagnostics/logs.txt", response_class=Response, tags=["diagnostics"], summary="Service log as a file")
 def logs_txt() -> Response:
-    text, filename = cfg.service_logs_text()
+    text, filename = sys_uc.service_logs_text()
     return _attachment(text, filename, "text/plain")
 
 
@@ -90,7 +90,7 @@ def logs_txt() -> Response:
     "/diagnostics/version", response_model=dict[str, Any], tags=["diagnostics"], summary="Version and dependencies"
 )
 def version() -> dict[str, Any]:
-    return cfg.version_info()
+    return sys_uc.version_info()
 
 
 @router.get(
@@ -201,12 +201,12 @@ class UpdateApplyIn(BaseModel):
 
 @router.get("/updates", response_model=dict[str, Any], tags=["updates"], summary="Update availability and method")
 def updates() -> dict[str, Any]:
-    return cfg.update_info()
+    return sys_uc.update_info()
 
 
 @router.post("/updates/check", status_code=202, response_model=Job, tags=["updates"], summary="Check GitHub now")
 def check(body: UpdateCheckIn | None = None) -> Job:
-    return cfg.start_update_check(body.channel if body else None)
+    return sys_uc.start_update_check(body.channel if body else None)
 
 
 @router.post(
@@ -217,7 +217,7 @@ def check(body: UpdateCheckIn | None = None) -> Job:
     summary="Install (LXC / bare metal)",
 )
 def apply(body: UpdateApplyIn | None = None) -> dict[str, Any]:
-    return cfg.apply_update(channel=body.channel if body else None, ref=body.ref if body else None)
+    return sys_uc.apply_update(channel=body.channel if body else None, ref=body.ref if body else None)
 
 
 # -- hooks --------------------------------------------------------------------

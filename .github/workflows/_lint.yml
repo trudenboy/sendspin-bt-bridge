@@ -76,6 +76,9 @@ jobs:
         # The SPA's typed client is generated from ui/openapi.json.
         run: uv run python scripts/export_openapi.py --check
 
+      - name: Verify config schema.json matches Pydantic models
+        run: uv run python scripts/export_config_schema.py --check
+
       - name: Verify uv.lock is in sync with pyproject.toml
         run: uv lock --check
 

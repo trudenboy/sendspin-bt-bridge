@@ -281,7 +281,7 @@ def test_read_log_lines_docker_uses_root_logger_ring_buffer(monkeypatch):
     import subprocess
     from collections import deque
 
-    import sendspin_bridge.application.config as mod
+    import sendspin_bridge.application.system as mod
     import sendspin_bridge.bridge.client as client_mod
 
     monkeypatch.setattr(mod, "_detect_runtime", lambda: "docker")
@@ -548,12 +548,12 @@ def test_api_bugreport_redacts_oauth_tokens_and_runtime_state(client, monkeypatc
 
 
 def test_api_version_includes_runtime_dependency_versions(client, monkeypatch):
-    import sendspin_bridge.application.config as api_config_mod
+    import sendspin_bridge.application.system as api_system_mod
     from sendspin_bridge.config import CONFIG_SCHEMA_VERSION
     from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
 
     monkeypatch.setattr(
-        api_config_mod,
+        api_system_mod,
         "get_runtime_dependency_versions",
         lambda: {"sendspin": "5.3.1", "aiosendspin": "4.3.0", "av": "15.0.0"},
     )
@@ -1011,10 +1011,10 @@ def test_sync_ha_options_includes_manual_ports_when_set(monkeypatch):
 
 
 def test_api_ha_areas_returns_bridge_suggestions_and_adapter_matches(client, monkeypatch):
-    import sendspin_bridge.application.config as api_config_mod
+    import sendspin_bridge.application.system as api_system_mod
 
     monkeypatch.setattr(
-        api_config_mod,
+        api_system_mod,
         "fetch_ha_area_catalog",
         lambda ha_token, include_devices, adapters: {
             "source": "ingress_token",
@@ -1049,11 +1049,11 @@ def test_api_ha_areas_returns_bridge_suggestions_and_adapter_matches(client, mon
 
 
 def test_api_ha_areas_returns_helper_error(client, monkeypatch):
-    import sendspin_bridge.application.config as api_config_mod
+    import sendspin_bridge.application.system as api_system_mod
     from sendspin_bridge.services.ha.ha_core_api import HaCoreApiError
 
     monkeypatch.setattr(
-        api_config_mod,
+        api_system_mod,
         "fetch_ha_area_catalog",
         lambda ha_token, include_devices, adapters: (_ for _ in ()).throw(HaCoreApiError("HA unavailable")),
     )

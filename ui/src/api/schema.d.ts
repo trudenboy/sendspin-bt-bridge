@@ -956,7 +956,7 @@ export interface paths {
         head?: never;
         /**
          * Change a speaker's settings
-         * @description Enable or disable the speaker, and/or opt it out of (or back into) playout sync.
+         * @description Enable/disable, opt in/out of playout sync, or partially patch this player's settings.
          */
         patch: operations["patch_device_api_v1_devices__device_id__patch"];
         trace?: never;
@@ -2672,7 +2672,6 @@ export interface components {
             /**
              * Auth Tokens
              * @description Long-lived API bearer tokens used by the HA custom_component. Plaintext tokens are returned only at issuance — the persisted form stores PBKDF2-SHA256 hashes.
-             * @default []
              */
             AUTH_TOKENS?: components["schemas"]["AUTHTOKEN"][] | null;
             /**
@@ -2689,7 +2688,6 @@ export interface components {
             /**
              * Bluetooth Adapters
              * @description List of Bluetooth adapter configurations.
-             * @default []
              */
             BLUETOOTH_ADAPTERS?: components["schemas"]["BluetoothAdapter"][] | null;
             /**
@@ -2743,7 +2741,7 @@ export interface components {
             /**
              * Bt Max Reconnect Fails
              * @description Max consecutive reconnect failures before giving up. 0 = unlimited.
-             * @default 0
+             * @default 5
              */
             BT_MAX_RECONNECT_FAILS?: number | null;
             /**
@@ -2802,7 +2800,6 @@ export interface components {
             /**
              * Ha Adapter Area Map
              * @description Manual mapping of adapter MAC → Home Assistant area.
-             * @default {}
              */
             HA_ADAPTER_AREA_MAP?: {
                 [key: string]: components["schemas"]["AdapterArea"];
@@ -2828,7 +2825,9 @@ export interface components {
              *         "username": ""
              *       },
              *       "rest": {
+             *         "advertise_host": "",
              *         "advertise_mdns": true,
+             *         "advertise_port": 0,
              *         "supervisor_pair": true
              *       }
              *     }
@@ -2980,7 +2979,6 @@ export interface components {
             /**
              * Sendspin Sources
              * @description Saved local audio inputs that can feed the source. Bluetooth source bonds come from BlueZ and are not stored here.
-             * @default []
              */
             SENDSPIN_SOURCES?: components["schemas"]["SourceConfigEntry"][] | null;
             /**
@@ -3020,7 +3018,6 @@ export interface components {
             /**
              * Trusted Proxies
              * @description Additional trusted proxy IP addresses for X-Forwarded-For.
-             * @default []
              */
             TRUSTED_PROXIES?: string[] | null;
             /**
@@ -3854,6 +3851,8 @@ export interface components {
              * @description false runs this speaker the way it worked before playout sync; true follows the bridge setting.
              */
             playout_sync_enabled?: boolean | null;
+            /** @description Partial update of this player's configuration entry; omitted fields stay untouched and null resets optional fields. */
+            settings?: components["schemas"]["PlayerSettingsPatch"] | null;
         };
         /**
          * DevicePatchOut
@@ -3867,11 +3866,20 @@ export interface components {
              * @description Sent when ``enabled`` was changed.
              */
             enabled?: boolean | null;
+            /** @description Persisted player configuration entry after ``settings`` patch. */
+            player?: components["schemas"]["Player"] | null;
             /**
              * Playout Sync Enabled
              * @description Sent when the opt-out was changed.
              */
             playout_sync_enabled?: boolean | null;
+            /**
+             * Reconfig
+             * @description Reconfiguration actions applied by the patch.
+             */
+            reconfig?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Restart Required
              * @description Sent with ``enabled``.
@@ -4355,7 +4363,10 @@ export interface components {
              */
             volume: number;
         };
-        /** HAINTEGRATION */
+        /**
+         * HAINTEGRATION
+         * @description Home Assistant integration: MQTT discovery (transport B) and/or mDNS-advertised REST surface for the custom_component (transport A1). Bridge-only entities — never duplicates Music Assistant's media_player.<name>.
+         */
         HAINTEGRATION: {
             /**
              * Enabled
@@ -4655,7 +4666,10 @@ export interface components {
         };
         /**
          * Mode
-         * @description Transport selector — pick exactly one. ``both`` was removed in v2.65.0-rc.3 because it caused duplicate HA entities; legacy stored values are normalised to ``mqtt`` on load.
+         * @description Transport selector — pick exactly one.
+         *
+         *     ``both`` was removed in v2.65.0-rc.3 because it caused duplicate HA entities;
+         *     legacy stored values are normalised to ``mqtt`` on load.
          * @enum {string}
          */
         Mode: "off" | "mqtt" | "rest";
@@ -4664,11 +4678,13 @@ export interface components {
             /**
              * Broker
              * @description Broker host or 'auto' (Supervisor MQTT add-on auto-detect).
+             * @default auto
              */
             broker?: string | null;
             /**
              * Client Id
              * @description Optional MQTT client_id; empty = auto-derived from bridge_id.
+             * @default
              */
             client_id?: string | null;
             /**
@@ -4676,7 +4692,10 @@ export interface components {
              * @default homeassistant
              */
             discovery_prefix?: string | null;
-            /** Password */
+            /**
+             * Password
+             * @default
+             */
             password?: string | null;
             /**
              * Port
@@ -4688,7 +4707,10 @@ export interface components {
              * @default false
              */
             tls?: boolean | null;
-            /** Username */
+            /**
+             * Username
+             * @default
+             */
             username?: string | null;
         } & {
             [key: string]: unknown;
@@ -4881,6 +4903,63 @@ export interface components {
             warm_hold_seconds?: number | null;
         } & {
             [key: string]: unknown;
+        };
+        /** PlayerBackendPatch */
+        PlayerBackendPatch: {
+            /**
+             * Adapter
+             * @description Bluetooth adapter id or MAC for bluetooth_a2dp players.
+             */
+            adapter?: string | null;
+            /**
+             * Sink
+             * @description PulseAudio/PipeWire sink name for pulse_sink players.
+             */
+            sink?: string | null;
+        };
+        /** PlayerSettingsPatch */
+        PlayerSettingsPatch: {
+            /** Allow Call Mode */
+            allow_call_mode?: boolean | null;
+            backend?: components["schemas"]["PlayerBackendPatch"] | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Idle Disconnect Minutes */
+            idle_disconnect_minutes?: number | null;
+            /** Idle Mode */
+            idle_mode?: ("default" | "power_save" | "auto_disconnect" | "keep_alive") | null;
+            /** Keep Alive Method */
+            keep_alive_method?: ("infrasound" | "silence" | "none") | null;
+            /** Keepalive Interval */
+            keepalive_interval?: number | null;
+            /** Listen Host */
+            listen_host?: string | null;
+            /** Listen Port */
+            listen_port?: number | null;
+            /** Min Buffer Ms */
+            min_buffer_ms?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Playout Sync Enabled */
+            playout_sync_enabled?: boolean | null;
+            /** Power Save Delay Minutes */
+            power_save_delay_minutes?: number | null;
+            /** Preferred Format */
+            preferred_format?: string | null;
+            /** Required Lead Time Ms */
+            required_lead_time_ms?: number | null;
+            /** Room Id */
+            room_id?: string | null;
+            /** Room Name */
+            room_name?: string | null;
+            /** Start In Standby */
+            start_in_standby?: boolean | null;
+            /** Static Delay Ms */
+            static_delay_ms?: number | null;
+            /** Volume Controller */
+            volume_controller?: ("pa" | "sendspin") | null;
+            /** Warm Hold Seconds */
+            warm_hold_seconds?: number | null;
         };
         /**
          * PlayoutTiming

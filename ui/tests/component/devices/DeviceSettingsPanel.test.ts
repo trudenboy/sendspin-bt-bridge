@@ -23,6 +23,7 @@ vi.mock('@/api/config', () => ({
 vi.mock('@/api/devices', () => ({
   setDeviceEnabled: vi.fn(),
   setDevicePlayoutSync: vi.fn().mockResolvedValue({ playout_sync_enabled: true }),
+  patchDeviceSettings: vi.fn().mockResolvedValue({ player: {}, reconfig: {} }),
 }))
 
 vi.mock('@/api/audio', () => ({

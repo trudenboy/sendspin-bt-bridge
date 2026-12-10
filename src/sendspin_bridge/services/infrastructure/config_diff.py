@@ -14,176 +14,46 @@ from enum import Enum
 from typing import Any
 
 from sendspin_bridge.config import effective_playout_mode
+from sendspin_bridge.config.model import HAINTEGRATION, Mqtt, Rest, bridge_fields_by_scope, player_fields_by_scope
 from sendspin_bridge.config.players import BLUETOOTH, device_entries, player_to_device_entry
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Field classification
+# Field classification (derived from config/model.py & config/players.py)
 # ---------------------------------------------------------------------------
 
-# Per-device fields that can be applied via IPC / parent-state update without
-# restarting the subprocess.
-_DEVICE_HOT_FIELDS: frozenset[str] = frozenset(
-    {
-        "static_delay_ms",
-        "static_delay_source",
-        "static_delay_calibrated_at",
-        "static_delay_codec",
-        "required_lead_time_ms",
-        "min_buffer_ms",
-        "idle_mode",
-        "warm_hold_seconds",
-        "start_in_standby",
-        "idle_disconnect_minutes",
-        "power_save_delay_minutes",
-        "keepalive_enabled",
-        "keepalive_interval",
-        "room_id",
-        "room_name",
-        # Read by the headset profile service on its next microphone use.
-        "allow_call_mode",
-    }
-)
+_DEVICE_HOT_FIELDS: frozenset[str] = player_fields_by_scope("hot")
+_DEVICE_WARM_FIELDS: frozenset[str] = player_fields_by_scope("warm")
+_GLOBAL_BROADCAST_FIELDS: frozenset[str] = bridge_fields_by_scope("broadcast")
+_GLOBAL_RESTART_FIELDS: frozenset[str] = bridge_fields_by_scope("global_restart")
+_RESTART_REQUIRED_FIELDS: frozenset[str] = bridge_fields_by_scope("restart_required")
 
-# Per-device fields that require a subprocess warm-restart.
-_DEVICE_WARM_FIELDS: frozenset[str] = frozenset(
-    {
-        "player_name",
-        "listen_port",
-        "listen_host",
-        "preferred_format",
-        "adapter",
-        "volume_controller",
-        # Per-player opt-out of the playout sync engine: the daemon is spawned
-        # with another playout mode.
-        "playout_sync_enabled",
-        # ``backend.sink`` of a non-Bluetooth player: the daemon is spawned
-        # with ``PULSE_SINK`` set to it.
-        "sink",
-    }
-)
+# Retired keys removed in earlier versions remain ignored so old config files do
+# not emit spurious reconfig actions on save.
+_RETIRED_IGNORED_FIELDS: frozenset[str] = frozenset({"VOLUME_VIA_MA", "MUTE_VIA_MA", "MA_WEBSOCKET_MONITOR"})
+_IGNORED_FIELDS: frozenset[str] = bridge_fields_by_scope("ignored") | _RETIRED_IGNORED_FIELDS
 
-# Global keys that can be pushed to all running clients without a restart.
-_GLOBAL_BROADCAST_FIELDS: frozenset[str] = frozenset(
-    {
-        "LOG_LEVEL",
-        "HA_AREA_NAME_ASSIST_ENABLED",
-        "HA_ADAPTER_AREA_MAP",
-        "DUPLICATE_DEVICE_CHECK",
-    }
-)
-
-# Global keys that require a warm-restart of every active subprocess.
-_GLOBAL_RESTART_FIELDS: frozenset[str] = frozenset(
-    {
-        "SENDSPIN_SERVER",
-        "SENDSPIN_PORT",
-        "SENDSPIN_PAIRING",
-        "SENDSPIN_OWN_SERVER_ONLY",
-        "BRIDGE_NAME",
-        "PULSE_LATENCY_MSEC",
-        "PLAYOUT_SYNC",
-        "PREFER_SBC_CODEC",
-        "BT_CHECK_INTERVAL",
-        "BT_MAX_RECONNECT_FAILS",
-        "BT_CHURN_THRESHOLD",
-        "BT_CHURN_WINDOW",
-        "DISABLE_PA_RESCUE_STREAMS",
-        "BASE_LISTEN_PORT",
-        # Read by each daemon at spawn.
-        "COMPENSATE_OUTPUT_LATENCY",
-        "PLAYOUT_DIAG",
-    }
-)
-
-# Global keys that genuinely require a bridge process restart (Flask-bound,
-# auth secrets, session machinery).
-_RESTART_REQUIRED_FIELDS: frozenset[str] = frozenset(
-    {
-        # MA connection settings: the broadcast handler doesn't re-init the MA
-        # runtime, so these only take effect after a restart.  Classifying them
-        # here stops the UI reporting a no-op as "applied live".
-        "MA_API_URL",
-        "MA_API_TOKEN",
-        # Read when a player first starts; a running one has had its turn.
-        "PULSE_SINK_RESET_ON_START",
-        "MA_AUTO_SILENT_AUTH",
-        "WEB_HOST",
-        "WEB_PORT",
-        "AUTH_ENABLED",
-        "AUTH_PASSWORD_HASH",
-        "SECRET_KEY",
-        "SESSION_TIMEOUT_HOURS",
-        "BRUTE_FORCE_PROTECTION",
-        "BRUTE_FORCE_MAX_ATTEMPTS",
-        "BRUTE_FORCE_WINDOW_MINUTES",
-        "BRUTE_FORCE_LOCKOUT_MINUTES",
-        "TRUSTED_PROXIES",
-        "TZ",
-        "EXPERIMENTAL_A2DP_SINK_RECOVERY_DANCE",
-        "EXPERIMENTAL_PA_MODULE_RELOAD",
-        "EXPERIMENTAL_ADAPTER_AUTO_RECOVERY",
-        # Decides at start which monitor path owns the HCI socket (R-17).
-        "EXPERIMENTAL_AIR_SENSOR",
-    }
-)
-
-# Keys that are pure runtime state and never trigger any action.
-_IGNORED_FIELDS: frozenset[str] = frozenset(
-    {
-        "PLAYER_STATE",
-        "CONFIG_SCHEMA_VERSION",
-        "MA_AUTH_PROVIDER",
-        "MA_USERNAME",
-        "MA_TOKEN_INSTANCE_HOSTNAME",
-        "MA_TOKEN_LABEL",
-        "MA_ACCESS_TOKEN",
-        "MA_REFRESH_TOKEN",
-        "BLUETOOTH_ADAPTERS",
-        "UPDATE_CHANNEL",
-        # Web UI preference only.
-        "SHOW_TECHNICAL_DETAILS",
-        "AUTO_UPDATE",
-        "CHECK_UPDATES",
-        "SMOOTH_RESTART",
-        "STARTUP_BANNER_GRACE_SECONDS",
-        "RECOVERY_BANNER_GRACE_SECONDS",
-        # Removed in 2.62.0-rc.8: bridge no longer proxies volume / mute
-        # through MA — sendspin's PulseVolumeController.start_monitoring
-        # pushes external sink changes to MA directly, so the toggles are
-        # obsolete.  Listed here so old config.json files don't trigger
-        # spurious reconfig actions on save.  MA_WEBSOCKET_MONITOR was
-        # removed in 3.3.1-beta.2: MaMonitor always runs whenever MA API
-        # credentials are configured.
-        "VOLUME_VIA_MA",
-        "MUTE_VIA_MA",
-        "MA_WEBSOCKET_MONITOR",
-        # v2.65.0 — token list mutated only via /api/auth/tokens routes.
-        # Treat like MA_ACCESS_TOKEN: a /api/config save that round-trips
-        # the list must not produce any reconfig action.
-        "AUTH_TOKENS",
-    }
-)
-
-
-# v2.65.0 — HA integration namespace classification.  Nested dict; each
-# leaf maps to one of the buckets below.  All produce a single
-# HA_INTEGRATION_LIFECYCLE action so the orchestrator can route to a
-# dedicated handler (no client subprocess involvement).
 _HA_INTEGRATION_LIFECYCLE_PATHS: frozenset[str] = frozenset(
     {
-        "enabled",
-        "mode",
-        "mqtt.broker",
-        "mqtt.port",
-        "mqtt.username",
-        "mqtt.password",
-        "mqtt.discovery_prefix",
-        "mqtt.tls",
-        "mqtt.client_id",
-        "rest.advertise_mdns",
-        "rest.supervisor_pair",
+        *(
+            name
+            for name, info in HAINTEGRATION.model_fields.items()
+            if isinstance(info.json_schema_extra, dict)
+            and info.json_schema_extra.get("x-reconfig-scope") == "ha_integration"
+        ),
+        *(
+            f"mqtt.{name}"
+            for name, info in Mqtt.model_fields.items()
+            if isinstance(info.json_schema_extra, dict)
+            and info.json_schema_extra.get("x-reconfig-scope") == "ha_integration"
+        ),
+        *(
+            f"rest.{name}"
+            for name, info in Rest.model_fields.items()
+            if isinstance(info.json_schema_extra, dict)
+            and info.json_schema_extra.get("x-reconfig-scope") == "ha_integration"
+        ),
     }
 )
 

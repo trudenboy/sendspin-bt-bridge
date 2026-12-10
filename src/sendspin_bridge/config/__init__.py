@@ -13,9 +13,7 @@ import logging
 import os
 import re
 import secrets as _secrets
-import shutil
 import socket as _socket
-import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -34,6 +32,7 @@ from sendspin_bridge.config.migration import (
     normalize_update_channel,
     resolve_device_room_context,
 )
+from sendspin_bridge.config.model import default_config_dict
 from sendspin_bridge.config.network import (  # noqa: F401
     DEFAULT_LISTEN_PORT_BASE,
     DEFAULT_WEB_HOST,
@@ -102,133 +101,7 @@ __all__ = [
     "write_config_file",
 ]
 
-DEFAULT_CONFIG = {
-    "CONFIG_SCHEMA_VERSION": CONFIG_SCHEMA_VERSION,
-    "SENDSPIN_SERVER": "auto",
-    # 8927 matches Music Assistant's upstream Sendspin provider default
-    # (`ws://<ma-host>:8927/sendspin`).  The bridge shipped 9000 historically
-    # before MA settled on 8927; existing configs with `SENDSPIN_PORT: 9000`
-    # are preserved and the port-probe auto-shifts to 8927 at runtime.
-    "SENDSPIN_PORT": 8927,
-    "SENDSPIN_PAIRING": False,
-    "SENDSPIN_OWN_SERVER_ONLY": True,
-    "WEB_HOST": None,
-    "WEB_PORT": None,
-    "BASE_LISTEN_PORT": None,
-    "BRIDGE_NAME": "",
-    "players": [],
-    "PLAYER_STATE": {},
-    "BLUETOOTH_ADAPTERS": [],
-    "HA_AREA_NAME_ASSIST_ENABLED": False,
-    "HA_ADAPTER_AREA_MAP": {},
-    "TZ": "Australia/Melbourne",
-    "PULSE_LATENCY_MSEC": 600,
-    # BT playout sync engine (see the playout sync spec): off = 3.1.0-beta.5 behaviour.
-    "PLAYOUT_SYNC": "off",
-    # Air sensor (docs/plans/2026-10-28-air-sensor-design.md): measures when audio leaves over the air;
-    # observes in measure mode, corrects placement in loop mode.  Needs PLAYOUT_SYNC=measure or loop; a change needs a bridge restart.
-    "EXPERIMENTAL_AIR_SENSOR": False,
-    "PREFER_SBC_CODEC": False,
-    "BT_CHECK_INTERVAL": 10,
-    # v2.70.0-rc.2 (#263) — was 0 (unlimited) prior; new default is 5 so
-    # never-paired devices stop pinning the reconnect loop indefinitely.
-    # `config/migration.py` upgrades existing configs that still carry 0
-    # to 5 on first load. Operators who want unlimited can set this back
-    # to 0 explicitly after upgrade.
-    "BT_MAX_RECONNECT_FAILS": 5,
-    "BT_CHURN_THRESHOLD": 0,
-    "BT_CHURN_WINDOW": 300.0,
-    "AUTH_ENABLED": False,
-    "SESSION_TIMEOUT_HOURS": 24,
-    "BRUTE_FORCE_PROTECTION": True,
-    "BRUTE_FORCE_MAX_ATTEMPTS": 5,
-    "BRUTE_FORCE_WINDOW_MINUTES": 1,
-    "BRUTE_FORCE_LOCKOUT_MINUTES": 5,
-    "STARTUP_BANNER_GRACE_SECONDS": 5,
-    "RECOVERY_BANNER_GRACE_SECONDS": 15,
-    "AUTH_PASSWORD_HASH": "",
-    "SECRET_KEY": "",
-    "LOG_LEVEL": "INFO",
-    "MA_API_URL": "",
-    "MA_API_TOKEN": "",
-    "MA_AUTH_PROVIDER": "",
-    "MA_USERNAME": "",
-    "MA_TOKEN_INSTANCE_HOSTNAME": "",
-    "MA_TOKEN_LABEL": "",
-    "MA_ACCESS_TOKEN": "",
-    "MA_REFRESH_TOKEN": "",
-    "MA_AUTO_SILENT_AUTH": True,
-    "MA_ADDON_SLUG": "",
-    "SMOOTH_RESTART": True,
-    "UPDATE_CHANNEL": DEFAULT_UPDATE_CHANNEL,
-    "AUTO_UPDATE": False,
-    "CHECK_UPDATES": True,
-    "DISABLE_PA_RESCUE_STREAMS": False,
-    # Take the PulseAudio buffer's latency out of the schedule (3.1.0-beta.7).
-    "COMPENSATE_OUTPUT_LATENCY": True,
-    # Let the sink provide its audio clock so its rate is logged.
-    "PLAYOUT_DIAG": False,
-    # Experimental and off by default: a phone paired to the bridge becomes a
-    # Sendspin source players can play (#563).
-    "SENDSPIN_SOURCE": False,
-    "SENDSPIN_SOURCE_TARGET": None,
-    "SENDSPIN_SOURCES": [],
-    "SENDSPIN_SOURCE_ACTIVE": None,
-    # Per-input gain/mute for the source feed, keyed by source input id.
-    "SENDSPIN_SOURCE_INPUT_STATE": {},
-    "PULSE_SINK_RESET_ON_START": False,
-    "DUPLICATE_DEVICE_CHECK": True,
-    "TRUSTED_PROXIES": [],
-    # #476: an Echo-style speaker lands on a2dp_source without this (bluez/bluez#1898).
-    "EXPERIMENTAL_A2DP_SINK_RECOVERY_DANCE": True,
-    "EXPERIMENTAL_PA_MODULE_RELOAD": False,
-    "EXPERIMENTAL_ADAPTER_AUTO_RECOVERY": False,
-    # Periodic live-RSSI refresh for connected speakers (mgmt opcode 0x0031).
-    # On by default since v2.64.0 — feature has been stable since
-    # 2.63.0-rc.8.  The refresh tick adds one mgmt round-trip per
-    # connected device every 5 s gated by the shared bt_operation_lock;
-    # value semantics are platform-specific (BR/EDR returns delta from
-    # the controller's Golden Receive Power Range, LE returns absolute
-    # dBm) — the device card normalises both to a single coloured chip.
-    # Legacy key ``EXPERIMENTAL_RSSI_BADGE`` is migrated transparently.
-    "RSSI_BADGE": True,
-    # Web UI default for the technical chips and rows (Δ dB, re-anchors,
-    # Playout, server ID, advanced fields). A browser's own choice wins.
-    # Off for a new install, on for one that already had speakers: see
-    # ``migrate_config_payload`` and ``update_config``.
-    "SHOW_TECHNICAL_DETAILS": False,
-    # v2.65.0 — Home Assistant integration.  Two transports share one
-    # config namespace; ``mode`` selects which is active.  See
-    # ``services/ha_mqtt_publisher.py`` (B-path) and the
-    # ``custom_components/sendspin_bridge/`` HACS integration (A1-path).
-    # ``mqtt.broker == "auto"`` triggers Supervisor-side auto-detect of
-    # the Mosquitto add-on (see ``services.ha_addon.get_mqtt_addon_credentials``).
-    "HA_INTEGRATION": {
-        "enabled": False,
-        "mode": "off",  # off | mqtt | rest  (rc.1/rc.2 "both" coerced to mqtt at load)
-        "mqtt": {
-            "broker": "auto",
-            "port": 1883,
-            "username": "",
-            "password": "",
-            "discovery_prefix": "homeassistant",
-            "tls": False,
-            "client_id": "",
-        },
-        "rest": {
-            "advertise_mdns": True,
-            "supervisor_pair": True,
-            # Optional explicit overrides for setups behind a reverse proxy
-            # or NAT — empty / 0 means "auto-resolve from hostname / web port".
-            "advertise_host": "",
-            "advertise_port": 0,
-        },
-    },
-    # Long-lived API tokens (Bearer auth) used by the HA custom_component.
-    # Each entry: {"id", "token_hash", "label", "created", "last_used"}.
-    # Plain tokens are returned once at issuance and never persisted.
-    "AUTH_TOKENS": [],
-}
+DEFAULT_CONFIG = default_config_dict(update_channel=DEFAULT_UPDATE_CHANNEL, schema_version=CONFIG_SCHEMA_VERSION)
 
 logger = logging.getLogger(__name__)
 
@@ -270,26 +143,10 @@ class ConfigMigrationResult:
     needs_persist: bool = False
 
 
-def _backup_corrupt_config() -> Path | None:
-    """Create a best-effort backup of a corrupt config file for later recovery."""
-    if not CONFIG_FILE.exists():
-        return None
+def _store(config_file: Path | None = None):
+    from sendspin_bridge.config.store import ConfigStore
 
-    backup_path = CONFIG_DIR / f"{CONFIG_FILE.name}.corrupt-{int(time.time() * 1000)}"
-    try:
-        shutil.copy2(CONFIG_FILE, backup_path)
-        return backup_path
-    except OSError as exc:
-        logger.error("Could not back up corrupt config %s: %s", CONFIG_FILE, exc)
-        return None
-
-
-def _read_raw_config_file() -> dict[str, Any]:
-    with open(CONFIG_FILE) as f:
-        data = json.load(f)
-    if not isinstance(data, dict):
-        raise ValueError("Config file must contain a JSON object")
-    return data
+    return ConfigStore(CONFIG_FILE if config_file is None else config_file)
 
 
 def _filter_allowed_config_keys(config: dict[str, Any]) -> dict[str, Any]:
@@ -349,25 +206,8 @@ def migrate_config_payload(config: dict[str, Any]) -> ConfigMigrationResult:
 def write_config_file(
     config: dict[str, Any], *, config_file: Path | None = None, config_dir: Path | None = None
 ) -> None:
-    # CRITICAL: Config persistence — atomic write via tempfile + os.replace().
-    # fsync ensures data reaches disk before replacing the original file.
-    target_file = CONFIG_FILE if config_file is None else config_file
-    target_dir = CONFIG_DIR if config_dir is None else config_dir
-    target_dir.mkdir(parents=True, exist_ok=True)
-    tmp_f = tempfile.NamedTemporaryFile(dir=str(target_dir), delete=False, mode="w", suffix=".tmp")  # noqa: SIM115
-    try:
-        json.dump(config, tmp_f, indent=2)
-        tmp_f.flush()
-        os.fsync(tmp_f.fileno())
-        tmp_f.close()
-        os.replace(tmp_f.name, str(target_file))
-    except BaseException:
-        tmp_f.close()
-        try:
-            os.unlink(tmp_f.name)
-        except OSError:
-            pass
-        raise
+    """Atomically write *config* through :class:`ConfigStore`."""
+    _store(config_file).write(config)
 
 
 def get_config_migration_error() -> str | None:
@@ -490,9 +330,8 @@ def save_player_volume(player_id: str | None, volume: int) -> None:
 def load_player_volume(player_id: str) -> int | None:
     """The saved volume (0–100) of the player with *player_id*, read from disk."""
     try:
-        with config_lock, open(CONFIG_FILE) as f:
-            cfg = json.load(f)
-    except (OSError, json.JSONDecodeError, ValueError):
+        cfg = _store().read_stored()
+    except (OSError, ValueError):
         return None
     all_state = cfg.get("PLAYER_STATE") if isinstance(cfg, dict) else None
     state = all_state.get(player_id) if isinstance(all_state, dict) else None
@@ -512,9 +351,8 @@ def load_source_input_state(source_id: str) -> dict[str, Any]:
     if not source_id:
         return {}
     try:
-        with config_lock, open(CONFIG_FILE) as f:
-            cfg = json.load(f)
-    except (OSError, json.JSONDecodeError, ValueError):
+        cfg = _store().read_stored()
+    except (OSError, ValueError):
         return {}
     entries = cfg.get("SENDSPIN_SOURCE_INPUT_STATE") if isinstance(cfg, dict) else None
     entry = entries.get(source_id) if isinstance(entries, dict) else None
@@ -722,9 +560,8 @@ def load_player_state_for_mac(mac: str) -> dict:
     from sendspin_bridge.config.players import find_player_by_mac
 
     try:
-        with config_lock, open(CONFIG_FILE) as f:
-            cfg = json.load(f)
-    except (OSError, json.JSONDecodeError, ValueError):
+        cfg = _store().read_stored()
+    except (OSError, ValueError):
         return {}
     if not isinstance(cfg, dict):
         return {}
@@ -811,14 +648,13 @@ def load_config() -> dict:
     global _config_migration_error
     result = copy.deepcopy(DEFAULT_CONFIG)
     has_explicit_ha_area_name_assist = False
+    store = _store()
 
     if CONFIG_FILE.exists():
         try:
-            with config_lock:
-                raw = CONFIG_FILE.read_bytes()
-            saved_config = json.loads(raw)
-            if not isinstance(saved_config, dict):
-                raise ValueError("Config file must contain a JSON object")
+            saved_config = store.read_stored(backup_corrupt=True)
+            if saved_config is None:
+                saved_config = {}
             try:
                 migrated = migrate_config_payload(saved_config)
             except Exception as exc:  # a migration bug must not cost the operator their settings
@@ -839,35 +675,8 @@ def load_config() -> dict:
             for issue in migrated.warnings:
                 logger.info("%s", issue.message)
             _log_config_load("Loaded config from %s", CONFIG_FILE)
-        except json.JSONDecodeError as e:
-            backup_path = _backup_corrupt_config()
-            if backup_path is not None:
-                logger.error(
-                    "Config file %s is corrupted (%s); backup saved to %s; using defaults",
-                    CONFIG_FILE,
-                    e,
-                    backup_path,
-                )
-            else:
-                logger.error("Config file %s is corrupted (%s); using defaults", CONFIG_FILE, e)
-            _needs_migration = False
-        except ValueError as e:
-            # A file that parses into something that is not an object — a
-            # list, a string, ``null`` — is corruption just as much as one
-            # that does not parse at all.  It used to be warned about and
-            # dropped, so the next write replaced the operator's settings
-            # with defaults and left nothing to recover from.
-            backup_path = _backup_corrupt_config()
-            if backup_path is not None:
-                logger.error(
-                    "Config file %s is unusable (%s); backup saved to %s; using defaults",
-                    CONFIG_FILE,
-                    e,
-                    backup_path,
-                )
-            else:
-                logger.error("Config file %s is unusable (%s); using defaults", CONFIG_FILE, e)
-            _needs_migration = False
+        except ValueError:
+            pass
         except OSError as e:
             logger.warning("Error loading config: %s, using defaults", e)
         else:

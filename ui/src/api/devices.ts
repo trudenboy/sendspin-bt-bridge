@@ -1,5 +1,8 @@
 /* Commands on one bridge speaker, addressed by its stable device id. */
 import { api, unwrap } from './client'
+import type { components } from './schema'
+
+export type PlayerSettingsPatch = components['schemas']['PlayerSettingsPatch']
 
 const path = (deviceId: string) => ({ params: { path: { device_id: deviceId } } })
 
@@ -10,6 +13,11 @@ export function setDeviceEnabled(deviceId: string, enabled: boolean) {
 /** Opt the speaker out of (false) or back into (true) playout sync; its player restarts to apply it. */
 export function setDevicePlayoutSync(deviceId: string, playoutSyncEnabled: boolean) {
   return unwrap(api().PATCH('/api/v1/devices/{device_id}', { ...path(deviceId), body: { playout_sync_enabled: playoutSyncEnabled } }))
+}
+
+/** Partially update one player's configuration settings without touching sibling players or state. */
+export function patchDeviceSettings(deviceId: string, settings: PlayerSettingsPatch) {
+  return unwrap(api().PATCH('/api/v1/devices/{device_id}', { ...path(deviceId), body: { settings } }))
 }
 
 /** Take the speaker off the bridge; the bridge also removes its Bluetooth pairing. */

@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 from sendspin_bridge.api.auth import require_principal
 from sendspin_bridge.api.errors import PROBLEM_RESPONSES
-from sendspin_bridge.application import config as cfg
 from sendspin_bridge.application import ha_integration as ha
+from sendspin_bridge.application import system as sys_uc
 
 router = APIRouter(
     prefix="/ha-integration",
@@ -38,7 +38,7 @@ class MqttTestIn(BaseModel):
 
 @router.post("/areas", response_model=dict[str, Any], summary="Home Assistant areas and suggestions")
 def areas(body: AreasIn) -> dict[str, Any]:
-    return cfg.ha_areas(body.ha_token, body.adapters, include_devices=body.include_devices)
+    return sys_uc.ha_areas(body.ha_token, body.adapters, include_devices=body.include_devices)
 
 
 @router.get("/mqtt", response_model=dict[str, Any], summary="MQTT publisher state")

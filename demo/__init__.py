@@ -885,12 +885,17 @@ def install() -> None:
     # value at import time and are redirected explicitly.
     import sendspin_bridge.application.bridge_control as _bridge_control
     import sendspin_bridge.application.config as _app_config
+    import sendspin_bridge.application.system as _app_system
     import sendspin_bridge.services.bluetooth.bt_commands as _bt_commands
 
     _app_config.CONFIG_FILE = _demo_config_file  # type: ignore[assignment]
     _bt_commands.CONFIG_FILE = _demo_config_file  # type: ignore[assignment]
     _original_detect_runtime = _app_config._detect_runtime
     _app_config._detect_runtime = lambda: "systemd" if _demo_enabled() else _original_detect_runtime()  # type: ignore[assignment]
+    _original_system_detect_runtime = _app_system._detect_runtime
+    _app_system._detect_runtime = (  # type: ignore[assignment]
+        lambda: "systemd" if _demo_enabled() else _original_system_detect_runtime()
+    )
     _original_bridge_detect_runtime = _bridge_control.detect_runtime
     _bridge_control.detect_runtime = (  # type: ignore[assignment]
         lambda: "systemd" if _demo_enabled() else _original_bridge_detect_runtime()
@@ -904,8 +909,8 @@ def install() -> None:
     _app_config._sync_ha_options = (  # type: ignore[assignment]
         lambda config: None if _demo_enabled() else _original_sync_ha_options(config)
     )
-    _original_read_log_lines = _app_config._read_log_lines
-    _app_config._read_log_lines = (  # type: ignore[assignment]
+    _original_read_log_lines = _app_system._read_log_lines
+    _app_system._read_log_lines = (  # type: ignore[assignment]
         lambda runtime, lines: (
             list(DEMO_LOG_LINES)[-lines:] if _demo_enabled() else _original_read_log_lines(runtime, lines)
         )
@@ -1277,7 +1282,7 @@ def install() -> None:
         return payload
 
     _update_checker.check_latest_version = _demo_check_latest_version
-    _app_config.check_latest_version = _demo_check_latest_version  # type: ignore[assignment]
+    _app_system.check_latest_version = _demo_check_latest_version  # type: ignore[assignment]
 
     install_inventory()
     logger.info("🎭 Demo mode installed — all hardware interactions are simulated")

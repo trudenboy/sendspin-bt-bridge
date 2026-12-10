@@ -1,4 +1,4 @@
-"""Configuration, service logs, version and software updates."""
+"""Bridge configuration get, validate, import, export, and save use cases."""
 
 from __future__ import annotations
 
@@ -8,33 +8,28 @@ import json
 import logging
 import os
 import re
-import subprocess
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
 from sendspin_bridge.application.diagnostics import invalidate_preflight_probe
 from sendspin_bridge.application.errors import UseCaseError, config_write_error
-from sendspin_bridge.application.jobs import Job, JobContext, jobs
 from sendspin_bridge.config import (
-    BUILD_DATE,
     CONFIG_ALLOWED_KEYS,
     CONFIG_FILE,
-    CONFIG_SCHEMA_VERSION,
     DEFAULT_UPDATE_CHANNEL,
     RUNTIME_STATE_CONFIG_KEYS,
     SENSITIVE_CONFIG_KEYS,
     _player_id_from_mac,
     config_lock,
     detect_ha_addon_channel,
-    get_runtime_version,
     is_valid_web_host,
     load_config,
     normalize_update_channel,
     resolve_base_listen_port,
     resolve_web_port,
-    write_config_file,
 )
+from sendspin_bridge.config.store import ConfigStore
 from sendspin_bridge.services import (
     bt_remove_device as _bt_remove_device,
 )
@@ -42,28 +37,12 @@ from sendspin_bridge.services.bluetooth import _MAC_RE
 from sendspin_bridge.services.bluetooth.adapter_names import refresh_adapter_name_cache
 from sendspin_bridge.services.bluetooth.device_registry import get_device_registry_snapshot
 from sendspin_bridge.services.diagnostics.compatibility_capabilities import get_compatibility_capabilities
-from sendspin_bridge.services.diagnostics.log_analysis import summarize_issue_logs
-from sendspin_bridge.services.diagnostics.sendspin_compat import get_runtime_dependency_versions
-from sendspin_bridge.services.diagnostics.update_checker import (
-    _is_newer_version,
-    _start_upgrade_job,
-    channel_image_tag,
-    check_latest_version,
-)
 from sendspin_bridge.services.ha.ha_addon import (
-    detect_delivery_channel_from_slug,
-    get_self_addon_info,
     get_self_delivery_channel,
     reset_ma_addon_cache,
 )
-from sendspin_bridge.services.ha.ha_core_api import HaCoreApiError, fetch_ha_area_catalog
 from sendspin_bridge.services.infrastructure.config_diff import diff_configs
 from sendspin_bridge.services.infrastructure.config_validation import validate_uploaded_config
-from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
-from sendspin_bridge.services.lifecycle.async_job_state import (
-    get_update_available,
-    set_update_available,
-)
 from sendspin_bridge.services.lifecycle.bridge_runtime_state import get_activation_context, get_main_loop
 from sendspin_bridge.services.lifecycle.reconfig_orchestrator import ReconfigOrchestrator
 from sendspin_bridge.services.lifecycle.status_snapshot import build_device_snapshot
@@ -72,15 +51,12 @@ from sendspin_bridge.services.music_assistant.ma_client import fetch_all_players
 logger = logging.getLogger(__name__)
 
 
-# Keys accepted via POST /api/config.  Sensitive keys (passwords, tokens,
+# Keys accepted via POST/PUT /api/config.  Sensitive keys (passwords, tokens,
 # secrets) and internal runtime-state keys are intentionally excluded so
 # they cannot be overwritten by the web form.
 _ALLOWED_POST_CONFIG_KEYS = (
     CONFIG_ALLOWED_KEYS - SENSITIVE_CONFIG_KEYS - RUNTIME_STATE_CONFIG_KEYS - {"MA_AUTH_PROVIDER"}
 ) | {
-    # The save pipeline's v5-shaped view of the Bluetooth players (see
-    # ``_internal_view``); the payload itself carries ``players``.
-    "BLUETOOTH_DEVICES",
     "MA_API_TOKEN",
     # ``HA_INTEGRATION`` round-trips through the Settings → Home Assistant
     # tab; it's in SENSITIVE_CONFIG_KEYS only because it nests an MQTT
@@ -93,7 +69,6 @@ _ALLOWED_POST_CONFIG_KEYS = (
 _DOWNLOAD_REDACTED_KEYS = tuple(
     sorted((SENSITIVE_CONFIG_KEYS - {"HA_INTEGRATION"}) | {"MA_TOKEN_INSTANCE_HOSTNAME", "MA_TOKEN_LABEL"})
 )
-_HA_ADDON_BASE_SLUG = "sendspin_bt_bridge"
 
 
 def _sanitize_download_config(config: dict) -> dict:
@@ -122,22 +97,6 @@ def _as_v6(file_config: dict) -> dict:
     return converted
 
 
-def _internal_view(file_or_payload: dict) -> dict:
-    """The v5-shaped dict the save pipeline runs on (config v6 stage 2; goes in stage 3).
-
-    ``BLUETOOTH_DEVICES`` lists the Bluetooth players as v5 device entries,
-    each carrying its player ``id``; ``players``, ``PLAYER_STATE`` and the v5
-    state keys are left out. Players of other backends are not in it: the
-    pipeline only acts on Bluetooth speakers.
-    """
-    from sendspin_bridge.config.players import device_entries
-
-    converted = _as_v6(file_or_payload)
-    view = {k: v for k, v in converted.items() if k not in ("players", "PLAYER_STATE")}
-    view["BLUETOOTH_DEVICES"] = device_entries({"players": converted.get("players")})
-    return view
-
-
 def _read_sinks_for(payload_players: list) -> list:
     """The local sink inventory when a payload player needs it, else nothing.
 
@@ -158,26 +117,47 @@ def _read_sinks_for(payload_players: list) -> list:
     return read_local_sinks()
 
 
-def _players_from_internal(
-    internal: dict, payload_players: list, existing_file: dict, sinks_now: list | None = None
-) -> list[dict]:
-    """The ``players`` to write, in payload order.
+def _bt_adapters_by_mac(players_list: list[Any]) -> dict[str, str]:
+    """Return ``{MAC: adapter}`` for every Bluetooth player entry in *players_list*."""
+    from sendspin_bridge.config.players import BLUETOOTH, normalize_mac
 
-    A Bluetooth player is rebuilt from the pipeline's entry with its MAC and
-    keeps the id its MAC already has, else the MAC's uuid5 (a client id is
-    never used). Any other player is taken as validated; it keeps a client id
-    only when a stored player of that backend type has it, else gets a new
-    ``uuid4``, and its ``backend.match`` is taken from the stored player of
-    that id (the server owns it; a client value is never used). A
-    ``pulse_sink`` player keeps a stored non-empty ``match`` while its sink is
-    unchanged; otherwise it is read from the sink now present (empty when the
-    sink is absent). *sinks_now* is the inventory, read by the caller outside
-    ``config_lock`` (see :func:`_read_sinks_for`).
+    result: dict[str, str] = {}
+    for player in players_list:
+        if not isinstance(player, dict):
+            continue
+        backend = player.get("backend")
+        if not isinstance(backend, dict) or backend.get("type") != BLUETOOTH:
+            continue
+        mac = normalize_mac(backend.get("mac"))
+        if mac:
+            result[mac] = str(backend.get("adapter") or "")
+    return result
+
+
+def _resolve_players_for_save(
+    payload_players: list[Any],
+    existing_file: dict[str, Any],
+    sinks_now: list[Any] | None = None,
+    *,
+    incoming_delay_intent: dict[str, dict[str, bool]] | None = None,
+) -> list[dict[str, Any]]:
+    """Resolve and normalize v6 ``players`` to write, in payload order.
+
+    A Bluetooth player keeps the ``id`` its MAC already has in *existing_file*,
+    else ``player_id_for_mac(mac)`` (a client ``id`` is never trusted). For
+    brand-new Bluetooth players when *incoming_delay_intent* is supplied, an
+    omitted ``static_delay_ms`` enters ``auto_pending`` while an explicit value
+    is recorded as ``manual``.
+
+    Any other backend player (e.g. ``pulse_sink``) keeps a client ``id`` only
+    when an existing player of that backend type owns it, else gets a new
+    ``uuid4``; ``pulse_sink`` preserves stored ``backend.match`` while its sink
+    is unchanged, else populates it from *sinks_now*.
     """
     from sendspin_bridge.config.players import (
         BLUETOOTH,
+        LEGACY_DEVICE_STATE_KEYS,
         PULSE_SINK,
-        legacy_device_to_player,
         normalize_mac,
         player_id_for_mac,
     )
@@ -186,31 +166,42 @@ def _players_from_internal(
     existing_players = [p for p in existing.get("players") or [] if isinstance(p, dict)]
     existing_by_id = {p["id"]: p for p in existing_players if isinstance(p.get("id"), str) and p["id"]}
     ids_by_mac = {
-        normalize_mac(stored_bt.get("mac")): p["id"]
+        mac: p["id"]
         for p in existing_by_id.values()
-        if isinstance(stored_bt := p.get("backend"), dict) and stored_bt.get("type") == BLUETOOTH
+        if isinstance(stored_bt := p.get("backend"), dict)
+        and stored_bt.get("type") == BLUETOOTH
+        and (mac := normalize_mac(stored_bt.get("mac")))
     }
-    entries_by_mac = {
-        normalize_mac(entry.get("mac")): entry
-        for entry in internal.get("BLUETOOTH_DEVICES") or []
-        if isinstance(entry, dict) and normalize_mac(entry.get("mac"))
-    }
-    players: list[dict] = []
-    sinks_now = sinks_now or []
+    players: list[dict[str, Any]] = []
+    sinks_inventory = sinks_now or []
     for player in payload_players:
         if not isinstance(player, dict):
             continue
-        raw_backend = player.get("backend")
-        backend: dict[str, Any] = raw_backend if isinstance(raw_backend, dict) else {}
+        built = copy.deepcopy(player)
+        raw_backend = built.get("backend")
+        backend = dict(raw_backend) if isinstance(raw_backend, dict) else {}
         if backend.get("type") == BLUETOOTH:
             mac = normalize_mac(backend.get("mac"))
-            entry = entries_by_mac.get(mac)
-            if entry is None:
+            if not mac:
                 continue
-            player_id = ids_by_mac.get(mac) or player_id_for_mac(mac)
-            players.append(legacy_device_to_player(entry, existing_id=player_id))
+            built["id"] = ids_by_mac.get(mac) or player_id_for_mac(mac)
+            built["name"] = str(built.get("name") or "").strip() or mac
+            for state_key in LEGACY_DEVICE_STATE_KEYS:
+                built.pop(state_key, None)
+            backend["mac"] = mac
+            backend["adapter"] = str(backend.get("adapter") or "").strip()
+            built["backend"] = backend
+            if incoming_delay_intent is not None and mac not in ids_by_mac:
+                intent = incoming_delay_intent.get(mac, {})
+                if not intent.get("has_source"):
+                    if intent.get("has_delay"):
+                        built["static_delay_source"] = "manual"
+                    else:
+                        built["static_delay_ms"] = 0
+                        built["static_delay_source"] = "auto_pending"
+            players.append(built)
             continue
-        built = copy.deepcopy(player)
+
         client_id = built.get("id")
         stored_by_client_id = existing_by_id.get(client_id) if isinstance(client_id, str) else None
         stored_by_client_backend = stored_by_client_id.get("backend") if stored_by_client_id else None
@@ -218,17 +209,16 @@ def _players_from_internal(
             "type"
         )
         built["id"] = client_id if keeps_id else str(uuid.uuid4())
-        built_backend = dict(backend)
         stored = existing_by_id.get(built["id"]) or {}
         raw_stored_backend = stored.get("backend")
         stored_backend: dict[str, Any] = raw_stored_backend if isinstance(raw_stored_backend, dict) else {}
-        built_backend.pop("match", None)
-        if stored_backend.get("match") and stored_backend.get("sink") == built_backend.get("sink"):
-            built_backend["match"] = copy.deepcopy(stored_backend["match"])
-        elif built_backend.get("type") == PULSE_SINK and built_backend.get("sink"):
-            present = next((s for s in sinks_now if s.name == built_backend["sink"]), None)
-            built_backend["match"] = dict(present.identifiers) if present else {}
-        built["backend"] = built_backend
+        backend.pop("match", None)
+        if stored_backend.get("match") and stored_backend.get("sink") == backend.get("sink"):
+            backend["match"] = copy.deepcopy(stored_backend["match"])
+        elif backend.get("type") == PULSE_SINK and backend.get("sink"):
+            present = next((s for s in sinks_inventory if s.name == backend["sink"]), None)
+            backend["match"] = dict(present.identifiers) if present else {}
+        built["backend"] = backend
         players.append(built)
     return players
 
@@ -359,23 +349,6 @@ def _validation_error(errors: list[dict[str, str]], warnings: list[dict[str, str
     )
 
 
-def _parse_optional_int(
-    raw, field_name: str, *, min_value: int | None = None, max_value: int | None = None
-) -> int | None:
-    """Parse an optional integer field and validate inclusive bounds."""
-    if raw is None or raw == "":
-        return None
-    try:
-        value = int(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"Invalid {field_name}: {raw}") from exc
-    if min_value is not None and value < min_value:
-        raise ValueError(f"Invalid {field_name}: {raw}")
-    if max_value is not None and value > max_value:
-        raise ValueError(f"Invalid {field_name}: {raw}")
-    return value
-
-
 def get_config() -> dict:
     """The config for the settings screen: secrets removed, effective ports and live device facts added."""
     config = load_config()
@@ -492,11 +465,8 @@ def _normalize_ha_adapter_area_map(raw_mapping) -> dict[str, dict[str, str]]:
 
 def _load_existing_config_for_validation() -> dict:
     """Read the current config file for compare-against-existing warnings."""
-    if not CONFIG_FILE.exists():
-        return {}
     try:
-        with config_lock, open(CONFIG_FILE) as f:
-            data = json.load(f)
+        data = ConfigStore(CONFIG_FILE).read_stored()
     except Exception as exc:
         logger.debug("Could not read existing config for validation warnings: %s", exc)
         return {}
@@ -556,27 +526,6 @@ def _append_ma_duplicate_device_warnings(
     return warnings
 
 
-def _update_channel_warning(channel: str) -> str | None:
-    if channel == "beta":
-        return "Beta channel tracks preview builds from the beta branch and may contain unfinished or unstable changes."
-    if channel == "rc":
-        return "RC channel tracks release candidates from main before stable publication and may still contain regressions."
-    return None
-
-
-def _docker_update_command(channel: str) -> str:
-    return "docker compose pull && docker compose up -d"
-
-
-def _docker_update_instructions(channel: str) -> tuple[str, str]:
-    image_tag = channel_image_tag(channel)
-    image = f"ghcr.io/trudenboy/sendspin-bt-bridge:{image_tag}"
-    return (
-        "Make sure your docker-compose.yml uses this image, then run the command below in the same directory.",
-        image,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -593,55 +542,6 @@ def _detect_runtime() -> str:
         return "ha_addon"
     else:
         return "docker"
-
-
-def _detect_ha_addon_delivery_channel_from_slug(slug: str) -> str | None:
-    return detect_delivery_channel_from_slug(slug)
-
-
-def _get_ha_addon_delivery_details() -> dict[str, str] | None:
-    if _detect_runtime() != "ha_addon":
-        return None
-    token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
-    if not token:
-        return None
-
-    try:
-        data = get_self_addon_info(timeout=10)
-    except OSError as exc:
-        logger.warning("Failed to query HA addon self info: %s", exc)
-        return None
-
-    if not isinstance(data, dict):
-        return None
-
-    slug = str(data.get("slug") or "")
-    return {
-        "slug": slug,
-        "name": str(data.get("name") or ""),
-        "channel": _detect_ha_addon_delivery_channel_from_slug(slug) or "",
-    }
-
-
-def _ha_addon_update_instructions(channel: str, delivery: dict[str, str] | None) -> str:
-    delivery_channel = (delivery or {}).get("channel", "")
-    addon_name = (delivery or {}).get("name") or "Sendspin Bluetooth Bridge"
-    if delivery_channel:
-        if channel != delivery_channel:
-            return (
-                f"Selected update channel is `{channel}`, but the installed Home Assistant addon track is "
-                f"`{delivery_channel}` ({addon_name}). To actually switch tracks, install the matching addon "
-                "variant from the Home Assistant store; saving the setting only changes prerelease preference "
-                "inside the app."
-            )
-        return f"Update via Home Assistant → Add-ons → {addon_name} → Update."
-
-    if channel == "stable":
-        return "Update via Home Assistant → Add-ons → Sendspin Bluetooth Bridge → Update."
-    return (
-        "Install the matching prerelease addon variant from the Home Assistant store. Saving `update_channel` "
-        "alone does not switch the installed addon track."
-    )
 
 
 def _sync_ha_options(config: dict) -> None:
@@ -726,13 +626,12 @@ def export_config() -> tuple[str, str]:
     if not CONFIG_FILE.exists():
         raise _error("No config file found", 404, "not_found")
     try:
-        with config_lock, open(CONFIG_FILE) as f:
-            config = json.load(f)
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        loaded = ConfigStore(CONFIG_FILE).read_stored()
+    except (OSError, ValueError) as exc:
         logger.exception("Could not read config for download")
         raise _error("Could not read config file", 500, "config_unreadable") from exc
     # The v6 file as it is, without the volatile per-player and per-input state.
-    config = _as_v6(config) if isinstance(config, dict) else {}
+    config = _as_v6(loaded) if isinstance(loaded, dict) else {}
     config.pop("PLAYER_STATE", None)
     config.pop("SENDSPIN_SOURCE_INPUT_STATE", None)
     raw = json.dumps(_sanitize_download_config(config), indent=2)
@@ -754,8 +653,8 @@ def _require_password_for_auth(config: dict) -> None:
     if not config.get("AUTH_ENABLED") or os.environ.get("SUPERVISOR_TOKEN"):
         return
     try:
-        stored = json.loads(CONFIG_FILE.read_text()) if CONFIG_FILE.exists() else {}
-    except (json.JSONDecodeError, OSError):
+        stored = ConfigStore(CONFIG_FILE).read_stored() or {}
+    except (OSError, ValueError):
         stored = {}
     if not (isinstance(stored, dict) and stored.get("AUTH_PASSWORD_HASH")):
         raise _error("Set a password before enabling authentication")
@@ -797,14 +696,12 @@ def import_config(raw: bytes) -> dict:
 
     # The sensitive keys belong to the stored file, not the upload. The store
     # refuses rather than writes when the existing file cannot be read.
-    from sendspin_bridge.config.store import ConfigStore
-
     store = ConfigStore(CONFIG_FILE)
     sinks_now = _read_sinks_for(uploaded_players)
     try:
         with config_lock:
             stored = store.read_stored() or {}
-            players = _players_from_internal(_internal_view(uploaded), uploaded_players, stored, sinks_now)
+            players = _resolve_players_for_save(uploaded_players, stored, sinks_now)
             from sendspin_bridge.services.audio.speaker_timing import refuse_config_timing_changes
 
             timing_owners = refuse_config_timing_changes(_as_v6(stored).get("players") or [], players)
@@ -921,11 +818,11 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
     # operator's choice (#332).
     if "CONFIG_SCHEMA_VERSION" not in config and CONFIG_FILE.exists():
         try:
-            with config_lock, open(CONFIG_FILE) as _schema_fh:
-                existing_schema = json.load(_schema_fh).get("CONFIG_SCHEMA_VERSION")
+            existing_stored = ConfigStore(CONFIG_FILE).read_stored()
+            existing_schema = existing_stored.get("CONFIG_SCHEMA_VERSION") if existing_stored else None
             if existing_schema is not None:
                 config["CONFIG_SCHEMA_VERSION"] = existing_schema
-        except (json.JSONDecodeError, OSError):
+        except (OSError, ValueError):
             pass
 
     validation = validate_uploaded_config(config, default_base_listen_port=resolve_base_listen_port())
@@ -938,63 +835,14 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
     normalized.pop("SENDSPIN_SOURCE_INPUT_STATE", None)
     warnings = _append_ma_duplicate_device_warnings(normalized, warnings)
     payload_players = [p for p in normalized.get("players") or [] if isinstance(p, dict)]
-    config = {k: v for k, v in _internal_view(normalized).items() if k in _ALLOWED_POST_CONFIG_KEYS}
+    config = {k: copy.deepcopy(v) for k, v in normalized.items() if k in _ALLOWED_POST_CONFIG_KEYS}
 
-    # Validate top-level string fields
-    for str_key in ("SENDSPIN_SERVER", "BRIDGE_NAME", "TZ", "LOG_LEVEL", "UPDATE_CHANNEL"):
-        val = config.get(str_key)
-        if val is not None and not isinstance(val, str):
-            raise _error(f"{str_key} must be a string")
     if _detect_runtime() == "ha_addon":
         config["WEB_HOST"] = None
         config["WEB_PORT"] = None
         config["UPDATE_CHANNEL"] = get_self_delivery_channel()
     else:
         config["UPDATE_CHANNEL"] = normalize_update_channel(config.get("UPDATE_CHANNEL", DEFAULT_UPDATE_CHANNEL))
-
-    for bool_key in (
-        "PREFER_SBC_CODEC",
-        "DISABLE_PA_RESCUE_STREAMS",
-        "COMPENSATE_OUTPUT_LATENCY",
-        "PLAYOUT_DIAG",
-        "SHOW_TECHNICAL_DETAILS",
-        "EXPERIMENTAL_AIR_SENSOR",
-        "PULSE_SINK_RESET_ON_START",
-        "AUTH_ENABLED",
-        "BRUTE_FORCE_PROTECTION",
-        "MA_AUTO_SILENT_AUTH",
-        "HA_AREA_NAME_ASSIST_ENABLED",
-        "SMOOTH_RESTART",
-        "AUTO_UPDATE",
-        "CHECK_UPDATES",
-    ):
-        val = config.get(bool_key)
-        if val is not None and not isinstance(val, bool):
-            raise _error(f"{bool_key} must be true or false")
-
-    # Validate BLUETOOTH_DEVICES entries
-    bt_devices = config.get("BLUETOOTH_DEVICES", [])
-    if not isinstance(bt_devices, list):
-        raise _error("BLUETOOTH_DEVICES must be an array")
-    for dev in bt_devices:
-        if not isinstance(dev, dict):
-            raise _error("Each device must be an object")
-        mac = _normalize_device_mac(dev.get("mac"))
-        if mac:
-            dev["mac"] = mac
-        if mac and not _MAC_RE.match(mac):
-            raise _error(f"Invalid MAC address: {mac}")
-
-    # Validate BLUETOOTH_ADAPTERS entries
-    bt_adapters = config.get("BLUETOOTH_ADAPTERS", [])
-    if not isinstance(bt_adapters, list):
-        raise _error("BLUETOOTH_ADAPTERS must be an array")
-    for adp in bt_adapters:
-        if not isinstance(adp, dict):
-            raise _error("Each adapter must be an object")
-        amac = str(adp.get("mac", ""))
-        if amac and not _MAC_RE.match(amac):
-            raise _error(f"Invalid adapter MAC address: {amac}")
 
     try:
         config["HA_ADAPTER_AREA_MAP"] = _normalize_ha_adapter_area_map(config.get("HA_ADAPTER_AREA_MAP", {}))
@@ -1006,8 +854,7 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
     # ``mqtt://host:1883`` / ``mqtts://broker.example.com`` and we strip the
     # scheme + promote port/TLS hints to dedicated fields.  Password merge
     # (which DOES depend on the existing on-disk value) is deferred until
-    # after we read ``existing`` under ``config_lock`` so a parallel save
-    # can't slip a different password in between our pre-lock read and write.
+    # after we read ``existing`` under ``config_lock``.
     incoming_ha = config.get("HA_INTEGRATION")
     if isinstance(incoming_ha, dict):
         incoming_mqtt = incoming_ha.get("mqtt")
@@ -1019,90 +866,33 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
                 normalised = normalise_broker_host(broker_raw)
                 if normalised["host"]:
                     incoming_mqtt["broker"] = normalised["host"]
-                # URL-derived signals always win — operators who paste a
-                # full URI (``mqtts://broker:8883``) are giving the
-                # strongest possible intent.  Frontend's blur handler
-                # syncs the port / TLS form fields so the UI stays in
-                # sync; backend defense-in-depth applies the same rule
-                # for direct ``POST /api/config`` callers.  An explicit
-                # operator-typed port in a non-URL broker string is
-                # preserved (``normalised["port"]`` is None then).
                 if normalised["port"] is not None:
                     incoming_mqtt["port"] = normalised["port"]
                 if normalised["tls"] is not None:
                     incoming_mqtt["tls"] = normalised["tls"]
 
-    try:
-        sendspin_port = _parse_optional_int(config.get("SENDSPIN_PORT"), "SENDSPIN_PORT", min_value=1, max_value=65535)
-        if sendspin_port is not None:
-            config["SENDSPIN_PORT"] = sendspin_port
-        pulse_latency = _parse_optional_int(
-            config.get("PULSE_LATENCY_MSEC"), "PULSE_LATENCY_MSEC", min_value=1, max_value=5000
-        )
-        if pulse_latency is not None:
-            config["PULSE_LATENCY_MSEC"] = pulse_latency
-        playout_sync = config.get("PLAYOUT_SYNC")
-        if playout_sync is not None and playout_sync not in ("off", "measure", "loop"):
-            raise _error("PLAYOUT_SYNC must be one of: off, measure, loop")
-        bt_check_interval = _parse_optional_int(
-            config.get("BT_CHECK_INTERVAL"), "BT_CHECK_INTERVAL", min_value=1, max_value=3600
-        )
-        if bt_check_interval is not None:
-            config["BT_CHECK_INTERVAL"] = bt_check_interval
-        bt_max_reconnect_fails = _parse_optional_int(
-            config.get("BT_MAX_RECONNECT_FAILS"), "BT_MAX_RECONNECT_FAILS", min_value=0, max_value=1000
-        )
-        if bt_max_reconnect_fails is not None:
-            config["BT_MAX_RECONNECT_FAILS"] = bt_max_reconnect_fails
-        raw_web_host = config.get("WEB_HOST")
-        if raw_web_host is None or (isinstance(raw_web_host, str) and not raw_web_host.strip()):
-            config["WEB_HOST"] = None
-        elif isinstance(raw_web_host, str) and is_valid_web_host(raw_web_host):
-            config["WEB_HOST"] = raw_web_host.strip()
-        else:
-            raise _error("WEB_HOST must be a valid IP address or 'localhost'")
-        web_port = _parse_optional_int(config.get("WEB_PORT"), "WEB_PORT", min_value=1, max_value=65535)
-        config["WEB_PORT"] = web_port
-        base_listen_port = _parse_optional_int(
-            config.get("BASE_LISTEN_PORT"), "BASE_LISTEN_PORT", min_value=1, max_value=65535
-        )
-        config["BASE_LISTEN_PORT"] = base_listen_port
-        for int_key, min_val, max_val in (
-            ("SESSION_TIMEOUT_HOURS", 1, 168),
-            ("BRUTE_FORCE_MAX_ATTEMPTS", 1, 50),
-            ("BRUTE_FORCE_WINDOW_MINUTES", 1, 1440),
-            ("BRUTE_FORCE_LOCKOUT_MINUTES", 1, 1440),
-            ("STARTUP_BANNER_GRACE_SECONDS", 0, 300),
-            ("RECOVERY_BANNER_GRACE_SECONDS", 0, 300),
-        ):
-            value = _parse_optional_int(config.get(int_key), int_key, min_value=min_val, max_value=max_val)
-            if value is not None:
-                config[int_key] = value
-    except ValueError as exc:
-        raise _error(str(exc))
+    raw_web_host = config.get("WEB_HOST")
+    if raw_web_host is None or (isinstance(raw_web_host, str) and not raw_web_host.strip()):
+        config["WEB_HOST"] = None
+    elif isinstance(raw_web_host, str) and is_valid_web_host(raw_web_host):
+        config["WEB_HOST"] = raw_web_host.strip()
+    else:
+        raise _error("WEB_HOST must be a valid IP address or 'localhost'")
 
     # Require password when enabling auth (except HA addon — uses HA login)
     _require_password_for_auth(config)
 
+    store = ConfigStore(CONFIG_FILE)
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     sinks_now = _read_sinks_for(payload_players)
     with config_lock:
         existing: dict = {}
         existing_file: dict = {}
         if CONFIG_FILE.exists():
-            # The preserve loop below is the only thing carrying the password
-            # hash, the session secret and the MA tokens across a settings
-            # save, and ``write_config_file`` replaces the file wholesale.  A
-            # swallowed read error therefore used to mean "silently erase the
-            # operator's credentials and answer 200" — fail the request
-            # instead and leave the file untouched.
-            from sendspin_bridge.config.store import ConfigStore
-
+            # Preserve credentials/tokens across settings saves; refuse with 500
+            # (after backing up) if the existing config cannot be read.
             try:
-                # Backed up before we refuse: the operator is left with a copy
-                # of whatever their settings had become, rather than a file
-                # they cannot save over and cannot read either.
-                loaded = ConfigStore(CONFIG_FILE).read_stored(backup_corrupt=True)
+                loaded = store.read_stored(backup_corrupt=True)
             except OSError as exc:
                 logger.error("Refusing to save config: %s is unreadable (%s)", CONFIG_FILE, exc)
                 raise _error(
@@ -1114,8 +904,7 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
                     "The existing configuration is corrupted; refusing to overwrite it", 500, "config_corrupted"
                 ) from exc
             existing_file = loaded or {}
-            # The pipeline compares and preserves against the v5-shaped view.
-            existing = _internal_view(existing_file) if existing_file else {}
+            existing = _as_v6(existing_file) if existing_file else {}
 
             # Preserve runtime-tracked keys when omitted by the form. The
             # per-player state comes across in ``_kept_player_state``.
@@ -1144,31 +933,16 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
             if not config.get("MA_USERNAME") and existing.get("MA_USERNAME"):
                 config["MA_USERNAME"] = existing["MA_USERNAME"]
 
-        from sendspin_bridge.config.store import ConfigStore
-
-        effective_before = ConfigStore(CONFIG_FILE).load() if existing else {}
+        effective_before = store.load() if existing else {}
         if supplied_players and revision is not None and revision != players_revision(effective_before):
             raise _error("Player settings changed; reload the configuration before saving", 412, "config_conflict")
-        stored_players = _as_v6(existing_file).get("players") or []
+        stored_players = [p for p in existing.get("players") or [] if isinstance(p, dict)]
         if not supplied_players:
             # Validation copied the players before this lock. They may have changed since then;
             # a Settings-only save must not roll them back or orphan a newly added player.
             payload_players = copy.deepcopy(stored_players)
-            from sendspin_bridge.config.players import device_entries
 
-            config["BLUETOOTH_DEVICES"] = device_entries({"players": payload_players})
-
-        # HA_INTEGRATION password round-trip semantics — under the lock so a
-        # parallel ``POST /api/config`` from another Waitress thread can't
-        # change the on-disk password between our existing-read and write.
-        # The GET response surfaces an existing password as ``***REDACTED***``
-        # and the UI puts that marker into the input field on load.  Three cases:
-        #   * ``***REDACTED***`` (operator didn't touch the field) — keep existing
-        #   * ``""`` (operator cleared the field) — explicit clear, broker no-auth
-        #   * anything else — overwrite with the typed plaintext
-        # ``None``/whitespace inherit "keep existing" so a clumsy client
-        # submitting an unset field doesn't accidentally clear the password,
-        # but explicit ``""`` is honoured.
+        # HA_INTEGRATION password round-trip semantics — under the lock.
         incoming_ha_locked = config.get("HA_INTEGRATION")
         if isinstance(incoming_ha_locked, dict):
             incoming_mqtt_locked = incoming_ha_locked.get("mqtt")
@@ -1182,76 +956,51 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
                 elif isinstance(pw, str) and pw.strip() == "" and pw != "":
                     # Whitespace-only — treat as untouched / unset, not clear.
                     incoming_mqtt_locked["password"] = existing_mqtt.get("password", "")
-                # else: explicit "" → preserved as "" (clear), or non-empty → overwrite
 
         # Normalize MA_API_URL: add http:// scheme if missing
-        ma_url = config.get("MA_API_URL", "").strip()
+        ma_url = str(config.get("MA_API_URL") or "").strip()
         if ma_url and "://" not in ma_url:
             config["MA_API_URL"] = f"http://{ma_url}"
 
-        old_devices = {d["mac"]: d for d in existing.get("BLUETOOTH_DEVICES", []) if d.get("mac")}
-        new_devices = {d["mac"]: d for d in config.get("BLUETOOTH_DEVICES", []) if d.get("mac")}
-
-        # A delay recommendation is a one-shot starting value, never an
-        # ongoing policy.  Only brand-new devices without an explicit delay
-        # enter auto_pending.  The telemetry loop consumes that marker after
-        # its first usable BlueZ report or codec fallback.  An explicit value
-        # supplied through the API is user intent and therefore manual.
-        for mac, new_device in new_devices.items():
-            if mac in old_devices:
-                continue
-            intent = incoming_delay_intent.get(mac, {})
-            if intent.get("has_source"):
-                continue
-            if intent.get("has_delay"):
-                new_device["static_delay_source"] = "manual"
-            else:
-                new_device["static_delay_ms"] = 0
-                new_device["static_delay_source"] = "auto_pending"
+        players = (
+            _resolve_players_for_save(
+                payload_players, existing_file, sinks_now, incoming_delay_intent=incoming_delay_intent
+            )
+            if supplied_players
+            else copy.deepcopy(stored_players)
+        )
+        if supplied_players and revision is None:
+            keep_player_timing(players, stored_players)
 
         client_adapter = {
             mac: getattr(getattr(client, "bt_manager", None), "_adapter_select", "")
             for mac, client in get_device_registry_snapshot().client_map_by_mac().items()
         }
 
-        # Which speakers this save orphans.  The unpairing itself waits until
-        # the new config is on disk: it used to run first, so a failed write
-        # answered 500 while the speaker had already been unpaired from its
-        # controller — a change reported as failed that the operator then had
-        # to undo by hand.
-        macs_to_unpair = []
-        for mac, old_dev in old_devices.items():
-            new_dev = new_devices.get(mac)
-            adapter_changed = (
-                bool(new_dev)
-                and new_dev is not None
-                and _normalize_device_adapter(new_dev.get("adapter"))
-                != _normalize_device_adapter(old_dev.get("adapter"))
-            )
-            deleted = new_dev is None
+        # Which speakers this save orphans. The unpairing waits until the
+        # new config is on disk so a failed write doesn't leave orphaned BT state.
+        old_bt_adapters = _bt_adapters_by_mac(stored_players)
+        new_bt_adapters = _bt_adapters_by_mac(players)
+        macs_to_unpair: list[tuple[str, str]] = []
+        for mac, old_adapter in old_bt_adapters.items():
+            new_adapter = new_bt_adapters.get(mac)
+            deleted = new_adapter is None
+            adapter_changed = new_adapter is not None and _normalize_device_adapter(
+                new_adapter
+            ) != _normalize_device_adapter(old_adapter)
             if deleted or adapter_changed:
                 macs_to_unpair.append((mac, client_adapter.get(mac) or ""))
 
-        # What the bridge runs on now: the file plus the defaults it does not
-        # spell out. Diffing against the raw file read every default as a
-        # change and restarted every speaker on an untouched save.
-        players = (
-            _players_from_internal(config, payload_players, existing_file, sinks_now)
-            if supplied_players
-            else copy.deepcopy(stored_players)
-        )
-        if supplied_players and revision is None:
-            keep_player_timing(players, stored_players)
         from sendspin_bridge.services.audio.speaker_timing import refuse_config_timing_changes
 
         timing_owners = refuse_config_timing_changes(stored_players, players)
-        new_file = {k: v for k, v in config.items() if k != "BLUETOOTH_DEVICES"}
+        new_file = dict(config)
         new_file["players"] = players
         new_file["PLAYER_STATE"] = _kept_player_state(existing_file, players)
         new_file["SENDSPIN_SOURCE_INPUT_STATE"] = _kept_source_input_state(existing_file)
 
         try:
-            write_config_file(new_file, config_file=CONFIG_FILE, config_dir=CONFIG_FILE.parent)
+            store.write(new_file)
             for owner in timing_owners:
                 owner.invalidate_pending_writes()
         except OSError as exc:
@@ -1259,7 +1008,7 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
 
         # Compute reconfig actions from the on-disk "before" snapshot to the
         # just-persisted "after" snapshot while the lock is still held.
-        saved_after = ConfigStore(CONFIG_FILE).load()
+        saved_after = store.load()
         reconfig_actions = diff_configs(effective_before or existing, saved_after)
         before = effective_before or existing or {}
         if any(
@@ -1273,240 +1022,231 @@ def save_config(config: dict, *, expected_revision: str | None = None) -> dict:
         for mac, adapter_mac in macs_to_unpair:
             _bt_remove_device(mac, adapter_mac)
 
-    # Invalidate adapter name cache so next status poll picks up changes
-    refresh_adapter_name_cache()
-    # A saved setting can change what the host looks like to the bridge — a
-    # different adapter, a different audio target.  The operator is watching
-    # the screen they just saved from, so the next build measures rather than
-    # reporting the sample taken before the save.
-    invalidate_preflight_probe()
-
-    _sync_ha_options(config)
-
-    # Apply on-line reconfiguration: hot-update fields via IPC, warm-restart
-    # subprocesses where needed, record fields that still require a full
-    # bridge restart.
-    reconfig_summary_dict: dict[str, object] = {}
-    if reconfig_actions:
-        orchestrator = ReconfigOrchestrator(
-            get_main_loop(),
-            get_device_registry_snapshot(),
-            activation_context=get_activation_context(),
-        )
-        reconfig_summary_dict = orchestrator.apply(reconfig_actions).to_dict()
-
+    reconfig_summary_dict = _apply_post_save_side_effects(config, reconfig_actions)
     return {"warnings": warnings, "reconfig": reconfig_summary_dict}
 
 
-def ha_areas(ha_token: str, adapters: list | None = None, *, include_devices: bool = False) -> dict:
-    """Home Assistant areas (and suggestions per adapter), read with a transient HA token."""
-    ha_token = (ha_token or "").strip()
-    if not ha_token:
-        raise _error("ha_token is required", code="ha_token_required")
-    try:
-        return fetch_ha_area_catalog(ha_token, include_devices=include_devices, adapters=list(adapters or []))
-    except HaCoreApiError as exc:
-        raise UseCaseError(502, "ha_unavailable", str(exc)) from exc
+def _apply_post_save_side_effects(config_for_ha: dict[str, Any], reconfig_actions: list[Any]) -> dict[str, object]:
+    """Refresh runtime caches, mirror HA options, and apply online reconfig actions."""
+    refresh_adapter_name_cache()
+    invalidate_preflight_probe()
+    _sync_ha_options(config_for_ha)
+    if not reconfig_actions:
+        return {}
+    orchestrator = ReconfigOrchestrator(
+        get_main_loop(),
+        get_device_registry_snapshot(),
+        activation_context=get_activation_context(),
+    )
+    return orchestrator.apply(reconfig_actions).to_dict()
 
 
-def _read_log_lines(runtime: str, lines: int) -> list[str]:
-    """Read service log lines for the given runtime."""
-    if runtime == "systemd":
-        result = subprocess.run(
-            [
-                "journalctl",
-                "-u",
-                "sendspin-client",
-                "-n",
-                str(lines),
-                "--no-pager",
-                "--output=short-iso",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        log_lines = result.stdout.splitlines()
-        if not log_lines and result.stderr:
-            log_lines = result.stderr.splitlines()
-    elif runtime == "ha_addon":
-        import urllib.request as _ur
+def _find_target_player_index(stored_players: list[dict[str, Any]], device_id: str) -> tuple[int, Any]:
+    """Return ``(index_in_players, running_client_or_none)`` or raise 404."""
+    from sendspin_bridge.config.players import BLUETOOTH, normalize_mac
 
-        token = os.environ.get("SUPERVISOR_TOKEN", "")
-        if token:
-            req = _ur.Request(
-                "http://supervisor/addons/self/logs",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Accept": "text/plain",
-                },
-            )
-            with _ur.urlopen(req, timeout=10) as resp:
-                text = resp.read().decode("utf-8", errors="replace")
-            log_lines = text.splitlines()[-lines:]
-        else:
-            log_lines = ["(SUPERVISOR_TOKEN not available — check addon permissions)"]
-    else:
-        # Inside a Docker container the docker CLI is typically not
-        # available. Read straight from the in-memory ring buffer the
-        # bridge attaches to the root logger at startup — same source
-        # the SSE log stream uses, so `/api/logs` and the live stream
-        # show the same lines. The docker CLI is only attempted as a
-        # last resort for hosts that bind-mount /var/run/docker.sock.
-        log_lines = []
+    client = None
+    registry = get_device_registry_snapshot()
+    for active in registry.active_clients:
+        if getattr(active, "device_id", None) == device_id or getattr(active, "config_id", None) == device_id:
+            client = active
+            break
+    if client is None:
+        by_name = registry.client_map_by_player_name()
+        client = by_name.get(device_id)
+
+    wanted_ids = [
+        candidate
+        for candidate in (getattr(client, "config_id", None), device_id)
+        if isinstance(candidate, str) and candidate
+    ]
+    for wanted in wanted_ids:
+        for index, player in enumerate(stored_players):
+            if player.get("id") == wanted:
+                return index, client
+
+    client_mac = normalize_mac(getattr(getattr(client, "bt_manager", None), "mac_address", None))
+    if client_mac:
+        for index, player in enumerate(stored_players):
+            backend = player.get("backend")
+            if isinstance(backend, dict) and backend.get("type") == BLUETOOTH:
+                if normalize_mac(backend.get("mac")) == client_mac:
+                    return index, client
+
+    raise UseCaseError(404, "unknown_device", f"Unknown device: {device_id}")
+
+
+def patch_player_settings(device_id: str, settings: dict[str, Any]) -> dict[str, Any]:
+    """Patch only the supplied fields on one player entry without overwriting sibling players or state."""
+    from sendspin_bridge.application import status
+    from sendspin_bridge.config.players import BLUETOOTH, PULSE_SINK, find_player_by_id, normalize_mac
+    from sendspin_bridge.services.audio.speaker_timing import refuse_config_timing_changes
+    from sendspin_bridge.services.infrastructure.config_validation import (
+        ConfigValidationResult,
+        _prepare_and_validate_player,
+        _validate_effective_listen_ports,
+    )
+
+    if not isinstance(settings, dict) or not settings:
+        raise UseCaseError(422, "invalid_config", "At least one player setting must be supplied")
+
+    backend_patch_in = settings.get("backend")
+    sinks_now = (
+        _read_sinks_for([{"backend": {"type": PULSE_SINK, "sink": backend_patch_in.get("sink")}}])
+        if isinstance(backend_patch_in, dict) and backend_patch_in.get("sink")
+        else []
+    )
+
+    store = ConfigStore(CONFIG_FILE)
+    with config_lock:
+        if not CONFIG_FILE.exists():
+            raise UseCaseError(404, "unknown_device", f"Unknown device: {device_id}")
         try:
-            from sendspin_bridge.bridge.client import _ring_log_handler
+            loaded = store.read_stored(backup_corrupt=True)
+        except OSError as exc:
+            logger.error("Refusing to patch player: %s is unreadable (%s)", CONFIG_FILE, exc)
+            raise _error(
+                "Cannot read the existing configuration; refusing to overwrite it", 500, "config_unreadable"
+            ) from exc
+        except ValueError as exc:
+            logger.error("Refusing to patch player: %s is corrupted (%s)", CONFIG_FILE, exc)
+            raise _error(
+                "The existing configuration is corrupted; refusing to overwrite it", 500, "config_corrupted"
+            ) from exc
 
-            log_lines = list(_ring_log_handler.records)[-lines:]
-        except Exception:
-            log_lines = []
-        if not log_lines:
-            try:
-                result = subprocess.run(
-                    ["docker", "logs", "--tail", str(lines), "sendspin-client"],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
-                log_lines = (result.stdout + result.stderr).splitlines()
-            except FileNotFoundError:
-                pass
-        if not log_lines:
-            log_lines = ["(no log lines yet — bridge just started)"]
+        existing_file = loaded or {}
+        existing = _as_v6(existing_file)
+        effective_before = store.load()
+        stored_players = [p for p in existing.get("players") or [] if isinstance(p, dict)]
+        target_idx, client = _find_target_player_index(stored_players, device_id)
 
-    return log_lines or ["(No logs available)"]
+        before_player = copy.deepcopy(stored_players[target_idx])
+        updated_player = copy.deepcopy(before_player)
+        raw_before_backend = before_player.get("backend")
+        before_backend: dict[str, Any] = raw_before_backend if isinstance(raw_before_backend, dict) else {}
+        player_id = str(before_player.get("id") or "")
+        btype = before_backend.get("type")
 
+        unpair_info: tuple[str, str] | None = None
+        for key, value in settings.items():
+            if key == "id":
+                raise UseCaseError(422, "invalid_config", "Player id cannot be modified")
+            if key == "backend":
+                if not isinstance(value, dict):
+                    raise UseCaseError(422, "player_backend_immutable", "backend must be an object")
+                if "type" in value and value["type"] != btype:
+                    raise UseCaseError(422, "player_backend_immutable", "Player backend type cannot be changed")
+                if "mac" in value and (
+                    btype != BLUETOOTH or normalize_mac(value["mac"]) != normalize_mac(before_backend.get("mac"))
+                ):
+                    raise UseCaseError(422, "player_backend_immutable", "Bluetooth MAC address cannot be changed")
+                cur_backend = dict(before_backend)
+                if "adapter" in value:
+                    if btype != BLUETOOTH:
+                        raise UseCaseError(
+                            422,
+                            "option_not_supported_for_backend",
+                            "backend.adapter is only valid for bluetooth_a2dp players",
+                        )
+                    new_adapter = str(value["adapter"] or "").strip()
+                    old_adapter = str(before_backend.get("adapter") or "")
+                    cur_backend["adapter"] = new_adapter
+                    mac = normalize_mac(before_backend.get("mac"))
+                    if mac and _normalize_device_adapter(new_adapter) != _normalize_device_adapter(old_adapter):
+                        client_adapter = getattr(getattr(client, "bt_manager", None), "_adapter_select", "") or ""
+                        unpair_info = (mac, client_adapter)
+                if "sink" in value:
+                    if btype != PULSE_SINK:
+                        raise UseCaseError(
+                            422,
+                            "option_not_supported_for_backend",
+                            "backend.sink is only valid for pulse_sink players",
+                        )
+                    raw_sink = value["sink"]
+                    if raw_sink is None or (isinstance(raw_sink, str) and not raw_sink.strip()):
+                        raise UseCaseError(422, "invalid_config", "backend.sink cannot be empty")
+                    new_sink = str(raw_sink).strip()
+                    if new_sink != before_backend.get("sink"):
+                        cur_backend["sink"] = new_sink
+                        present = next((s for s in sinks_now if s.name == new_sink), None)
+                        cur_backend["match"] = dict(present.identifiers) if present else {}
+                updated_player["backend"] = cur_backend
+                continue
 
-def service_logs(lines: int = 150) -> dict:
-    """The service's own log (journalctl, Supervisor, or the in-memory ring)."""
-    lines = max(1, min(int(lines), 500))
-    runtime = _detect_runtime()
-    log_lines = _read_log_lines(runtime, lines)
-    issue_summary = summarize_issue_logs(log_lines, tail_lines=20)
-    return {
-        "logs": log_lines,
-        "runtime": runtime,
-        "has_recent_issues": issue_summary["has_issues"],
-        "recent_issue_count": issue_summary["issue_count"],
-        "recent_issue_level": issue_summary["highest_level"],
-    }
+            if value is None:
+                if key == "enabled":
+                    raise UseCaseError(422, "invalid_config", "enabled cannot be null")
+                if key == "name":
+                    updated_player["name"] = ""
+                else:
+                    updated_player.pop(key, None)
+            else:
+                updated_player[key] = copy.deepcopy(value)
 
+        if "static_delay_ms" in settings and "static_delay_source" not in settings:
+            if settings["static_delay_ms"] is None:
+                updated_player.pop("static_delay_source", None)
+            else:
+                updated_player["static_delay_source"] = "manual"
 
-def service_logs_text() -> tuple[str, str]:
-    """The last 500 log lines as a text file, and its name."""
-    log_lines = _read_log_lines(_detect_runtime(), 500)
-    ts = datetime.now(tz=timezone.utc).strftime("%Y%m%d-%H%M%S")
-    return "\n".join(log_lines), f"sendspin-logs-{ts}.txt"
+        candidate_players = copy.deepcopy(stored_players)
+        candidate_players[target_idx] = updated_player
+        _check_payload_players(candidate_players, existing)
 
-
-def version_info() -> dict:
-    """Version, git revision when running from a checkout, contract versions, dependencies."""
-    cwd = os.path.dirname(os.path.abspath(__file__))
-    info = {
-        "version": get_runtime_version(),
-        "git_sha": "unknown",
-        "built_at": BUILD_DATE,
-        "config_schema_version": CONFIG_SCHEMA_VERSION,
-        "ipc_protocol_version": IPC_PROTOCOL_VERSION,
-        "dependencies": get_runtime_dependency_versions(),
-    }
-
-    def _git(*args: str) -> str:
-        return subprocess.run(["git", *args], capture_output=True, text=True, timeout=3, cwd=cwd).stdout.strip()
-
-    try:
-        sha, desc, date = (
-            _git("rev-parse", "--short", "HEAD"),
-            _git("describe", "--tags", "--always"),
-            _git("log", "-1", "--format=%ci"),
+        other_macs = {
+            mac
+            for idx, p in enumerate(candidate_players)
+            if idx != target_idx
+            and isinstance(b := p.get("backend"), dict)
+            and b.get("type") == BLUETOOTH
+            and (mac := normalize_mac(b.get("mac")))
+        }
+        validation_result = ConfigValidationResult(normalized_config={**effective_before, "players": candidate_players})
+        _prepare_and_validate_player(
+            updated_player,
+            validation_result,
+            f"players[{target_idx}]",
+            other_macs,
+            set(),
         )
-    except Exception:
-        return info
-    info["version"] = desc or info["version"]
-    info["git_sha"] = sha or "unknown"
-    info["built_at"] = date.split(" ")[0] if date else BUILD_DATE
-    return info
+        _validate_effective_listen_ports(
+            validation_result.normalized_config,
+            validation_result,
+            default_base_listen_port=resolve_base_listen_port(),
+        )
+        if not validation_result.is_valid:
+            errors = [{"field": issue.field, "message": issue.message} for issue in validation_result.errors]
+            raise UseCaseError(
+                422,
+                "invalid_config",
+                errors[0]["message"] if errors else "Validation failed",
+                errors=errors,
+            )
 
+        timing_owners = refuse_config_timing_changes(stored_players, candidate_players)
+        new_file = dict(existing)
+        new_file["players"] = candidate_players
+        new_file["PLAYER_STATE"] = _kept_player_state(existing_file, candidate_players)
+        new_file["SENDSPIN_SOURCE_INPUT_STATE"] = _kept_source_input_state(existing_file)
 
-# ---------------------------------------------------------------------------
-# Update check & apply
-# ---------------------------------------------------------------------------
+        try:
+            store.write(new_file)
+            for owner in timing_owners:
+                owner.invalidate_pending_writes()
+        except OSError as exc:
+            raise config_write_error(exc, context="Cannot save player settings") from exc
 
+        saved_after = store.load()
+        reconfig_actions = diff_configs(effective_before, saved_after)
+        if unpair_info is not None:
+            _bt_remove_device(*unpair_info)
 
-def start_update_check(channel: str | None = None) -> Job:
-    """Ask GitHub for the newest release on *channel* (default: the configured one)."""
-    from sendspin_bridge.application.runtime import run_on_loop
-
-    resolved = normalize_update_channel(channel or load_config().get("UPDATE_CHANNEL"))
-
-    def _work(_ctx: JobContext):
-        latest = run_on_loop(check_latest_version(resolved), timeout=20, description="update check")
-        if not latest:
-            raise UseCaseError(502, "github_unreachable", "Could not reach GitHub API")
-        runtime_version = get_runtime_version()
-        if _is_newer_version(latest["tag"], runtime_version):
-            latest["current_version"] = runtime_version
-            set_update_available(latest)
-            return {"update_available": True, **latest}
-        set_update_available(None)
-        return {"update_available": False, "latest": latest["version"], "channel": resolved}
-
-    return jobs.start("updates.check", _work, subject=resolved, progress={"channel": resolved})
-
-
-def update_info() -> dict:
-    """The cached update availability and how to update on this runtime."""
-    info = get_update_available()
-    runtime = _detect_runtime()
-    cfg = load_config()
-    channel = normalize_update_channel(cfg.get("UPDATE_CHANNEL"))
-    delivery = _get_ha_addon_delivery_details() if runtime == "ha_addon" else None
-    result: dict = {
-        "update_available": info is not None,
-        "runtime": runtime,
-        "auto_update": cfg.get("AUTO_UPDATE", False),
-        "channel": channel,
-        "channel_warning": _update_channel_warning(channel),
-    }
-    if delivery:
-        result["delivery_channel"] = delivery.get("channel") or None
-        result["delivery_slug"] = delivery.get("slug") or None
-        result["delivery_name"] = delivery.get("name") or None
-        result["channel_switch_required"] = bool(delivery.get("channel")) and delivery.get("channel") != channel
-    if info:
-        result.update(info)
-    if runtime == "systemd":
-        result["update_method"] = "one_click"
-        result["instructions"] = "Click 'Update Now' to install the latest selected channel build automatically."
-    elif runtime == "ha_addon":
-        result["update_method"] = "ha_store"
-        result["instructions"] = _ha_addon_update_instructions(channel, delivery)
-    else:
-        result["update_method"] = "manual"
-        result["command"] = _docker_update_command(channel)
-        instructions_text, docker_image = _docker_update_instructions(channel)
-        result["instructions"] = instructions_text
-        result["docker_image"] = docker_image
-    return result
-
-
-def apply_update(*, channel: str | None = None, ref: str | None = None) -> dict:
-    """Start ``upgrade.sh`` in a transient systemd unit (LXC / bare metal only)."""
-    runtime = _detect_runtime()
-    resolved = normalize_update_channel(channel or load_config().get("UPDATE_CHANNEL"))
-    if runtime != "systemd":
-        if runtime == "ha_addon":
-            message = _ha_addon_update_instructions(resolved, _get_ha_addon_delivery_details())
-        else:
-            message = " ".join(_docker_update_instructions(resolved))
-        raise UseCaseError(409, "manual_update", message)
-    result = _start_upgrade_job(ref)
-    if result.get("success"):
-        result["message"] = "Upgrade already in progress." if result.get("already_running") else "Upgrade started."
-        return result
-    if result.get("error") == "upgrade.sh not found":
-        raise UseCaseError(404, "upgrade_script_missing", "upgrade.sh not found")
-    raise UseCaseError(500, "upgrade_failed", str(result.get("error") or "Upgrade failed"))
+    reconfig_summary_dict = _apply_post_save_side_effects(new_file, reconfig_actions)
+    persisted_player = find_player_by_id(saved_after, player_id) or updated_player
+    if client is None:
+        _, client = _find_target_player_index(candidate_players, player_id)
+    live_device = status._device(client, saved_after) if client is not None else None
+    return {"player": persisted_player, "reconfig": reconfig_summary_dict, "device": live_device}
 
 
 #: Public name for the Supervisor options mirror.

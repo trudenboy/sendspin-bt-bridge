@@ -166,7 +166,14 @@ def test_the_patch_reply_has_a_typed_schema():
 
     spec = create_app().openapi()
     out = spec["components"]["schemas"]["DevicePatchOut"]
-    assert set(out["properties"]) == {"enabled", "restart_required", "playout_sync_enabled", "device"}
+    assert set(out["properties"]) == {
+        "enabled",
+        "restart_required",
+        "playout_sync_enabled",
+        "player",
+        "reconfig",
+        "device",
+    }
     assert out.get("required", []) == []
     device = out["properties"]["device"]
     assert {"$ref": "#/components/schemas/Device"} in device.get("anyOf", [device])

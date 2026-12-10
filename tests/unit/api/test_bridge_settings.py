@@ -133,11 +133,11 @@ def test_the_addon_leaves_users_to_home_assistant(api_client, monkeypatch):
 
 
 def test_service_log_summarises_recent_issues(api_client, monkeypatch):
-    import sendspin_bridge.application.config as config_uc
+    import sendspin_bridge.application.system as system_uc
 
-    monkeypatch.setattr(config_uc, "_detect_runtime", lambda: "systemd")
+    monkeypatch.setattr(system_uc, "_detect_runtime", lambda: "systemd")
     monkeypatch.setattr(
-        config_uc,
+        system_uc,
         "_read_log_lines",
         lambda runtime, lines: [
             "2026-03-17 18:00:00,000 - root - INFO - startup complete",
@@ -154,10 +154,10 @@ def test_service_log_summarises_recent_issues(api_client, monkeypatch):
 
 
 def test_service_log_line_count_is_clamped(api_client, monkeypatch):
-    import sendspin_bridge.application.config as config_uc
+    import sendspin_bridge.application.system as system_uc
 
     asked: list[int] = []
-    monkeypatch.setattr(config_uc, "_read_log_lines", lambda runtime, lines: asked.append(lines) or [])
+    monkeypatch.setattr(system_uc, "_read_log_lines", lambda runtime, lines: asked.append(lines) or [])
     api_client.get("/api/v1/diagnostics/logs", params={"lines": 100000})
     api_client.get("/api/v1/diagnostics/logs", params={"lines": -3})
     assert asked == [500, 1]

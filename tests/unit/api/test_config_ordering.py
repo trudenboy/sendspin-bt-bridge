@@ -70,10 +70,14 @@ def test_a_failed_save_leaves_the_speaker_paired(client, monkeypatch):
     """The ordering bug: the speaker used to be unpaired anyway."""
     cl, cfg_file, mod, removed = client
 
-    def _cannot_write(*_args, **_kwargs):
-        raise OSError(28, "No space left on device")
+    real_write = mod.ConfigStore.write
 
-    monkeypatch.setattr(mod, "write_config_file", _cannot_write)
+    def _cannot_write(store_self, data, *args, **kwargs):
+        if isinstance(data, dict) and data.get("players") == []:
+            raise OSError(28, "No space left on device")
+        return real_write(store_self, data, *args, **kwargs)
+
+    monkeypatch.setattr(mod.ConfigStore, "write", _cannot_write)
 
     response = cl.put("/api/v1/config", json={"BRIDGE_NAME": "TestBridge", "players": []})
 

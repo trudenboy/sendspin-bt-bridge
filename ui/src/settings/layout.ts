@@ -11,6 +11,10 @@
  * and labels/help come from i18n: ``settings.fields.<key>.label|help``.
  */
 
+import { BRIDGE_FIELD_META, RESTART_REQUIRED_FIELDS } from './schemaMeta'
+
+export { RESTART_REQUIRED_FIELDS }
+
 export type FieldKind = 'toggle' | 'number' | 'text' | 'password' | 'select' | 'list'
 export type Unit = 'ms' | 's' | 'min' | 'h'
 
@@ -77,33 +81,16 @@ export interface SectionDef {
   after?: SectionComponent[]
 }
 
-/**
- * Keys the bridge applies only after a restart (source of truth:
- * services/infrastructure/config_diff._RESTART_REQUIRED_FIELDS; an integration
- * test keeps this copy honest). Sections containing one say so.
- */
-export const RESTART_REQUIRED_FIELDS: ReadonlySet<string> = new Set([
-  'AUTH_ENABLED',
-  'AUTH_PASSWORD_HASH',
-  'BRUTE_FORCE_LOCKOUT_MINUTES',
-  'BRUTE_FORCE_MAX_ATTEMPTS',
-  'BRUTE_FORCE_PROTECTION',
-  'BRUTE_FORCE_WINDOW_MINUTES',
-  'EXPERIMENTAL_A2DP_SINK_RECOVERY_DANCE',
-  'EXPERIMENTAL_ADAPTER_AUTO_RECOVERY',
-  'EXPERIMENTAL_AIR_SENSOR',
-  'EXPERIMENTAL_PA_MODULE_RELOAD',
-  'MA_API_TOKEN',
-  'MA_API_URL',
-  'MA_AUTO_SILENT_AUTH',
-  'PULSE_SINK_RESET_ON_START',
-  'SECRET_KEY',
-  'SESSION_TIMEOUT_HOURS',
-  'TRUSTED_PROXIES',
-  'TZ',
-  'WEB_HOST',
-  'WEB_PORT',
-])
+function hydrateField(f: FieldDef): FieldDef {
+  const meta = BRIDGE_FIELD_META[f.key]
+  if (!meta) return f
+  return {
+    ...f,
+    ...(f.min === undefined && meta.min !== undefined ? { min: meta.min } : {}),
+    ...(f.max === undefined && meta.max !== undefined ? { max: meta.max } : {}),
+    ...(f.options === undefined && !f.optionsFrom && meta.options !== undefined ? { options: meta.options } : {}),
+  }
+}
 
 export function getPath(config: ConfigDoc | null | undefined, key: string): unknown {
   let cur: unknown = config
@@ -130,7 +117,7 @@ export function setPath(config: ConfigDoc, key: string, value: unknown): void {
 const haMode = (c: ConfigDoc) => getPath(c, 'HA_INTEGRATION.mode')
 const bruteForceOn = (c: ConfigDoc) => getPath(c, 'BRUTE_FORCE_PROTECTION') !== false
 
-export const SECTIONS: readonly SectionDef[] = [
+const RAW_SECTIONS: readonly SectionDef[] = [
   {
     id: 'general',
     icon: 'settings',
@@ -138,8 +125,8 @@ export const SECTIONS: readonly SectionDef[] = [
       { key: 'BRIDGE_NAME', kind: 'text', placeholder: 'auto' },
       { key: 'TZ', kind: 'text', placeholder: 'Europe/Berlin' },
       { key: 'WEB_HOST', kind: 'text', nullable: true, placeholder: '0.0.0.0', advanced: true },
-      { key: 'WEB_PORT', kind: 'number', min: 1, max: 65535, nullable: true, placeholder: '8080', advanced: true },
-      { key: 'LOG_LEVEL', kind: 'select', options: ['DEBUG', 'INFO', 'WARNING', 'ERROR'] },
+      { key: 'WEB_PORT', kind: 'number', nullable: true, placeholder: '8080', advanced: true },
+      { key: 'LOG_LEVEL', kind: 'select' },
       { key: 'SHOW_TECHNICAL_DETAILS', kind: 'toggle' },
     ],
   },
@@ -149,8 +136,8 @@ export const SECTIONS: readonly SectionDef[] = [
     before: ['maConnection'],
     fields: [
       { key: 'SENDSPIN_SERVER', kind: 'text', placeholder: 'auto' },
-      { key: 'SENDSPIN_PORT', kind: 'number', min: 1, max: 65535 },
-      { key: 'BASE_LISTEN_PORT', kind: 'number', min: 1024, max: 65535, nullable: true, placeholder: 'auto', advanced: true },
+      { key: 'SENDSPIN_PORT', kind: 'number' },
+      { key: 'BASE_LISTEN_PORT', kind: 'number', nullable: true, placeholder: 'auto', advanced: true },
       { key: 'SENDSPIN_PAIRING', kind: 'toggle' },
       { key: 'SENDSPIN_OWN_SERVER_ONLY', kind: 'toggle' },
       { key: 'MA_AUTO_SILENT_AUTH', kind: 'toggle', advanced: true },
@@ -169,7 +156,7 @@ export const SECTIONS: readonly SectionDef[] = [
     id: 'audio',
     icon: 'audio',
     fields: [
-      { key: 'PULSE_LATENCY_MSEC', kind: 'number', min: 1, max: 5000, step: 50, unit: 'ms' },
+      { key: 'PULSE_LATENCY_MSEC', kind: 'number', step: 50, unit: 'ms' },
       { key: 'PREFER_SBC_CODEC', kind: 'toggle' },
       { key: 'SMOOTH_RESTART', kind: 'toggle', advanced: true },
       { key: 'DISABLE_PA_RESCUE_STREAMS', kind: 'toggle', advanced: true },
@@ -182,7 +169,7 @@ export const SECTIONS: readonly SectionDef[] = [
         advanced: true,
         enabledWhen: (c) => ['measure', 'loop'].includes(String(getPath(c, 'PLAYOUT_SYNC') ?? 'off')),
       },
-      { key: 'PLAYOUT_SYNC', kind: 'select', options: ['off', 'measure', 'loop'], advanced: true },
+      { key: 'PLAYOUT_SYNC', kind: 'select', advanced: true },
     ],
     after: ['latencyAssistant'],
   },
@@ -191,11 +178,11 @@ export const SECTIONS: readonly SectionDef[] = [
     icon: 'bluetooth',
     before: ['adapters'],
     fields: [
-      { key: 'BT_CHECK_INTERVAL', kind: 'number', min: 1, max: 300, unit: 's' },
-      { key: 'BT_MAX_RECONNECT_FAILS', kind: 'number', min: 0 },
+      { key: 'BT_CHECK_INTERVAL', kind: 'number', unit: 's' },
+      { key: 'BT_MAX_RECONNECT_FAILS', kind: 'number' },
       { key: 'RSSI_BADGE', kind: 'toggle' },
-      { key: 'BT_CHURN_THRESHOLD', kind: 'number', min: 0, advanced: true },
-      { key: 'BT_CHURN_WINDOW', kind: 'number', min: 0, unit: 's', advanced: true },
+      { key: 'BT_CHURN_THRESHOLD', kind: 'number', advanced: true },
+      { key: 'BT_CHURN_WINDOW', kind: 'number', unit: 's', advanced: true },
       { key: 'EXPERIMENTAL_A2DP_SINK_RECOVERY_DANCE', kind: 'toggle', advanced: true },
       { key: 'EXPERIMENTAL_PA_MODULE_RELOAD', kind: 'toggle', advanced: true },
       { key: 'EXPERIMENTAL_ADAPTER_AUTO_RECOVERY', kind: 'toggle', advanced: true },
@@ -209,12 +196,11 @@ export const SECTIONS: readonly SectionDef[] = [
       {
         key: 'HA_INTEGRATION.mode',
         kind: 'select',
-        options: ['off', 'mqtt', 'rest'],
         // ``enabled`` predates the mode selector; the bridge still reads it.
         onChange: (value, set) => set('HA_INTEGRATION.enabled', value !== 'off'),
       },
       { key: 'HA_INTEGRATION.mqtt.broker', kind: 'text', placeholder: 'auto', visible: (c) => haMode(c) === 'mqtt' },
-      { key: 'HA_INTEGRATION.mqtt.port', kind: 'number', min: 1, max: 65535, visible: (c) => haMode(c) === 'mqtt' },
+      { key: 'HA_INTEGRATION.mqtt.port', kind: 'number', visible: (c) => haMode(c) === 'mqtt' },
       { key: 'HA_INTEGRATION.mqtt.tls', kind: 'toggle', visible: (c) => haMode(c) === 'mqtt' },
       { key: 'HA_INTEGRATION.mqtt.username', kind: 'text', visible: (c) => haMode(c) === 'mqtt' },
       { key: 'HA_INTEGRATION.mqtt.password', kind: 'password', visible: (c) => haMode(c) === 'mqtt' },
@@ -238,8 +224,6 @@ export const SECTIONS: readonly SectionDef[] = [
       {
         key: 'HA_INTEGRATION.rest.advertise_port',
         kind: 'number',
-        min: 0,
-        max: 65535,
         placeholder: '0',
         advanced: true,
         visible: (c) => haMode(c) === 'rest',
@@ -253,11 +237,11 @@ export const SECTIONS: readonly SectionDef[] = [
     icon: 'shield',
     fields: [
       { key: 'AUTH_ENABLED', kind: 'toggle', enabledWhen: (c) => c._password_set === true },
-      { key: 'SESSION_TIMEOUT_HOURS', kind: 'number', min: 1, unit: 'h' },
+      { key: 'SESSION_TIMEOUT_HOURS', kind: 'number', unit: 'h' },
       { key: 'BRUTE_FORCE_PROTECTION', kind: 'toggle' },
-      { key: 'BRUTE_FORCE_MAX_ATTEMPTS', kind: 'number', min: 1, visible: bruteForceOn },
-      { key: 'BRUTE_FORCE_WINDOW_MINUTES', kind: 'number', min: 1, unit: 'min', visible: bruteForceOn },
-      { key: 'BRUTE_FORCE_LOCKOUT_MINUTES', kind: 'number', min: 1, unit: 'min', visible: bruteForceOn },
+      { key: 'BRUTE_FORCE_MAX_ATTEMPTS', kind: 'number', visible: bruteForceOn },
+      { key: 'BRUTE_FORCE_WINDOW_MINUTES', kind: 'number', unit: 'min', visible: bruteForceOn },
+      { key: 'BRUTE_FORCE_LOCKOUT_MINUTES', kind: 'number', unit: 'min', visible: bruteForceOn },
       { key: 'TRUSTED_PROXIES', kind: 'list', advanced: true },
     ],
     after: ['password', 'tokens'],
@@ -267,7 +251,7 @@ export const SECTIONS: readonly SectionDef[] = [
     icon: 'updates',
     fields: [
       { key: 'CHECK_UPDATES', kind: 'toggle' },
-      { key: 'UPDATE_CHANNEL', kind: 'select', options: ['stable', 'rc', 'beta'] },
+      { key: 'UPDATE_CHANNEL', kind: 'select' },
       { key: 'AUTO_UPDATE', kind: 'toggle' },
     ],
     after: ['updates'],
@@ -276,8 +260,8 @@ export const SECTIONS: readonly SectionDef[] = [
     id: 'guidance',
     icon: 'guidance',
     fields: [
-      { key: 'STARTUP_BANNER_GRACE_SECONDS', kind: 'number', min: 0, unit: 's' },
-      { key: 'RECOVERY_BANNER_GRACE_SECONDS', kind: 'number', min: 0, unit: 's' },
+      { key: 'STARTUP_BANNER_GRACE_SECONDS', kind: 'number', unit: 's' },
+      { key: 'RECOVERY_BANNER_GRACE_SECONDS', kind: 'number', unit: 's' },
     ],
     after: ['guidancePrefs'],
   },
@@ -288,6 +272,11 @@ export const SECTIONS: readonly SectionDef[] = [
     after: ['backup'],
   },
 ]
+
+export const SECTIONS: readonly SectionDef[] = RAW_SECTIONS.map((s) => ({
+  ...s,
+  fields: s.fields.map(hydrateField),
+}))
 
 /** Config keys a section component edits instead of a plain field. */
 export const COMPONENT_OWNED_KEYS: Readonly<Record<string, SectionComponent | 'devices'>> = {

@@ -4,6 +4,9 @@
  * a unit test, like the bridge layout. Text: ``settings.device.<key>``.
  */
 import { getPath, type ConfigDoc, type FieldDef } from './layout'
+import { PLAYER_FIELD_META, PULSE_SINK_DEFAULTS, PULSE_SINK_EXCLUDED_OPTIONS } from './schemaMeta'
+
+export { PULSE_SINK_DEFAULTS, PULSE_SINK_EXCLUDED_OPTIONS }
 
 const idle = (mode: string) => (d: ConfigDoc) => (d.idle_mode ?? 'default') === mode
 
@@ -29,60 +32,69 @@ export function deviceFieldVisible(f: DeviceField, doc: ConfigDoc): boolean {
   return (!f.backend || f.backend === playerBackend(doc)) && (!f.visible || f.visible(doc))
 }
 
-// A local audio output has no link to drop and cannot play the infrasound burst
-// (the bridge never wakes a shared output with sound it cannot hear).
-const NOT_FOR_OUTPUT: Record<string, readonly string[]> = {
-  idle_mode: ['auto_disconnect'],
-  keep_alive_method: ['infrasound'],
-}
-const OUTPUT_DEFAULTS: Record<string, unknown> = { volume_controller: 'sendspin', keep_alive_method: 'silence' }
-
 /** The field as this player shows it: options and displayed default per backend. */
 export function deviceFieldFor(f: DeviceField, doc: ConfigDoc): DeviceField {
   if (playerBackend(doc) !== 'pulse_sink') return f
-  const drop = NOT_FOR_OUTPUT[f.key]
+  const drop = PULSE_SINK_EXCLUDED_OPTIONS[f.key]
   const out: DeviceField = { ...f }
   if (drop && f.options) out.options = f.options.filter((o) => !drop.includes(o))
-  if (f.key in OUTPUT_DEFAULTS) out.default = OUTPUT_DEFAULTS[f.key]
+  if (f.key in PULSE_SINK_DEFAULTS) out.default = PULSE_SINK_DEFAULTS[f.key]
   return out
 }
 
-export const DEVICE_GROUPS: readonly DeviceGroup[] = [
+function hydrateDeviceField(f: DeviceField): DeviceField {
+  const meta = PLAYER_FIELD_META[f.key]
+  if (!meta) return f
+  return {
+    ...f,
+    ...(f.min === undefined && meta.min !== undefined ? { min: meta.min } : {}),
+    ...(f.max === undefined && meta.max !== undefined ? { max: meta.max } : {}),
+    ...(f.options === undefined && !f.optionsFrom && meta.options !== undefined ? { options: meta.options } : {}),
+    ...(f.default === undefined && 'default' in meta ? { default: meta.default } : {}),
+  }
+}
+
+const RAW_DEVICE_GROUPS: readonly DeviceGroup[] = [
   {
     id: 'speaker',
     fields: [
-      { key: 'name', kind: 'text', default: '' },
+      { key: 'name', kind: 'text' },
       { key: 'backend.adapter', kind: 'select', optionsFrom: 'adapters', nullable: true, backend: 'bluetooth_a2dp' },
       { key: 'backend.sink', kind: 'select', optionsFrom: 'sinks', backend: 'pulse_sink' },
       { key: 'room_name', kind: 'text' },
       { key: 'room_id', kind: 'text', advanced: true },
-      { key: 'volume_controller', kind: 'select', options: ['pa', 'sendspin'], default: 'pa', advanced: true },
+      { key: 'volume_controller', kind: 'select', default: 'pa', advanced: true },
       // Off by default: HFP is used only for the microphone or an external call.
       { key: 'allow_call_mode', kind: 'toggle', default: false, backend: 'bluetooth_a2dp' },
-      { key: 'listen_port', kind: 'number', min: 1024, max: 65535, nullable: true, placeholder: 'auto', advanced: true },
+      { key: 'listen_port', kind: 'number', nullable: true, placeholder: 'auto', advanced: true },
     ],
   },
   {
     id: 'idle',
     fields: [
-      { key: 'idle_mode', kind: 'select', options: ['default', 'power_save', 'auto_disconnect', 'keep_alive'], default: 'default' },
-      { key: 'power_save_delay_minutes', kind: 'number', min: 0, max: 60, unit: 'min', default: 1, visible: idle('power_save') },
-      { key: 'idle_disconnect_minutes', kind: 'number', min: 0, unit: 'min', default: 0, visible: idle('auto_disconnect') },
+      { key: 'idle_mode', kind: 'select', default: 'default' },
+      { key: 'power_save_delay_minutes', kind: 'number', unit: 'min', visible: idle('power_save') },
+      { key: 'idle_disconnect_minutes', kind: 'number', unit: 'min', visible: idle('auto_disconnect') },
       { key: 'start_in_standby', kind: 'toggle', default: false, backend: 'bluetooth_a2dp' },
-      { key: 'keep_alive_method', kind: 'select', options: ['infrasound', 'silence', 'none'], default: 'infrasound', visible: idle('keep_alive') },
-      { key: 'keepalive_interval', kind: 'number', min: 30, unit: 's', default: 30, visible: idle('keep_alive') },
-      { key: 'warm_hold_seconds', kind: 'number', min: 0, max: 300, unit: 's', default: 30, advanced: true },
+      { key: 'keep_alive_method', kind: 'select', default: 'infrasound', visible: idle('keep_alive') },
+      { key: 'keepalive_interval', kind: 'number', unit: 's', visible: idle('keep_alive') },
+      { key: 'warm_hold_seconds', kind: 'number', unit: 's', advanced: true },
     ],
   },
   {
     id: 'sync',
     fields: [
-      { key: 'static_delay_ms', kind: 'number', min: 0, max: 5000, step: 10, unit: 'ms' },
-      { key: 'min_buffer_ms', kind: 'number', min: 0, max: 30000, step: 50, unit: 'ms', default: 250, advanced: true },
-      { key: 'required_lead_time_ms', kind: 'number', min: 0, max: 30000, step: 50, unit: 'ms', default: 250, advanced: true },
+      { key: 'static_delay_ms', kind: 'number', step: 10, unit: 'ms' },
+      { key: 'min_buffer_ms', kind: 'number', step: 50, unit: 'ms', default: 250, advanced: true },
+      { key: 'required_lead_time_ms', kind: 'number', step: 50, unit: 'ms', default: 250, advanced: true },
     ],
   },
 ]
+
+export const DEVICE_GROUPS: readonly DeviceGroup[] = RAW_DEVICE_GROUPS.map((g) => ({
+  ...g,
+  fields: g.fields.map(hydrateDeviceField),
+}))
 
 /** Keys the drawer edits elsewhere (status switches, calibration) or never edits. */
 export const DEVICE_MANAGED_KEYS: readonly string[] = [

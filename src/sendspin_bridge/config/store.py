@@ -105,6 +105,11 @@ class ConfigStore:
             self._write(config)
             return config
 
+    def write(self, config: dict[str, Any]) -> None:
+        """Atomically write *config* to ``self.path`` under ``config_lock``."""
+        with config_lock:
+            self._write(config)
+
     def replace(
         self,
         new_config: dict[str, Any],

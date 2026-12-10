@@ -209,3 +209,19 @@ Queue commands carry the learned id.
 **Sync group** — a Music Assistant group of players sharing one queue. A
 speaker in no sync group still has a queue of its own, addressed by its
 player id.
+
+## Config
+
+**Config store** — the single persistence boundary for bridge configuration,
+responsible for reading, migrating legacy versions on load, and writing
+normalized configuration under one lock.
+
+**Reconfig scope** — the classification of each configuration field determining
+how a change takes effect: applied live without interrupting playback (hot), by
+restarting only the affected player (warm), broadcast across running players
+(global broadcast), or requiring a full bridge restart (restart-required).
+
+**Player entry** — the unified v6 configuration record for a playback target
+(Bluetooth speaker or PulseAudio/PipeWire sink), identified by a stable id and
+carrying its backend specification alongside per-player audio and playback
+settings.

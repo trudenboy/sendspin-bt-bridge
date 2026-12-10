@@ -4,27 +4,31 @@ import { createI18n } from 'vue-i18n'
 import { setActivePinia, createPinia } from 'pinia'
 import DeviceSettingsPanel from '@/components/devices/DeviceSettingsPanel.vue'
 import en from '@/i18n/locales/en.json'
-import { getConfig, saveConfig } from '@/api/config'
+import { getConfig } from '@/api/config'
+import { patchDeviceSettings } from '@/api/devices'
 import { ApiError } from '@/api/client'
 import { makeDevice } from '../../fixtures/device'
 
 const stored = () => ({
   BRIDGE_NAME: 'Bridge',
   players: [
-    { id: 'cfg-y', name: 'Kitchen', backend: { type: 'bluetooth_a2dp', mac: 'AA:BB:CC:DD:EE:FF', adapter: 'hci0' } },
+    { id: 'cfg-y', name: 'Kitchen', room_name: 'Downstairs', backend: { type: 'bluetooth_a2dp', mac: 'AA:BB:CC:DD:EE:FF', adapter: 'hci0' } },
     { id: 'cfg-other', name: 'Other', backend: { type: 'bluetooth_a2dp', mac: '11:22:33:44:55:66' } },
   ],
 })
 
 vi.mock('@/api/config', () => ({
   getConfig: vi.fn(),
-  saveConfig: vi.fn(),
 }))
-vi.mock('@/api/devices', () => ({ setDeviceEnabled: vi.fn(), setDevicePlayoutSync: vi.fn() }))
+vi.mock('@/api/devices', () => ({
+  setDeviceEnabled: vi.fn(),
+  setDevicePlayoutSync: vi.fn(),
+  patchDeviceSettings: vi.fn(),
+}))
 vi.mock('@/api/audio', () => ({ getAudioSinks: vi.fn().mockResolvedValue([]) }))
 
 async function mountPanel() {
-  const { getConfig } = await import('@/api/config')
+  vi.mocked(getConfig).mockClear()
   vi.mocked(getConfig).mockResolvedValue(structuredClone(stored()) as never)
   setActivePinia(createPinia())
   const w = mount(DeviceSettingsPanel, {
@@ -36,13 +40,14 @@ async function mountPanel() {
 }
 /** The speaker's Name field (the first text field of the panel). */
 const nameInput = (w: Awaited<ReturnType<typeof mountPanel>>) => w.findAll('input[type="text"]')[0]!
+const roomNameInput = (w: Awaited<ReturnType<typeof mountPanel>>) => w.findAll('input[type="text"]')[1]!
 const names = (w: Awaited<ReturnType<typeof mountPanel>>) => w.findAll('input[type="text"]').map((i) => (i.element as HTMLInputElement).value)
 
 describe('DeviceSettingsPanel auto-save', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    vi.mocked(saveConfig).mockReset()
-    vi.mocked(saveConfig).mockResolvedValue({ warnings: [], reconfig: {} } as never)
+    vi.mocked(patchDeviceSettings).mockReset()
+    vi.mocked(patchDeviceSettings).mockResolvedValue({ player: {}, reconfig: {} } as never)
   })
   afterEach(() => vi.useRealTimers())
 
@@ -53,24 +58,22 @@ describe('DeviceSettingsPanel auto-save', () => {
     expect(labels).not.toContain('Discard')
   })
 
-  it('saves a changed field by itself after a short pause, only once for quick edits, and says Saved', async () => {
+  it('patches only the changed field after a short pause, once for quick edits, and says Saved', async () => {
     const w = await mountPanel()
     expect(names(w)[0]).toBe('Kitchen')
     await nameInput(w).setValue('Kit')
     await nameInput(w).trigger('change')
     await nameInput(w).setValue('Kitchen 2')
     await nameInput(w).trigger('change')
-    expect(saveConfig).not.toHaveBeenCalled()
+    expect(patchDeviceSettings).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(800)
     await flushPromises()
-    expect(saveConfig).toHaveBeenCalledTimes(1)
-    const saved = vi.mocked(saveConfig).mock.calls[0]![0] as ReturnType<typeof stored>
-    expect(saved.players[0]!.name).toBe('Kitchen 2')
-    expect(saved.players[1]).toEqual(stored().players[1])
+    expect(patchDeviceSettings).toHaveBeenCalledExactlyOnceWith('runtime-x', { name: 'Kitchen 2' })
+    expect(getConfig).toHaveBeenCalledTimes(1)
     expect(w.find('[data-save-state="saved"]').text()).toContain(en.settings.autosave.saved)
   })
 
-  it('Undo puts the previous value back and saves it', async () => {
+  it('Undo puts the previous value back and patches it', async () => {
     const w = await mountPanel()
     await nameInput(w).setValue('Kitchen 2')
     await nameInput(w).trigger('change')
@@ -79,13 +82,14 @@ describe('DeviceSettingsPanel auto-save', () => {
     await w.get('[data-save-undo]').trigger('click')
     await vi.advanceTimersByTimeAsync(800)
     await flushPromises()
-    const last = vi.mocked(saveConfig).mock.calls.at(-1)![0] as ReturnType<typeof stored>
-    expect(last.players[0]!.name).toBe('Kitchen')
+    expect(vi.mocked(patchDeviceSettings).mock.calls.at(-1)).toEqual(['runtime-x', { name: 'Kitchen' }])
     expect(names(w)[0]).toBe('Kitchen')
   })
 
   it('rolls back and shows the server reason when saving fails', async () => {
-    vi.mocked(saveConfig).mockRejectedValue(new ApiError({ status: 422, code: 'validation_error', detail: 'Name is already used' }))
+    vi.mocked(patchDeviceSettings).mockRejectedValue(
+      new ApiError({ status: 422, code: 'validation_error', detail: 'Name is already used' }),
+    )
     const w = await mountPanel()
     await nameInput(w).setValue('Taken')
     await nameInput(w).trigger('change')
@@ -96,29 +100,23 @@ describe('DeviceSettingsPanel auto-save', () => {
     expect(names(w)[0]).toBe('Kitchen')
   })
 
-  it('saves what is pending when the panel goes away (nothing lost on close)', async () => {
+  it('patches what is pending when the panel goes away (nothing lost on close)', async () => {
     const w = await mountPanel()
     await nameInput(w).setValue('Kitchen 3')
     await nameInput(w).trigger('change')
     w.unmount()
     await flushPromises()
-    expect(saveConfig).toHaveBeenCalledTimes(1)
+    expect(patchDeviceSettings).toHaveBeenCalledExactlyOnceWith('runtime-x', { name: 'Kitchen 3' })
   })
 
-  it('keeps what the bridge wrote after the panel opened (static delay provenance, volumes) when a field saves', async () => {
+  it('sends null when clearing an optional field and never submits sibling players or full config', async () => {
     const w = await mountPanel()
-    const current = stored() as Record<string, unknown>
-    ;(current.players as Record<string, unknown>[])[0]!.static_delay_source = 'music_assistant'
-    current.LAST_VOLUMES = { 'AA:BB:CC:DD:EE:FF': 42 }
-    vi.mocked(getConfig).mockResolvedValue(current as never)
-    await nameInput(w).setValue('Kitchen 2')
-    await nameInput(w).trigger('change')
+    await roomNameInput(w).setValue('')
+    await roomNameInput(w).trigger('change')
     await vi.advanceTimersByTimeAsync(800)
     await flushPromises()
-    const saved = vi.mocked(saveConfig).mock.calls[0]![0] as Record<string, any>
-    expect(saved.players[0].name).toBe('Kitchen 2')
-    expect(saved.players[0].static_delay_source).toBe('music_assistant')
-    expect(saved.LAST_VOLUMES).toEqual({ 'AA:BB:CC:DD:EE:FF': 42 })
+    expect(patchDeviceSettings).toHaveBeenCalledExactlyOnceWith('runtime-x', { room_name: null })
+    expect(getConfig).toHaveBeenCalledTimes(1)
   })
 
   it('shows the auto-save hint when idle and saving while pending', async () => {

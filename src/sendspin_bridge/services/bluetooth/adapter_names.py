@@ -43,13 +43,12 @@ def _configured_adapters() -> list[dict]:
     ``load_config()`` is the one view every other reader uses, so the names
     here stay in step with a save instead of lagging behind it.  A pre-schema
     file may still carry the legacy top-level ``adapters`` list, which the
-    config module normalises away; that key is read as a last resort, and
-    this branch goes when no host has one.
+    config module normalises away; capture that legacy fallback before
+    ``load_config()`` persists its migration.
     """
+    legacy = _legacy_adapters()
     adapters = config.load_config().get("BLUETOOTH_ADAPTERS") or []
-    if adapters:
-        return adapters
-    return _legacy_adapters()
+    return adapters if adapters else legacy
 
 
 def _legacy_adapters() -> list[dict]:

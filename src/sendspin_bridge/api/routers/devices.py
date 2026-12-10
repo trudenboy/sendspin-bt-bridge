@@ -6,14 +6,17 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StrictBool, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from sendspin_bridge.api.auth import require_principal
 from sendspin_bridge.api.errors import PROBLEM_RESPONSES
+from sendspin_bridge.application import config as cfg
 from sendspin_bridge.application import devices as dev
 from sendspin_bridge.application import playback
+from sendspin_bridge.application.errors import UseCaseError
 from sendspin_bridge.application.jobs import Job
 from sendspin_bridge.application.models.devices import Device
+from sendspin_bridge.config.players import Player
 
 router = APIRouter(tags=["devices"], dependencies=[Depends(require_principal)], responses=PROBLEM_RESPONSES)
 
@@ -82,17 +85,55 @@ class LatencyOut(BaseModel):
     value: int
 
 
+class PlayerBackendPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adapter: str | None = Field(default=None, description="Bluetooth adapter id or MAC for bluetooth_a2dp players.")
+    sink: str | None = Field(default=None, description="PulseAudio/PipeWire sink name for pulse_sink players.")
+
+
+class PlayerSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    enabled: StrictBool | None = None
+    backend: PlayerBackendPatch | None = None
+    listen_port: int | None = None
+    listen_host: str | None = None
+    preferred_format: str | None = None
+    static_delay_ms: int | None = None
+    required_lead_time_ms: int | None = None
+    min_buffer_ms: int | None = None
+    volume_controller: Literal["pa", "sendspin"] | None = None
+    idle_mode: Literal["default", "power_save", "auto_disconnect", "keep_alive"] | None = None
+    warm_hold_seconds: int | None = None
+    start_in_standby: StrictBool | None = None
+    power_save_delay_minutes: int | None = None
+    idle_disconnect_minutes: int | None = None
+    keepalive_interval: int | None = None
+    keep_alive_method: Literal["infrasound", "silence", "none"] | None = None
+    room_id: str | None = None
+    room_name: str | None = None
+    playout_sync_enabled: StrictBool | None = None
+    allow_call_mode: StrictBool | None = None
+
+
 class DevicePatchIn(BaseModel):
     enabled: bool | None = Field(default=None, description="Enable or disable the speaker.")
     playout_sync_enabled: StrictBool | None = Field(
         default=None,
         description="false runs this speaker the way it worked before playout sync; true follows the bridge setting.",
     )
+    settings: PlayerSettingsPatch | None = Field(
+        default=None,
+        description="Partial update of this player's configuration entry; omitted fields stay untouched and null resets optional fields.",
+    )
 
     @model_validator(mode="after")
     def _something_to_change(self) -> DevicePatchIn:
-        if self.enabled is None and self.playout_sync_enabled is None:
-            raise ValueError("send enabled and/or playout_sync_enabled")
+        has_settings = self.settings is not None and bool(self.settings.model_fields_set)
+        if self.enabled is None and self.playout_sync_enabled is None and not has_settings:
+            raise ValueError("send enabled, playout_sync_enabled, and/or non-empty settings")
         return self
 
 
@@ -102,6 +143,10 @@ class DevicePatchOut(BaseModel):
     enabled: bool | None = Field(default=None, description="Sent when ``enabled`` was changed.")
     restart_required: bool | None = Field(default=None, description="Sent with ``enabled``.")
     playout_sync_enabled: bool | None = Field(default=None, description="Sent when the opt-out was changed.")
+    player: Player | None = Field(
+        default=None, description="Persisted player configuration entry after ``settings`` patch."
+    )
+    reconfig: dict[str, Any] | None = Field(default=None, description="Reconfiguration actions applied by the patch.")
     device: Device | None = Field(
         default=None, description="The updated speaker, a complete Device, when it is running."
     )
@@ -113,18 +158,41 @@ class DevicePatchOut(BaseModel):
     summary="Change a speaker's settings",
 )
 def patch_device(device_id: str, body: DevicePatchIn) -> JSONResponse:
-    """Enable or disable the speaker, and/or opt it out of (or back into) playout sync."""
+    """Enable/disable, opt in/out of playout sync, or partially patch this player's settings."""
     result: dict[str, Any] = {}
-    if body.enabled is not None:
-        result.update(dev.set_enabled(device_id, body.enabled))
-    if body.playout_sync_enabled is not None:
-        result.update(dev.set_playout_sync(device_id, body.playout_sync_enabled))
+    if body.settings is None:
+        if body.enabled is not None:
+            result.update(dev.set_enabled(device_id, body.enabled))
+        if body.playout_sync_enabled is not None:
+            result.update(dev.set_playout_sync(device_id, body.playout_sync_enabled))
+    else:
+        patch_dict: dict[str, Any] = {}
+        for field_name in body.settings.model_fields_set:
+            if field_name == "backend":
+                backend_patch = body.settings.backend
+                if backend_patch is None:
+                    raise UseCaseError(422, "player_backend_immutable", "backend cannot be null")
+                patch_dict["backend"] = {sub: getattr(backend_patch, sub) for sub in backend_patch.model_fields_set}
+            else:
+                patch_dict[field_name] = getattr(body.settings, field_name)
+        if body.enabled is not None:
+            if "enabled" in patch_dict:
+                patch_dict["enabled"] = body.enabled
+            else:
+                result.update(dev.set_enabled(device_id, body.enabled))
+        if body.playout_sync_enabled is not None and "playout_sync_enabled" not in patch_dict:
+            patch_dict["playout_sync_enabled"] = body.playout_sync_enabled
+        if patch_dict:
+            result.update(cfg.patch_player_settings(device_id, patch_dict))
+
     # Built part by part: unchanged parts are left out, while ``device`` keeps
     # every key of a Device (its null values included).
     content: dict[str, Any] = {}
-    for key in ("enabled", "restart_required", "playout_sync_enabled"):
+    for key in ("enabled", "restart_required", "playout_sync_enabled", "reconfig"):
         if result.get(key) is not None:
             content[key] = result[key]
+    if result.get("player") is not None:
+        content["player"] = Player.model_validate(result["player"]).model_dump(mode="json")
     device = result.get("device")
     if device is not None:
         content["device"] = Device.model_validate(device).model_dump(mode="json")

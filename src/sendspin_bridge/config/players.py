@@ -62,7 +62,7 @@ class BluetoothBackend(BaseModel):
 
     type: Literal["bluetooth_a2dp"] = BLUETOOTH
     mac: str
-    adapter: str = ""
+    adapter: str = Field("", json_schema_extra={"x-reconfig-scope": "warm"})
 
     @field_validator("mac", mode="before")
     @classmethod
@@ -87,7 +87,7 @@ class PulseSinkBackend(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["pulse_sink"] = PULSE_SINK
-    sink: str = Field(min_length=1)
+    sink: str = Field(min_length=1, json_schema_extra={"x-reconfig-scope": "warm"})
     match: SinkMatch = Field(default_factory=SinkMatch)
 
 
@@ -101,43 +101,66 @@ AIR_HOST_OFFSET_MAX_MAD_MS: Final = 15.0
 AIR_HOST_OFFSET_CLAMP_MS: Final = 300.0
 WARM_HOLD_DEFAULT_SECONDS: Final = 30
 WARM_HOLD_MAX_SECONDS: Final = 300
+PULSE_SINK_EXCLUDED_OPTIONS: Final[dict[str, tuple[str, ...]]] = {
+    "idle_mode": ("auto_disconnect",),
+    "keep_alive_method": ("infrasound",),
+}
+PULSE_SINK_DEFAULTS: Final[dict[str, str]] = {
+    "volume_controller": "sendspin",
+    "keep_alive_method": "silence",
+}
 
 
 class Player(BaseModel):
     # Extra keys survive (legacy keep-alive fields, future additions).
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(
+        extra="allow",
+        json_schema_extra={
+            "x-backend-excluded": {k: list(v) for k, v in PULSE_SINK_EXCLUDED_OPTIONS.items()},
+            "x-backend-defaults": dict(PULSE_SINK_DEFAULTS),
+        },
+    )
 
-    id: str = Field(min_length=1)
-    name: str = ""
-    enabled: bool = True
-    listen_port: int | None = Field(None, ge=1024, le=65535)
-    listen_host: str | None = None
-    preferred_format: str | None = None
-    static_delay_ms: int | None = Field(None, ge=0, le=5000)
-    static_delay_source: str | None = None
-    static_delay_calibrated_at: str | None = None
-    static_delay_codec: str | None = None
-    required_lead_time_ms: int | None = Field(None, ge=0, le=30000)
-    min_buffer_ms: int | None = Field(None, ge=0, le=30000)
-    volume_controller: Literal["pa", "sendspin"] | None = None
-    idle_mode: Literal["default", "power_save", "auto_disconnect", "keep_alive"] | None = None
-    warm_hold_seconds: int | None = Field(WARM_HOLD_DEFAULT_SECONDS, ge=0, le=WARM_HOLD_MAX_SECONDS)
-    start_in_standby: StrictBool | None = None
-    power_save_delay_minutes: int | None = Field(1, ge=0, le=60)
-    idle_disconnect_minutes: int | None = Field(0, ge=0)
+    id: str = Field(min_length=1, json_schema_extra={"x-reconfig-scope": "ignored"})
+    name: str = Field("", json_schema_extra={"x-reconfig-scope": "warm", "x-reconfig-diff-key": "player_name"})
+    enabled: bool = Field(True, json_schema_extra={"x-reconfig-scope": "lifecycle"})
+    listen_port: int | None = Field(None, ge=1024, le=65535, json_schema_extra={"x-reconfig-scope": "warm"})
+    listen_host: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "warm"})
+    preferred_format: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "warm"})
+    static_delay_ms: int | None = Field(None, ge=0, le=5000, json_schema_extra={"x-reconfig-scope": "hot"})
+    static_delay_source: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
+    static_delay_calibrated_at: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
+    static_delay_codec: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
+    required_lead_time_ms: int | None = Field(None, ge=0, le=30000, json_schema_extra={"x-reconfig-scope": "hot"})
+    min_buffer_ms: int | None = Field(None, ge=0, le=30000, json_schema_extra={"x-reconfig-scope": "hot"})
+    volume_controller: Literal["pa", "sendspin"] | None = Field(None, json_schema_extra={"x-reconfig-scope": "warm"})
+    idle_mode: Literal["default", "power_save", "auto_disconnect", "keep_alive"] | None = Field(
+        None, json_schema_extra={"x-reconfig-scope": "hot"}
+    )
+    warm_hold_seconds: int | None = Field(
+        WARM_HOLD_DEFAULT_SECONDS,
+        ge=0,
+        le=WARM_HOLD_MAX_SECONDS,
+        json_schema_extra={"x-reconfig-scope": "hot"},
+    )
+    start_in_standby: StrictBool | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
+    power_save_delay_minutes: int | None = Field(1, ge=0, le=60, json_schema_extra={"x-reconfig-scope": "hot"})
+    idle_disconnect_minutes: int | None = Field(0, ge=0, json_schema_extra={"x-reconfig-scope": "hot"})
     # 0 switches keep-alive off; otherwise 30-3600 s. The schema advertises the
     # smallest value the UI lets a user enter (30); the validator also accepts 0.
-    keepalive_interval: Annotated[int, Field(json_schema_extra={"minimum": 30})] | None = 30
+    keepalive_interval: Annotated[int, Field(json_schema_extra={"minimum": 30, "x-reconfig-scope": "hot"})] | None = (
+        Field(30, json_schema_extra={"x-reconfig-scope": "hot"})
+    )
     keep_alive_method: Literal["infrasound", "silence", "none"] | None = None
-    room_id: str | None = None
-    room_name: str | None = None
+    room_id: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
+    room_name: str | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
     # false = this speaker runs the way it did before playout sync (legacy player,
     # not held warm, no automatic offset); null / true follow PLAYOUT_SYNC.
-    playout_sync_enabled: StrictBool | None = None
+    playout_sync_enabled: StrictBool | None = Field(None, json_schema_extra={"x-reconfig-scope": "warm"})
     # Allow the coordinator to use this device's HFP/HSP profile for its
     # microphone or for an external call. None means "decide from the device
     # class": headsets yes, speakers with a microphone no.
-    allow_call_mode: StrictBool | None = None
+    allow_call_mode: StrictBool | None = Field(None, json_schema_extra={"x-reconfig-scope": "hot"})
     backend: Backend
 
     @field_validator("keepalive_interval")
@@ -150,11 +173,11 @@ class Player(BaseModel):
     @model_validator(mode="after")
     def _backend_options(self) -> Player:
         if isinstance(self.backend, PulseSinkBackend):
-            if self.idle_mode == "auto_disconnect":
+            if self.idle_mode in PULSE_SINK_EXCLUDED_OPTIONS["idle_mode"]:
                 raise ValueError("idle_mode 'auto_disconnect' is only for bluetooth_a2dp players")
             if self.start_in_standby:
                 raise ValueError("start_in_standby is only for bluetooth_a2dp players")
-            if self.keep_alive_method == "infrasound":
+            if self.keep_alive_method in PULSE_SINK_EXCLUDED_OPTIONS["keep_alive_method"]:
                 raise ValueError("keep_alive_method 'infrasound' is only for bluetooth_a2dp players")
         return self
 

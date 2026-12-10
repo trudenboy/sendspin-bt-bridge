@@ -161,9 +161,10 @@ describe('DeviceDetailDrawer', () => {
 })
 
 describe('DeviceDetailDrawer config auto-save', () => {
-  it('auto-saves the whole configuration with only this speaker changed', async () => {
+  it('patches only the changed speaker setting instead of overwriting the whole configuration', async () => {
     setActivePinia(createPinia())
     const api = await import('@/api/config')
+    const devApi = await import('@/api/devices')
     const stored = {
       BRIDGE_NAME: 'Bridge',
       MA_API_URL: 'http://ma:8095',
@@ -179,7 +180,9 @@ describe('DeviceDetailDrawer config auto-save', () => {
       ],
     }
     const getConfig = vi.spyOn(api, 'getConfig').mockResolvedValue(structuredClone(stored) as never)
+    getConfig.mockClear()
     const saveConfig = vi.spyOn(api, 'saveConfig').mockResolvedValue({ warnings: [], reconfig: {} } as never)
+    const patchDeviceSettings = vi.spyOn(devApi, 'patchDeviceSettings').mockResolvedValue({ player: {}, reconfig: {} } as never)
     const w = await mountDrawer()
     await w.find('[data-tab-id="settings"]').trigger('click')
     await new Promise((r) => setTimeout(r, 0))
@@ -188,34 +191,31 @@ describe('DeviceDetailDrawer config auto-save', () => {
     await name.trigger('change')
     await new Promise((r) => setTimeout(r, 800)) // auto-save follows the change
 
-    expect(getConfig).toHaveBeenCalled()
-    const saved = saveConfig.mock.calls[0]![0] as typeof stored
-    expect(saved.BRIDGE_NAME).toBe('Bridge')
-    expect(saved.MA_API_URL).toBe('http://ma:8095')
-    expect(saved.players[0]!.name).toBe('Kitchen')
-    expect(saved.players[0]!.backend).toEqual({ type: 'bluetooth_a2dp', mac: 'AA:BB:CC:DD:EE:FF', adapter: 'hci0' })
-    expect(saved.players[0]).not.toHaveProperty('_effective_listen_port')
-    expect(saved.players[1]).toEqual(stored.players[1])
+    expect(getConfig).toHaveBeenCalledTimes(1)
+    expect(saveConfig).not.toHaveBeenCalled()
+    expect(patchDeviceSettings).toHaveBeenCalledWith(DEVICE_ID, { name: 'Kitchen' })
   })
 
   it('writes the adapter into backend, not a dotted top-level key', async () => {
     setActivePinia(createPinia())
     const api = await import('@/api/config')
+    const devApi = await import('@/api/devices')
     const stored = {
       players: [
         { id: DEVICE_ID, name: 'Test Speaker', enabled: true, backend: { type: 'bluetooth_a2dp', mac: 'AA:BB:CC:DD:EE:FF', adapter: 'hci0' } },
       ],
     }
     vi.spyOn(api, 'getConfig').mockResolvedValue(structuredClone(stored) as never)
-    const saveConfig = vi.spyOn(api, 'saveConfig').mockResolvedValue({ warnings: [], reconfig: {} } as never)
+    const patchDeviceSettings = vi.spyOn(devApi, 'patchDeviceSettings').mockResolvedValue({ player: {}, reconfig: {} } as never)
     const w = await mountDrawer()
     await w.find('[data-tab-id="settings"]').trigger('click')
     await new Promise((r) => setTimeout(r, 0))
     const adapter = w.findAll('select').find((sel) => sel.findAll('option').some((o) => o.text().startsWith('hci0')))!
     await adapter.setValue('')
     await new Promise((r) => setTimeout(r, 800)) // auto-save follows the change
-    const saved = saveConfig.mock.calls.at(-1)![0] as typeof stored
-    expect(Object.keys(saved.players[0]!)).not.toContain('backend.adapter')
-    expect(saved.players[0]!.backend).toEqual({ type: 'bluetooth_a2dp', mac: 'AA:BB:CC:DD:EE:FF' })
+    const lastCall = patchDeviceSettings.mock.calls.at(-1)!
+    expect(lastCall[0]).toBe(DEVICE_ID)
+    expect(Object.keys(lastCall[1])).not.toContain('backend.adapter')
+    expect(lastCall[1]).toEqual({ backend: { adapter: null } })
   })
 })
