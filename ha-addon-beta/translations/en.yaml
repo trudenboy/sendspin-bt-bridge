@@ -47,12 +47,6 @@ configuration:
       Logging level for the bridge. Use "info" for normal operation or
       "debug" for detailed troubleshooting output. Debug mode produces
       significantly more log data.
-  volume_via_ma:
-    name: "Volume via Music Assistant"
-    description: >-
-      Route volume changes through the Music Assistant API instead of
-      direct PulseAudio control. Ensures MA stays in sync with actual
-      speaker volume. Requires "Music Assistant API URL" to be set.
   bluetooth_adapters:
     name: "Bluetooth adapters"
     description: >-
