@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1-beta.6] - 2026-12-10
+
+### Added
+
+- Playback startup diagnostics now warn when an active Bluetooth audio sink reports zero sink latency, helping identify a stalled A2DP transport or Bluetooth adapter that needs a speaker reconnect or adapter restart.
+
+### Changed
+
+- The playout synchronization engine now falls back automatically to the legacy player when an audio sink suffers chronic underrun starvation within a short window instead of repeating recovery jumps indefinitely.
+
+### Fixed
+
+- Non-audio stream start messages (such as album artwork or visualizer streams opened while idle) no longer mark speakers as playing, preventing false zombie-playback daemon restarts and skipped Music Assistant device metadata refreshes.
+- Pre-opening a playout output while idle no longer emits an empty stream-start timing diagnostic line before audio starts, and logs accurately when a real audio stream arrives while pre-opening is still in progress.
+
 ## [3.3.1-beta.5] - 2026-12-10
 
 ### Added
