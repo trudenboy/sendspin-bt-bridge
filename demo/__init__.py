@@ -402,6 +402,7 @@ def install() -> None:
         DEMO_UPDATE_INFO,
         _ma_now_playing_entry,
         demo_player_id_for_name,
+        demo_track_meta,
         get_demo_adapter,
     )
 
@@ -633,6 +634,7 @@ def install() -> None:
                 "audio_format": initial.get("audio_format"),
                 "current_track": initial.get("current_track"),
                 "current_artist": initial.get("current_artist"),
+                **demo_track_meta(initial.get("current_track")),
                 "track_duration_ms": initial.get("track_duration_ms"),
                 "track_progress_ms": initial.get("track_progress_ms"),
                 "battery_level": initial.get("battery_level"),
@@ -709,6 +711,8 @@ def install() -> None:
                 "audio_streaming": False,
                 "current_track": None,
                 "current_artist": None,
+                "current_album": None,
+                "track_color": None,
                 "audio_format": None,
                 "reanchoring": False,
                 "group_name": None,
@@ -1133,6 +1137,7 @@ def install() -> None:
                     {
                         "current_track": now_playing.get("track"),
                         "current_artist": now_playing.get("artist"),
+                        **demo_track_meta(now_playing.get("track")),
                         "track_duration_ms": track_duration_ms,
                         "track_progress_ms": track_progress_ms,
                         "playing": now_playing.get("state") == "playing",

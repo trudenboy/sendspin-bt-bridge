@@ -920,6 +920,11 @@
             ],
             "description": "A phone streaming into the bridge as a Sendspin source (#563)."
           },
+          "show_technical_details": {
+            "default": false,
+            "title": "Show Technical Details",
+            "type": "boolean"
+          },
           "startup": {
             "anyOf": [
               {
@@ -976,6 +981,7 @@
           "runtime_mode",
           "config_schema_version",
           "ipc_protocol_version",
+          "show_technical_details",
           "auth_enabled",
           "ma_connected",
           "music_assistant_account",

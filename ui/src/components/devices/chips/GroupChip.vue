@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ExternalLink, Link2, Shuffle, Volume2, VolumeX } from 'lucide-vue-next'
+import { ExternalLink, Shuffle, Volume2, VolumeX } from 'lucide-vue-next'
+import SpeakerMultipleIcon from '@/components/icons/SpeakerMultipleIcon.vue'
 import { SbBadge } from '@/kit'
 import { useBridgeStore } from '@/stores/bridge'
 import { useNotificationStore } from '@/stores/notifications'
@@ -125,14 +126,14 @@ onBeforeUnmount(() => document.removeEventListener('click', handleOutsideClick))
       @click.stop="onClick"
     >
       <SbBadge tone="neutral" size="sm" class="max-w-full hover:brightness-95">
-        <Link2 class="size-3 shrink-0" aria-hidden="true" />
+        <SpeakerMultipleIcon class="size-3 shrink-0" aria-hidden="true" />
         <span class="min-w-0 truncate">{{ chip.label }}</span>
         <span v-if="chip.external" class="tabular-nums">+{{ chip.external }}</span>
       </SbBadge>
     </button>
     <span v-else data-chip="group" class="inline-flex max-w-full" :title="title">
       <SbBadge tone="neutral" size="sm" class="max-w-full">
-        <Link2 class="size-3 shrink-0" aria-hidden="true" />
+        <SpeakerMultipleIcon class="size-3 shrink-0" aria-hidden="true" />
         <span class="min-w-0 truncate">{{ chip.label }}</span>
         <span v-if="chip.external" class="tabular-nums">+{{ chip.external }}</span>
       </SbBadge>

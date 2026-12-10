@@ -39,6 +39,7 @@ describe('device card view models', () => {
     expect(view.status.labelKey).toBe('device.status.connected')
     expect(view.meta.room).toBe('Kitchen')
     expect(view.meta.shortId).toBe('EEFF')
+    expect(view.meta.transport).toBeUndefined()
   })
 
   it('maps a degraded player to Problem', () => {

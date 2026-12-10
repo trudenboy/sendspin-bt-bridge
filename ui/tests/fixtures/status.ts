@@ -15,6 +15,7 @@ export function makeStatus(devices: Device[] = [makeDevice()]): BridgeStatus {
       config_schema_version: 5,
       ipc_protocol_version: 2,
       auth_enabled: false,
+      show_technical_details: false,
       ma_connected: false,
       music_assistant_account: { state: 'not_configured', tone: 'neutral', reason: null },
       verdict: { level: 'ok', count: 0 },

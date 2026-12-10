@@ -81,12 +81,16 @@ describe('DeviceListRow', () => {
     expect(pauseBtn).toBeTruthy()
   })
 
-  it('hides transport controls when not streaming', () => {
+  it('offers Play when idle connected and hides Pause when not streaming', () => {
     const w = mountRow(makeDevice())
     const pauseBtn = w.findAll('button').find(
       (b) => b.attributes('aria-label') === 'Pause',
     )
+    const playBtn = w.findAll('button').find(
+      (b) => b.attributes('aria-label') === 'Play',
+    )
     expect(pauseBtn).toBeUndefined()
+    expect(playBtn).toBeTruthy()
   })
 
   it('applies opacity-50 when disabled', () => {
@@ -128,6 +132,16 @@ describe('DeviceListRow', () => {
       expect(w.find('[data-backend-icon]').attributes('title')).toBe('Audio output')
       expect(w.find('[data-chip="output"]').text()).toContain('alsa_output.usb')
       expect(w.find('[data-chip="adapter"]').exists()).toBe(false)
+    })
+
+    it('renders the animated equalizer inside the backend icon slot while streaming', () => {
+      const idle = mountRow()
+      expect(idle.find('[data-backend-icon] [data-playing-eq]').exists()).toBe(false)
+
+      const active = mountRow(makeDevice({ playback: { playing: true }, audio: { streaming: true } }))
+      expect(active.find('[data-backend-icon] [data-playing-eq]').exists()).toBe(true)
+      expect(active.find('[data-backend-icon]').classes()).toContain('text-success')
+      expect(active.find('[data-backend-icon]').attributes('title')).toBe('Bluetooth speaker')
     })
   })
 

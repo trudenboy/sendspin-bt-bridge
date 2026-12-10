@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "スタンドアロン"
-    }
+    },
+    "resetTechnicalDetails": "ブリッジの既定値を使用"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "モードを切り替えるにはデバイスを有効にしてください。",
       "pressPlay": "ソースを切り替えました。Music Assistant で再生を押すと、新しい入力で開始します。"
     },
-    "outputs": "出力"
+    "outputs": "出力",
+    "density": {
+      "label": "表示密度",
+      "comfortable": "標準表示",
+      "compact": "コンパクト表示"
+    }
   },
   "drawer": {
     "tabs": {

@@ -30,10 +30,12 @@ import { useMediaQuery } from '@/composables/useMediaQuery'
 import { useNotificationStore } from '@/stores/notifications'
 import { setDevicePlayback } from '@/api/playback'
 import { speakerName } from '@/utils/speakerName'
-import { Plus, LayoutGrid, List, ChevronDown, ArrowUpDown, PauseCircle } from 'lucide-vue-next'
+import { Plus, LayoutGrid, List, Rows2, ChevronDown, ArrowUpDown, PauseCircle } from 'lucide-vue-next'
 
 type ViewMode = 'grid' | 'list'
+type CardDensity = 'comfortable' | 'compact'
 const STORAGE_KEY = 'sb-view-mode'
+const DENSITY_KEY = 'sb-card-density'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -132,6 +134,22 @@ function readViewMode(): ViewMode {
   }
 }
 const viewMode = ref<ViewMode>(readViewMode())
+function readDensity(): CardDensity {
+  try {
+    return localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'
+  } catch {
+    return 'comfortable'
+  }
+}
+const cardDensity = ref<CardDensity>(readDensity())
+function toggleDensity() {
+  cardDensity.value = cardDensity.value === 'compact' ? 'comfortable' : 'compact'
+  try {
+    localStorage.setItem(DENSITY_KEY, cardDensity.value)
+  } catch {
+    /* ignore */
+  }
+}
 /* The list's columns need a tablet's width; on a phone it is always the grid (the choice is kept). */
 const wide = useMediaQuery('(min-width: 640px)')
 const shownView = computed<ViewMode>(() => (wide.value ? viewMode.value : 'grid'))
@@ -350,6 +368,19 @@ watch(
         {{ t('nav.home') }}
       </h1>
       <div class="flex items-center gap-2">
+        <button
+          v-if="playerEntries.length > 0"
+          type="button"
+          data-density-toggle
+          class="inline-flex size-9 items-center justify-center rounded-lg border border-border text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary"
+          :class="cardDensity === 'compact' ? 'bg-surface-secondary text-primary-text' : ''"
+          :aria-label="t('devices.density.label')"
+          :aria-pressed="cardDensity === 'compact' ? 'true' : 'false'"
+          :title="cardDensity === 'compact' ? t('devices.density.compact') : t('devices.density.comfortable')"
+          @click="toggleDensity"
+        >
+          <Rows2 class="h-4 w-4" aria-hidden="true" />
+        </button>
         <!-- View mode toggle -->
         <div v-if="showViewToggle" class="hidden rounded-lg border border-border sm:flex">
           <button
@@ -568,12 +599,14 @@ watch(
       <!-- Device grid -->
       <div
         v-else-if="shownView === 'grid' && playerEntries.length > 0"
-        class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4"
+        class="grid gap-4"
+        :class="cardDensity === 'compact' ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))]'"
       >
         <template v-for="entry in playerEntries" :key="entry.id">
           <DeviceCard
             v-if="entry.kind === 'device'"
             :device="entry.device"
+            :density="cardDensity"
             :selectable="selectable"
             :selected="selection.selected.value.has(entry.id)"
             @open-detail="openDetail"
@@ -582,6 +615,7 @@ watch(
           <DisabledPlayerCard
             v-else
             :player="entry.player"
+            :density="cardDensity"
             :selectable="selectable"
             :selected="selection.selected.value.has(entry.id)"
             @open-detail="openDetail"
@@ -595,16 +629,16 @@ watch(
         v-else-if="shownView === 'list' && playerEntries.length > 0"
         class="overflow-x-auto rounded-lg border border-border"
       >
-        <table class="w-full text-left text-sm">
+        <table class="w-full text-left text-sm" :data-density="cardDensity">
           <thead>
             <tr class="border-b border-border bg-surface-secondary text-xs uppercase tracking-wider text-text-secondary">
-              <th v-if="selectable" class="w-10 py-2 pl-3 pr-1 font-medium" />
-              <th class="py-2 pl-3 pr-2 font-medium">{{ t('devices.list.name') }}</th>
-              <th class="px-2 py-2 font-medium">{{ t('devices.list.status') }}</th>
-              <th class="px-2 py-2 font-medium">{{ t('devices.list.volume') }}</th>
-              <th class="px-2 py-2 font-medium">{{ t('devices.list.transport') }}</th>
-              <th class="hidden px-2 py-2 font-medium md:table-cell">{{ t('devices.list.adapter') }}</th>
-              <th class="py-2 pl-2 pr-3 text-right font-medium">{{ t('devices.list.actions') }}</th>
+              <th v-if="selectable" class="w-10 pl-3 pr-1 font-medium" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'" />
+              <th class="pl-3 pr-2 font-medium" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'">{{ t('devices.list.name') }}</th>
+              <th class="px-2 font-medium" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'">{{ t('devices.list.status') }}</th>
+              <th class="px-2 font-medium" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'">{{ t('devices.list.volume') }}</th>
+              <th class="px-2 font-medium" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'">{{ t('devices.list.transport') }}</th>
+              <th class="hidden px-2 font-medium md:table-cell" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'">{{ t('devices.list.adapter') }}</th>
+              <th class="pl-2 pr-3 text-right font-medium" :class="cardDensity === 'compact' ? 'py-1.5' : 'py-2'">{{ t('devices.list.actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -612,6 +646,7 @@ watch(
               <DeviceListRow
                 v-if="entry.kind === 'device'"
                 :device="entry.device"
+                :density="cardDensity"
                 :selectable="selectable"
                 :selected="selection.selected.value.has(entry.id)"
                 :expanded="expansion.expandedId.value === entry.id"
@@ -622,6 +657,7 @@ watch(
               <DisabledPlayerRow
                 v-else
                 :player="entry.player"
+                :density="cardDensity"
                 :selectable="selectable"
                 :selected="selection.selected.value.has(entry.id)"
                 @open-detail="openDetail"

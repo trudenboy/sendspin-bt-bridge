@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { technicalDetails, setTechnicalDetails } from '@/composables/useTechnicalDetails'
+import { technicalDetails, hasTechnicalDetailsOverride, setTechnicalDetails } from '@/composables/useTechnicalDetails'
 import { useTheme } from '@/composables/useTheme'
 import { useBridgeStore } from '@/stores/bridge'
 import { useUpdateStore } from '@/stores/update'
@@ -202,6 +202,9 @@ const iconButton =
             <SbDropdownItem data-technical-toggle role="menuitemcheckbox" :checked="technicalDetails" @click="setTechnicalDetails(!technicalDetails)">
               <span :class="technicalDetails ? 'font-medium text-primary-text' : ''">{{ t('settings.showAdvanced') }}</span>
               <Check v-if="technicalDetails" class="ml-auto size-4 text-primary-text" aria-hidden="true" />
+            </SbDropdownItem>
+            <SbDropdownItem v-if="hasTechnicalDetailsOverride" data-technical-reset role="menuitem" @click="setTechnicalDetails(null)">
+              <span class="text-xs text-text-secondary">{{ t('header.resetTechnicalDetails') }}</span>
             </SbDropdownItem>
           </div>
         </SbDropdown>

@@ -29,9 +29,9 @@ import { transport } from '@/api/playback'
 
 const BT_ACTIONS = ['volume', 'transport', 'power_save', 'reconnect', 'standby', 'claim']
 
-function mountRow(device: Device, expanded = false) {
+function mountRow(device: Device, expanded = false, density: 'comfortable' | 'compact' = 'comfortable') {
   return mount(DeviceListRow, {
-    props: { device, expanded, selectable: true },
+    props: { device, expanded, selectable: true, density },
     attachTo: document.body,
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
   })
@@ -98,13 +98,13 @@ describe('DeviceListRow expansion', () => {
     expect(mountRow(playing()).find('[data-row-detail]').exists()).toBe(false)
   })
 
-  it('shows the card content when expanded: now playing, artwork, chips, hints', () => {
+  it('shows non-duplicating card content when expanded: now playing, artwork, extra chips, hints', () => {
     const w = mountRow(playing(), true)
     const detail = w.get('[data-row-detail]')
     expect(detail.text()).toContain('Song')
     expect(detail.text()).toContain('Band')
     expect(detail.find('img').exists()).toBe(true)
-    expect(detail.find('[data-chip="sync"]').exists()).toBe(true)
+    expect(detail.find('[data-chip="sync"]').exists()).toBe(false)
     expect(detail.find('[data-chip="transfer"]').exists()).toBe(true)
     expect(detail.text()).toContain('No queue.')
     expect(detail.find('[aria-label="Next track"]').exists()).toBe(true)
@@ -175,5 +175,83 @@ describe('DeviceListRow expansion', () => {
   it('offers no quick actions for a disabled speaker', () => {
     const w = mountRow(playing({ enabled: false, bluetooth: { management_enabled: false } }), true)
     expect(w.find('[data-quick]').exists()).toBe(false)
+  })
+
+  it('uses compact inline horizontal layout when expanded in compact density', async () => {
+    const w = mountRow(
+      playing({
+        bluetooth: { rssi_dbm: -55 },
+        music_assistant: { syncgroup_id: 'sync_1' },
+        playback: {
+          playing: true,
+          track: {
+            title: 'Song',
+            artist: 'Band',
+            album: 'Album',
+            duration_ms: 180_000,
+            progress_ms: 45_000,
+            has_artwork: true,
+            artwork_revision: 'rev1',
+          },
+          group: { id: 'sync_1', name: 'Downstairs' },
+        },
+      }),
+      true,
+      'compact',
+    )
+    const detail = w.get('[data-row-detail]')
+    expect(detail.attributes('data-density')).toBe('compact')
+    const inline = detail.get('[data-inline-media]')
+    expect(inline.text()).toContain('Song')
+    expect(inline.text()).toContain('Band')
+    expect(inline.find('img').exists()).toBe(true)
+    expect(inline.find('[data-progress-inline]').exists()).toBe(true)
+    expect(inline.find('[aria-label="Next track"]').exists()).toBe(true)
+    expect(inline.find('[data-quick="reconnect"]').exists()).toBe(true)
+    expect(detail.find('[data-chip="signal"]').exists()).toBe(true)
+    expect(detail.find('[data-chip="transfer"]').exists()).toBe(true)
+
+    await inline.get('[aria-label="Next track"]').trigger('click')
+    expect(transport).toHaveBeenCalledWith('dev-1', 'next')
+    await inline.get('[data-quick="reconnect"]').trigger('click')
+    expect(store.reconnect).toHaveBeenCalledWith('dev-1')
+  })
+
+  it('keeps collapsed compact row single-line while preserving group chip and track line', () => {
+    const w = mountRow(
+      playing({
+        bluetooth: { rssi_dbm: -55 },
+        music_assistant: { syncgroup_id: 'sync_1' },
+        playback: {
+          playing: true,
+          track: { title: 'Compact Track', artist: 'Artist' },
+          group: { id: 'sync_1', name: 'Downstairs' },
+        },
+      }),
+      false,
+      'compact',
+    )
+    const row = w.get('tr')
+    expect(row.attributes('data-density')).toBe('compact')
+    expect(row.find('[data-chip="group"]').exists()).toBe(true)
+    expect(row.find('[data-chip="signal"]').exists()).toBe(false)
+    expect(row.get('[data-row-track]').text()).toContain('Compact Track')
+  })
+
+  it('applies artwork accent color to the whole player area in compact expanded rows', () => {
+    const w = mountRow(
+      playing({
+        playback: {
+          playing: true,
+          color: { accent: '#63b3ed', primary: '#1a365d' },
+          track: { title: 'Song', artist: 'Band' },
+        },
+      }),
+      true,
+      'compact',
+    )
+    const inline = w.get('[data-row-detail]').get('[data-inline-media][data-player-area]')
+    expect(inline.attributes('data-accent-color')).toBe('#63b3ed')
+    expect(inline.attributes('style')).toContain('--sb-player-accent: #63b3ed')
   })
 })

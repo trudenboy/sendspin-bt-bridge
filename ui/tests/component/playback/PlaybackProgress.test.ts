@@ -85,4 +85,11 @@ describe('PlaybackProgress seek (Sendspin-only)', () => {
     await slider.trigger('click', { clientX: 50 })
     expect(w.emitted('seek')).toBeUndefined()
   })
+
+  it('renders an interactive inline layout with side time labels', () => {
+    const w = mountBar({ inline: true, seekable: true })
+    expect(w.find('[data-progress-inline]').exists()).toBe(true)
+    expect(w.find('[role="slider"][data-seek]').exists()).toBe(true)
+    expect(w.text()).toContain('0:50 / 3:20')
+  })
 })

@@ -55,6 +55,7 @@ def test_status_has_bridge_devices_and_groups(api_client, registry):
 
     assert set(data) == {"bridge", "devices", "groups"}
     assert data["bridge"]["device_count"] == 1
+    assert data["bridge"]["show_technical_details"] is False
     device = data["devices"][0]
     assert (device["id"], device["name"]) == ("sendspin-kitchen", "Kitchen")
     assert device["playback"]["playing"] is True

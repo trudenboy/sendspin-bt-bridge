@@ -3,6 +3,8 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { Bluetooth, Mic, PowerOff, Volume2 } from "lucide-vue-next";
 import { SbBadge, SbButton } from "@/kit";
+import { technicalDetails } from "@/composables/useTechnicalDetails";
+import PlayingEqualizerIcon from "@/components/icons/PlayingEqualizerIcon.vue";
 import DeviceCardStatus from "./DeviceCardStatus.vue";
 import type { CardDensity, DeviceCardRole, DeviceCardView } from "./types";
 
@@ -15,6 +17,8 @@ const props = withDefaults(
     loading?: boolean;
     /** Optional `#rrggbb` accent derived from Sendspin color@v1 frames. */
     accentColor?: string | null;
+    /** Show the role badge row (Grid player cards omit redundant "Output"). */
+    showRoleBadge?: boolean;
   }>(),
   {
     density: "comfortable",
@@ -22,6 +26,7 @@ const props = withDefaults(
     selected: false,
     loading: false,
     accentColor: null,
+    showRoleBadge: true,
   },
 );
 
@@ -43,26 +48,29 @@ const roleIcon = computed(() => {
   return map[props.view.role];
 });
 const roleLabel = computed(() => t(`device.role.${props.view.role}`));
+const isStreaming = computed(() => props.view.status.dot === "streaming");
+const badgeLabel = computed(() =>
+  isStreaming.value
+    ? `${roleLabel.value} — ${t(props.view.status.labelKey)}`
+    : roleLabel.value,
+);
 const compact = computed(() => props.density === "compact");
 const meta = computed(() =>
   [
     props.view.meta.room,
     props.view.meta.transport,
-    props.view.meta.shortId ? `#${props.view.meta.shortId}` : null,
+    technicalDetails.value && props.view.meta.shortId
+      ? `#${props.view.meta.shortId}`
+      : null,
   ].filter((part): part is string => Boolean(part)),
 );
 const contextText = computed(() =>
   props.view.contextKey ? t(props.view.contextKey) : "",
 );
 const HEX_RE = /^#[0-9a-f]{6}$/i;
-const accentStyle = computed(() => {
+const validAccent = computed(() => {
   const c = props.accentColor?.trim();
-  if (!c || !HEX_RE.test(c)) return undefined;
-  return {
-    borderTopColor: c,
-    borderTopWidth: "2px",
-    "--sb-device-accent": c,
-  } as Record<string, string>;
+  return c && HEX_RE.test(c) ? c : null;
 });
 
 function activate() {
@@ -78,16 +86,31 @@ function activate() {
     :data-disabled="view.role === 'disabled' ? '' : undefined"
     :data-density="density"
     class="relative flex flex-col rounded-(--radius-card) border bg-surface-card transition-colors"
-    :style="accentStyle"
+    :style="
+      validAccent
+        ? {
+            backgroundImage: `linear-gradient(180deg, color-mix(in srgb, ${validAccent} 8%, var(--color-surface-card)) 0%, var(--color-surface-card) 48%)`,
+          }
+        : undefined
+    "
     :class="[
       selected
         ? 'border-primary ring-1 ring-primary'
-        : 'border-border hover:border-border-strong',
+        : isStreaming
+          ? 'border-success/40 hover:border-success/60'
+          : 'border-border hover:border-border-strong',
       compact ? 'gap-2 p-3' : 'gap-3 p-4',
       view.role === 'disabled' ? 'opacity-60' : '',
       loading ? 'pointer-events-none opacity-70' : '',
     ]"
   >
+    <span
+      v-if="validAccent"
+      data-accent-bar
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-x-3 top-0 h-0.5 rounded-b-full"
+      :style="{ backgroundColor: validAccent }"
+    />
     <header class="flex items-start gap-2">
       <input
         v-if="selectable"
@@ -99,12 +122,15 @@ function activate() {
         @change="emit('toggle-select', view.id)"
       />
       <span
-        class="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary-text"
+        data-role-badge
+        class="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        :class="isStreaming ? 'bg-success/15 text-success' : 'bg-primary/10 text-primary-text'"
         role="img"
-        :title="roleLabel"
-        :aria-label="roleLabel"
+        :title="badgeLabel"
+        :aria-label="badgeLabel"
       >
-        <component :is="roleIcon" class="size-4" aria-hidden="true" />
+        <PlayingEqualizerIcon v-if="isStreaming" class="size-4" />
+        <component :is="roleIcon" v-else class="size-4" aria-hidden="true" />
       </span>
       <div class="min-w-0 flex-1">
         <button
@@ -142,12 +168,18 @@ function activate() {
       </div>
     </header>
 
-    <div class="relative z-10 flex flex-wrap items-center gap-1.5">
-      <SbBadge size="sm">{{ roleLabel }}</SbBadge>
+    <div
+      v-if="showRoleBadge || $slots.badges"
+      class="relative z-10 flex flex-wrap items-center gap-1.5 empty:hidden"
+    >
+      <SbBadge v-if="showRoleBadge" size="sm">{{ roleLabel }}</SbBadge>
       <slot name="badges" />
     </div>
 
-    <div class="relative z-10 min-h-5 text-sm text-text-secondary">
+    <div
+      class="relative z-10 flex min-h-5 flex-col text-sm text-text-secondary"
+      :class="compact ? 'gap-2' : 'gap-2.5'"
+    >
       <slot name="context">{{ contextText }}</slot>
     </div>
 

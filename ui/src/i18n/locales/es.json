@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Independiente"
-    }
+    },
+    "resetTechnicalDetails": "Usar predeterminado del puente"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Activa el dispositivo para cambiar de modo.",
       "pressPlay": "Fuente cambiada. Pulsa Reproducir en Music Assistant para iniciarla en la nueva entrada."
     },
-    "outputs": "Salidas"
+    "outputs": "Salidas",
+    "density": {
+      "label": "Densidad de vista",
+      "comfortable": "Vista normal",
+      "compact": "Vista compacta"
+    }
   },
   "drawer": {
     "tabs": {

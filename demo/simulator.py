@@ -81,6 +81,12 @@ async def run_simulator(clients: list) -> None:
                     {
                         "current_track": track["title"],
                         "current_artist": track["artist"],
+                        "current_album": track["album"],
+                        "track_color": {
+                            "primary": track["background"],
+                            "accent": track["accent"],
+                            "background_dark": track["background"],
+                        },
                         "track_duration_ms": track["duration_ms"],
                         "track_progress_ms": state["progress_ms"],
                         "playing": is_playing,

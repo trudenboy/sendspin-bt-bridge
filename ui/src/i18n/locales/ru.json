@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Отдельная установка"
-    }
+    },
+    "resetTechnicalDetails": "Использовать значение моста по умолчанию"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Включите устройство, чтобы переключить режим.",
       "pressPlay": "Источник переключён. Нажмите Play в Music Assistant, чтобы запустить его с нового входа."
     },
-    "outputs": "Выходы"
+    "outputs": "Выходы",
+    "density": {
+      "label": "Плотность отображения",
+      "comfortable": "Обычный вид",
+      "compact": "Компактный вид"
+    }
   },
   "drawer": {
     "tabs": {

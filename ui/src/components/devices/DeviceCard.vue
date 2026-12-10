@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, toRef } from "vue";
 import { useI18n } from "vue-i18n";
 import SpeakerActionsMenu from "./SpeakerActionsMenu.vue";
 import DevicePlayerPanel from "./DevicePlayerPanel.vue";
@@ -8,11 +8,11 @@ import { BatteryLow, BatteryMedium, BatteryFull } from "lucide-vue-next";
 import DeviceCardShell from "./card/DeviceCardShell.vue";
 import { playerCardView, sourceToggleAction } from "./card/viewModels";
 import { SbBadge } from "@/kit";
-import StatusState from "@/components/StatusState.vue";
 import { useBridgeStore } from "@/stores/bridge";
 import { useSourceStore } from "@/stores/source";
 import { useNotificationStore } from "@/stores/notifications";
 import { headsetMicId, sourceToggle } from "@/utils/sourceMode";
+import { useArtworkAccent } from "@/composables/useArtworkAccent";
 import type { Device } from "@/api/types";
 
 const props = withDefaults(
@@ -61,9 +61,6 @@ const view = computed(() => {
   const primary = sourceToggleAction("source-mode", toggle.value);
   return primary ? { ...base, primary } : base;
 });
-const microphone = computed(
-  () => props.device.bluetooth?.microphone_available === true,
-);
 const battery = computed(() => props.device.bluetooth?.battery_level ?? null);
 const BatteryIcon = computed(() => {
   const level = battery.value;
@@ -79,9 +76,7 @@ const batteryTone = computed(() => {
   if (level <= 50) return "warning" as const;
   return "success" as const;
 });
-const accentColor = computed(
-  () => props.device.playback.color?.accent ?? props.device.playback.color?.primary ?? null,
-);
+const accentColor = useArtworkAccent(toRef(props, "device"));
 
 function onOpen(id: string) {
   emit("openDetail", id);
@@ -108,6 +103,7 @@ async function onAction(id: string) {
     :view="view"
     :density="density"
     :accent-color="accentColor"
+    :show-role-badge="false"
     :class="{ 'opacity-60': !device.enabled }"
     :selectable="selectable"
     :selected="selected"
@@ -116,14 +112,11 @@ async function onAction(id: string) {
     @action="onAction"
   >
     <template #menu><SpeakerActionsMenu :device="device" /></template>
-    <template #badges>
-      <StatusState kind="bluetooth" :status="device.links.bluetooth" only-if-not-ok />
-      <StatusState kind="audio_link" :status="device.links.audio_link" only-if-not-ok />
-      <SbBadge v-if="battery != null && BatteryIcon" data-battery-badge size="sm" :tone="batteryTone" :title="t('device.battery', { level: battery })">
+    <template v-if="battery != null && BatteryIcon" #badges>
+      <SbBadge data-battery-badge size="sm" :tone="batteryTone" :title="t('device.battery', { level: battery })">
         <component :is="BatteryIcon" class="size-3" aria-hidden="true" />
         {{ battery }}%
       </SbBadge>
-      <SbBadge v-if="microphone" size="sm" tone="info">{{ t("device.microphone") }}</SbBadge>
     </template>
     <template #context><DevicePlayerPanel :device="device" :compact="density === 'compact'" :volume="density !== 'compact'" /></template>
     <template #extra>

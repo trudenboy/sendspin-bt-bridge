@@ -36,6 +36,7 @@ import ServerChip from './chips/ServerChip.vue'
 import StatusState from '@/components/StatusState.vue'
 import LinkChip from './chips/LinkChip.vue'
 import DevicePlayerPanel from './DevicePlayerPanel.vue'
+import PlayingEqualizerIcon from '@/components/icons/PlayingEqualizerIcon.vue'
 import { canDo } from '@/utils/supportedActions'
 import { blockedHints } from '@/utils/deviceChips'
 import { isPulseSink } from '@/utils/deviceBackend'
@@ -50,11 +51,13 @@ const props = withDefaults(
     selected?: boolean
     /** Show the card-equivalent block under the row. */
     expanded?: boolean
+    density?: 'comfortable' | 'compact'
   }>(),
   {
     selectable: false,
     selected: false,
     expanded: false,
+    density: 'comfortable',
   },
 )
 
@@ -73,6 +76,8 @@ const notifications = useNotificationStore()
 const state = computed(() => deviceState(props.device))
 const connected = computed(() => isDeviceConnected(props.device))
 const isStreaming = computed(() => props.device.playback.playing && props.device.audio.streaming)
+const isActivePlayback = computed(() => state.value === 'streaming')
+const compact = computed(() => props.density === 'compact')
 const trackTitle = computed(() => props.device.playback.track.title ?? null)
 const trackArtist = computed(() => props.device.playback.track.artist ?? null)
 const battery = computed(() => props.device.bluetooth?.battery_level ?? null)
@@ -178,12 +183,18 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
 
 <template>
   <tr
+    :data-density="density"
     class="border-b border-border transition-colors hover:bg-surface-secondary"
-    :class="{ 'opacity-50': !device.enabled, 'cursor-pointer': device.enabled, 'border-b-0 bg-surface-secondary/60': expanded }"
+    :class="{
+      'opacity-50': !device.enabled,
+      'cursor-pointer': device.enabled,
+      'border-b-0 bg-surface-secondary/60': expanded,
+      'bg-success/5': isActivePlayback && !expanded,
+    }"
     @click="onRowClick"
   >
     <!-- Checkbox -->
-    <td v-if="selectable" class="w-10 py-2 pl-3 pr-1">
+    <td v-if="selectable" class="w-10 pl-3 pr-1" :class="compact ? 'py-1' : 'py-2'">
       <input
         type="checkbox"
         :checked="selected"
@@ -195,26 +206,33 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
     </td>
 
     <!-- Name + icon -->
-    <td class="py-2 pl-3 pr-2">
-      <div class="flex items-center gap-2">
+    <td class="pl-3 pr-2" :class="compact ? 'py-1' : 'py-2'">
+      <div class="flex items-center" :class="compact ? 'gap-1.5' : 'gap-2'">
         <button
           v-if="device.enabled"
           type="button"
           data-row-toggle
-          class="-ml-1 inline-flex size-8 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface-card hover:text-text-primary"
+          class="-ml-1 inline-flex shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface-card hover:text-text-primary"
+          :class="compact ? 'size-7' : 'size-8'"
           :aria-expanded="expanded ? 'true' : 'false'"
           :aria-controls="expanded ? detailId : undefined"
           :aria-label="expanded ? t('devices.list.collapse', { name: displayName }) : t('devices.list.expand', { name: displayName })"
           @click="emit('toggleExpand', device.id)"
         >
-          <ChevronRight class="size-4 transition-transform" :class="{ 'rotate-90': expanded }" aria-hidden="true" />
+          <ChevronRight
+            class="transition-transform"
+            :class="[compact ? 'size-3.5' : 'size-4', { 'rotate-90': expanded }]"
+            aria-hidden="true"
+          />
         </button>
         <span
           data-backend-icon
-          class="inline-flex shrink-0 text-text-secondary"
+          class="inline-flex shrink-0 transition-colors"
+          :class="isActivePlayback ? 'text-success' : 'text-text-secondary'"
           :title="isOutput ? t('device.chips.backend.output') : t('device.chips.backend.bluetooth')"
         >
-          <Speaker v-if="isOutput" class="h-4 w-4" aria-hidden="true" />
+          <PlayingEqualizerIcon v-if="isActivePlayback" class="h-4 w-4" />
+          <Speaker v-else-if="isOutput" class="h-4 w-4" aria-hidden="true" />
           <Bluetooth v-else class="h-4 w-4" aria-hidden="true" />
           <span class="sr-only">{{ isOutput ? t('device.chips.backend.output') : t('device.chips.backend.bluetooth') }}</span>
         </span>
@@ -226,6 +244,7 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
         >
           {{ speakerName(device.name, device.bluetooth?.mac ?? device.id) }}
         </button>
+        <GroupChip v-if="compact" :device="device" />
         <span
           v-if="battery != null && BatteryIcon"
           class="ml-auto flex shrink-0 items-center gap-0.5 text-xs"
@@ -236,8 +255,8 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
           {{ battery }}%
         </span>
       </div>
-      <div class="mt-1 flex flex-wrap items-center gap-1.5 pl-6 empty:hidden">
-        <SbBadge v-if="pairingOpen" data-pin-badge size="sm" tone="info">
+      <div v-if="!compact" class="mt-1 flex flex-wrap items-center gap-1.5 pl-6 empty:hidden">
+        <SbBadge v-if="pairingOpen && !expanded" data-pin-badge size="sm" tone="info">
           <KeyRound class="size-3" aria-hidden="true" />
           {{ device.sendspin.pairing_pin ?? t('device.pairingPin.title') }}
         </SbBadge>
@@ -245,13 +264,25 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
         <ServerChip :device="device" />
         <SignalChip :device="device" />
       </div>
-      <p v-if="trackTitle && connected" data-row-track class="mt-0.5 truncate pl-6 text-xs text-text-secondary">
+      <p v-if="!compact && trackTitle && connected" data-row-track class="mt-0.5 max-w-80 truncate pl-6 text-xs text-text-secondary">
         {{ trackTitle }}<template v-if="trackArtist"> — {{ trackArtist }}</template>
       </p>
+      <div
+        v-if="compact && ((pairingOpen && !expanded) || (trackTitle && connected))"
+        class="mt-0.5 flex items-center gap-1.5 pl-6"
+      >
+        <SbBadge v-if="pairingOpen && !expanded" data-pin-badge size="sm" tone="info">
+          <KeyRound class="size-3" aria-hidden="true" />
+          {{ device.sendspin.pairing_pin ?? t('device.pairingPin.title') }}
+        </SbBadge>
+        <p v-if="trackTitle && connected" data-row-track class="max-w-80 truncate text-xs text-text-secondary">
+          {{ trackTitle }}<template v-if="trackArtist"> — {{ trackArtist }}</template>
+        </p>
+      </div>
     </td>
 
     <!-- Status -->
-    <td class="whitespace-nowrap px-2 py-2">
+    <td class="whitespace-nowrap px-2" :class="compact ? 'py-1' : 'py-2'">
       <div class="flex flex-wrap items-center gap-1.5">
         <DeviceStatusBadge :state="state" :device="device" />
         <StatusState kind="bluetooth" :status="device.links.bluetooth" only-if-not-ok />
@@ -265,7 +296,7 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
     </td>
 
     <!-- Volume + mute -->
-    <td class="w-48 px-2 py-2">
+    <td class="w-48 px-2" :class="compact ? 'py-1' : 'py-2'">
       <VolumeSlider
         v-if="connected"
         class="min-w-40"
@@ -281,13 +312,14 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
     </td>
 
     <!-- Transport -->
-    <td class="px-2 py-2">
+    <td class="px-2" :class="compact ? 'py-1' : 'py-2'">
       <div v-if="hasTrackTransport" class="space-y-1">
         <div class="flex items-center gap-0.5">
           <button
             v-if="supports('previous')"
             type="button"
-            class="hidden size-8 items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary sm:inline-flex"
+            class="hidden items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary sm:inline-flex"
+            :class="compact ? 'size-7' : 'size-8'"
             :aria-label="t('transport.previous')"
             @click="onTransport('previous')"
           >
@@ -296,7 +328,8 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
           <button
             v-if="supports('pause') || supports('play')"
             type="button"
-            class="inline-flex size-8 items-center justify-center rounded text-primary-text hover:bg-surface-secondary hover:text-primary/80"
+            class="inline-flex items-center justify-center rounded text-primary-text hover:bg-surface-secondary hover:text-primary/80"
+            :class="compact ? 'size-7' : 'size-8'"
             :aria-label="isStreaming ? t('transport.pause') : t('transport.play')"
             @click="onTransport(isStreaming ? 'pause' : 'play')"
           >
@@ -306,7 +339,8 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
           <button
             v-if="supports('stop') && (device.playback.supported_commands?.includes('stop') ?? false)"
             type="button"
-            class="hidden size-8 items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary md:inline-flex"
+            class="hidden items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary md:inline-flex"
+            :class="compact ? 'size-7' : 'size-8'"
             :aria-label="t('transport.stop')"
             @click="onTransport('stop')"
           >
@@ -315,26 +349,38 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
           <button
             v-if="supports('next')"
             type="button"
-            class="hidden size-8 items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary sm:inline-flex"
+            class="hidden items-center justify-center rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary sm:inline-flex"
+            :class="compact ? 'size-7' : 'size-8'"
             :aria-label="t('transport.next')"
             @click="onTransport('next')"
           >
             <SkipForward class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <PlaybackProgress :device="device" slim />
+        <PlaybackProgress v-if="!compact" :device="device" slim />
       </div>
+      <button
+        v-else-if="connected && (supports('play') || supports('pause'))"
+        type="button"
+        class="inline-flex items-center justify-center rounded text-primary-text hover:bg-surface-secondary hover:text-primary/80"
+        :class="compact ? 'size-7' : 'size-8'"
+        :aria-label="t('transport.play')"
+        @click="onTransport('play')"
+      >
+        <Play class="h-4 w-4" aria-hidden="true" />
+      </button>
+      <span v-else class="text-xs text-text-secondary">—</span>
     </td>
 
     <!-- Adapter -->
-    <td class="hidden px-2 py-2 text-xs text-text-secondary md:table-cell">
+    <td class="hidden px-2 text-xs text-text-secondary md:table-cell" :class="compact ? 'py-1' : 'py-2'">
       <div class="max-w-48">
         <LinkChip :device="device" />
       </div>
     </td>
 
     <!-- Actions -->
-    <td class="py-2 pl-2 pr-3 text-right">
+    <td class="pl-2 pr-3 text-right" :class="compact ? 'py-1' : 'py-2'">
       <SpeakerActionsMenu :device="device" />
     </td>
   </tr>
@@ -342,50 +388,61 @@ function onTransport(command: 'play' | 'pause' | 'stop' | 'previous' | 'next') {
     v-if="expanded"
     :id="detailId"
     data-row-detail
+    :data-density="density"
     class="border-b border-border bg-surface-secondary/60"
   >
-    <td :colspan="columns" class="px-3 pb-3 pt-1">
-      <div class="flex max-w-3xl flex-col gap-3">
-        <DevicePlayerPanel :device="device" :volume="false" />
-        <div
-          v-if="isBluetooth"
-          class="flex flex-wrap items-center gap-2"
-          role="group"
-          :aria-label="t('devices.list.quickActions')"
+    <td :colspan="columns" :class="compact ? 'px-3 py-1.5 pl-9' : 'px-3 pb-3 pt-1'">
+      <div class="flex flex-col" :class="compact ? 'gap-1.5' : 'max-w-3xl gap-3'">
+        <DevicePlayerPanel
+          :device="device"
+          :volume="false"
+          :show-chips="false"
+          :compact="compact"
+          :layout="compact ? 'inline' : 'stacked'"
+          :show-compact-meta="compact"
         >
-          <template v-if="handedOver">
-            <SbButton size="sm" variant="secondary" data-quick="reclaim" @click="quick(() => deviceStore.release(device.id, false))">
-              {{ t('speaker.takeBack') }}
-            </SbButton>
-          </template>
-          <template v-else>
-            <SbButton v-if="canDo(device, 'reconnect')" size="sm" variant="secondary" data-quick="reconnect" @click="quick(() => deviceStore.reconnect(device.id))">
-              {{ t('speaker.reconnect') }}
-            </SbButton>
-            <template v-if="canDo(device, 'standby')">
-              <SbButton v-if="standby" size="sm" variant="secondary" data-quick="wake" @click="reversible.wake(device.id, displayName)">
-                {{ t('speaker.wake') }}
-              </SbButton>
-              <SbButton v-else size="sm" variant="secondary" data-quick="standby" @click="reversible.standby(device.id, displayName)">
-                {{ t('speaker.standby') }}
-              </SbButton>
-            </template>
-            <SbButton size="sm" variant="secondary" data-quick="release" @click="reversible.handOver(device.id, displayName)">
-              {{ t('speaker.handOver') }}
-            </SbButton>
-            <SbButton
-              v-if="sourceToggleState.visible"
-              size="sm"
-              variant="secondary"
-              data-quick="source-mode"
-              :disabled="sourceToggleState.disabled"
-              :title="sourceToggleState.reasonKey ? t(sourceToggleState.reasonKey) : undefined"
-              @click="onSwitchToSource"
+          <template v-if="isBluetooth" #actions>
+            <div
+              class="flex flex-wrap items-center"
+              :class="compact ? 'gap-1.5' : 'gap-2'"
+              role="group"
+              :aria-label="t('devices.list.quickActions')"
             >
-              {{ t(sourceToggleState.labelKey) }}
-            </SbButton>
+              <template v-if="handedOver">
+                <SbButton :size="compact ? 'xs' : 'sm'" variant="secondary" data-quick="reclaim" @click="quick(() => deviceStore.release(device.id, false))">
+                  {{ t('speaker.takeBack') }}
+                </SbButton>
+              </template>
+              <template v-else>
+                <SbButton v-if="canDo(device, 'reconnect')" :size="compact ? 'xs' : 'sm'" variant="secondary" data-quick="reconnect" @click="quick(() => deviceStore.reconnect(device.id))">
+                  {{ t('speaker.reconnect') }}
+                </SbButton>
+                <template v-if="canDo(device, 'standby')">
+                  <SbButton v-if="standby" :size="compact ? 'xs' : 'sm'" variant="secondary" data-quick="wake" @click="reversible.wake(device.id, displayName)">
+                    {{ t('speaker.wake') }}
+                  </SbButton>
+                  <SbButton v-else :size="compact ? 'xs' : 'sm'" variant="secondary" data-quick="standby" @click="reversible.standby(device.id, displayName)">
+                    {{ t('speaker.standby') }}
+                  </SbButton>
+                </template>
+                <SbButton :size="compact ? 'xs' : 'sm'" variant="secondary" data-quick="release" @click="reversible.handOver(device.id, displayName)">
+                  {{ t('speaker.handOver') }}
+                </SbButton>
+                <SbButton
+                  v-if="sourceToggleState.visible"
+                  :size="compact ? 'xs' : 'sm'"
+                  variant="secondary"
+                  data-quick="source-mode"
+                  :disabled="sourceToggleState.disabled"
+                  :title="sourceToggleState.reasonKey ? t(sourceToggleState.reasonKey) : undefined"
+                  @click="onSwitchToSource"
+                >
+                  {{ t(sourceToggleState.labelKey) }}
+                </SbButton>
+              </template>
+            </div>
           </template>
-        </div>
+        </DevicePlayerPanel>
       </div>
     </td>
   </tr>

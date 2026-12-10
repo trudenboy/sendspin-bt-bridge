@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "独立运行"
-    }
+    },
+    "resetTechnicalDetails": "恢复使用网桥默认设置"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "请启用设备以切换模式。",
       "pressPlay": "已切换源。请在 Music Assistant 中按播放，以在新输入上启动。"
     },
-    "outputs": "输出"
+    "outputs": "输出",
+    "density": {
+      "label": "显示密度",
+      "comfortable": "标准视图",
+      "compact": "紧凑视图"
+    }
   },
   "drawer": {
     "tabs": {

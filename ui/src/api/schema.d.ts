@@ -2629,6 +2629,11 @@ export interface components {
             runtime_mode: string;
             /** @description A phone streaming into the bridge as a Sendspin source (#563). */
             sendspin_source: components["schemas"]["SendspinSourceStatus"] | null;
+            /**
+             * Show Technical Details
+             * @default false
+             */
+            show_technical_details: boolean;
             startup: components["schemas"]["StartupProgress"] | null;
             /** State Model */
             state_model: {

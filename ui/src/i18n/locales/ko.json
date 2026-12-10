@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "독립 실행"
-    }
+    },
+    "resetTechnicalDetails": "브리지 기본값 사용"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "모드를 전환하려면 기기를 활성화하세요.",
       "pressPlay": "소스를 전환했습니다. Music Assistant에서 재생을 누르면 새 입력에서 시작합니다."
     },
-    "outputs": "출력"
+    "outputs": "출력",
+    "density": {
+      "label": "표시 밀도",
+      "comfortable": "기본 보기",
+      "compact": "컴팩트 보기"
+    }
   },
   "drawer": {
     "tabs": {

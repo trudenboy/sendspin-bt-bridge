@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Bağımsız"
-    }
+    },
+    "resetTechnicalDetails": "Köprü varsayılanını kullan"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Modu değiştirmek için cihazı etkinleştirin.",
       "pressPlay": "Kaynak değiştirildi. Yeni girişte başlatmak için Music Assistant'ta Oynat'a bas."
     },
-    "outputs": "Çıkışlar"
+    "outputs": "Çıkışlar",
+    "density": {
+      "label": "Görünüm yoğunluğu",
+      "comfortable": "Normal görünüm",
+      "compact": "Sıkışık görünüm"
+    }
   },
   "drawer": {
     "tabs": {

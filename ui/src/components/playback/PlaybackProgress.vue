@@ -7,6 +7,7 @@ import type { Device } from '@/api/types'
 const props = defineProps<{
   device: Device
   slim?: boolean
+  inline?: boolean
   /** Click or arrow keys move playback (the player can seek). */
   seekable?: boolean
   /** A command is on its way: no seeking until it lands. */
@@ -75,7 +76,76 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="hasProgress" class="flex flex-col gap-0.5">
+  <div v-if="hasProgress && inline" data-progress-inline class="flex items-center gap-2">
+    <div v-if="(isLive && duration <= 0) || speedLabel" class="flex shrink-0 items-center gap-1">
+      <span
+        v-if="isLive && duration <= 0"
+        data-live-badge
+        class="inline-flex items-center gap-1 rounded bg-error/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-error"
+      >
+        <span class="size-1.5 rounded-full bg-error animate-pulse" aria-hidden="true" />
+        {{ t('transport.live') }}
+      </span>
+      <span
+        v-if="speedLabel"
+        data-speed-badge
+        class="rounded bg-surface-elevated px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-text-secondary"
+        :aria-label="t('transport.playbackSpeed', { speed: speedLabel })"
+      >
+        {{ speedLabel }}
+      </span>
+    </div>
+    <div class="min-w-16 flex-1">
+      <div
+        v-if="canInteract"
+        data-seek
+        role="slider"
+        tabindex="0"
+        class="group relative z-10 -my-1.5 cursor-pointer rounded-full py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        :class="disabled ? 'cursor-wait opacity-60' : ''"
+        :aria-label="t('transport.position')"
+        aria-valuemin="0"
+        :aria-valuemax="Math.round(seekMaxSec)"
+        :aria-valuenow="Math.round(elapsed)"
+        :aria-valuetext="valueText"
+        :aria-disabled="disabled ? 'true' : undefined"
+        @click.stop="onClick"
+        @keydown="onKeydown"
+      >
+        <div
+          class="h-1 w-full overflow-hidden rounded-full transition-[height] group-hover:h-1.5"
+          :style="{ backgroundColor: 'var(--color-surface-secondary, #e5e7eb)' }"
+        >
+          <div
+            class="h-full rounded-full transition-[width] duration-1000 ease-linear"
+            :style="{
+              width: `${progressPct}%`,
+              backgroundColor: 'var(--sb-progress-fill, var(--color-primary))',
+            }"
+          />
+        </div>
+      </div>
+      <div
+        v-else
+        class="h-1 w-full overflow-hidden rounded-full"
+        :style="{ backgroundColor: 'var(--color-surface-secondary, #e5e7eb)' }"
+      >
+        <div
+          class="h-full rounded-full transition-[width] duration-1000 ease-linear"
+          :style="{
+            width: `${progressPct}%`,
+            backgroundColor: isLive && duration <= 0
+              ? 'color-mix(in srgb, var(--sb-progress-fill, var(--color-primary)) 65%, transparent)'
+              : 'var(--sb-progress-fill, var(--color-primary))',
+          }"
+        />
+      </div>
+    </div>
+    <span class="shrink-0 text-[11px] tabular-nums text-text-secondary">
+      {{ duration > 0 ? `${elapsedText} / ${durationText}` : elapsedText }}
+    </span>
+  </div>
+  <div v-else-if="hasProgress" class="flex flex-col gap-0.5">
     <!-- Seekable: a taller hit area around the thin bar -->
     <div
       v-if="canInteract"
@@ -98,8 +168,11 @@ function onKeydown(e: KeyboardEvent) {
         :style="{ backgroundColor: 'var(--color-surface-secondary, #e5e7eb)' }"
       >
         <div
-          class="h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear"
-          :style="{ width: `${progressPct}%` }"
+          class="h-full rounded-full transition-[width] duration-1000 ease-linear"
+          :style="{
+            width: `${progressPct}%`,
+            backgroundColor: 'var(--sb-progress-fill, var(--color-primary))',
+          }"
         />
       </div>
     </div>
@@ -112,8 +185,12 @@ function onKeydown(e: KeyboardEvent) {
     >
       <div
         class="h-full rounded-full transition-[width] duration-1000 ease-linear"
-        :class="isLive && duration <= 0 ? 'bg-primary/65' : 'bg-primary'"
-        :style="{ width: `${progressPct}%` }"
+        :style="{
+          width: `${progressPct}%`,
+          backgroundColor: isLive && duration <= 0
+            ? 'color-mix(in srgb, var(--sb-progress-fill, var(--color-primary)) 65%, transparent)'
+            : 'var(--sb-progress-fill, var(--color-primary))',
+        }"
       />
     </div>
     <!-- Time labels & speed badge (hidden in slim mode) -->

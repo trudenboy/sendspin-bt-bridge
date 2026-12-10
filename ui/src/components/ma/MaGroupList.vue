@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { useMaStore } from '@/stores/ma'
 import { useBridgeStore } from '@/stores/bridge'
 import { SbCard, SbBadge, SbButton, SbEmptyState } from '@/kit'
-import { Users, ExternalLink } from 'lucide-vue-next'
+import { ExternalLink } from 'lucide-vue-next'
+import SpeakerMultipleIcon from '@/components/icons/SpeakerMultipleIcon.vue'
 import MaNowPlaying from './MaNowPlaying.vue'
 
 const { t } = useI18n()
@@ -63,7 +64,7 @@ onUnmounted(() => pending && clearTimeout(pending))
     <template v-if="ma.groups.length > 0">
       <SbCard v-for="group in ma.groups" :key="group.id" padding="none">
         <div class="flex items-center gap-3 px-4 pt-3">
-          <Users class="size-5 shrink-0 text-text-secondary" aria-hidden="true" />
+          <SpeakerMultipleIcon class="size-5 shrink-0 text-text-secondary" aria-hidden="true" />
           <h2 class="min-w-0 flex-1 truncate font-medium text-text-primary">{{ group.name }}</h2>
           <SbButton v-if="bridge.bridge?.ma_web_url" variant="outline" size="sm" :aria-label="`${t('timing.maSync.open')}: ${group.name}`" @click="openMaSync">
             {{ t('timing.maSync.open') }} ↗
@@ -98,7 +99,7 @@ onUnmounted(() => pending && clearTimeout(pending))
       :description="t('ma.groups.emptyDesc')"
     >
       <template #icon>
-        <Users class="h-16 w-16" aria-hidden="true" />
+        <SpeakerMultipleIcon class="h-16 w-16" aria-hidden="true" />
       </template>
       <template #action>
         <SbButton variant="primary" :loading="ma.discovering" @click="discoverGroups">

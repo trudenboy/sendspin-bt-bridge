@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Autonomo"
-    }
+    },
+    "resetTechnicalDetails": "Usa impostazione predefinita del bridge"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Abilita il dispositivo per cambiare modalità.",
       "pressPlay": "Sorgente cambiata. Premi Riproduci in Music Assistant per avviarla sul nuovo ingresso."
     },
-    "outputs": "Uscite"
+    "outputs": "Uscite",
+    "density": {
+      "label": "Densità di visualizzazione",
+      "comfortable": "Vista normale",
+      "compact": "Vista compatta"
+    }
   },
   "drawer": {
     "tabs": {

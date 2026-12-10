@@ -418,4 +418,20 @@ describe('HomeView hardware links', () => {
     expect(setDevicePlayback).toHaveBeenCalledWith('a', 'pause')
     expect(setDevicePlayback).toHaveBeenCalledWith('b', 'pause')
   })
+
+  it('toggles Grid card density between comfortable and compact and persists it', async () => {
+    const w = mountHome([idle('a', 'Alpha')])
+    expect(w.get('[data-card]').attributes('density')).toBe('comfortable')
+    await w.get('[data-density-toggle]').trigger('click')
+    expect(w.get('[data-card]').attributes('density')).toBe('compact')
+    expect(localStorage.getItem('sb-card-density')).toBe('compact')
+  })
+
+  it('toggles List view density between comfortable and compact and persists it', async () => {
+    const w = mountHome([idle('a', 'Alpha')], 'list')
+    expect(w.get('table').attributes('data-density')).toBe('comfortable')
+    await w.get('[data-density-toggle]').trigger('click')
+    expect(w.get('table').attributes('data-density')).toBe('compact')
+    expect(localStorage.getItem('sb-card-density')).toBe('compact')
+  })
 })

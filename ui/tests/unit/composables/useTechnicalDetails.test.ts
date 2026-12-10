@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   technicalDetails,
+  hasTechnicalDetailsOverride,
   reloadTechnicalDetails,
   setTechnicalDetails,
   setTechnicalDetailsDefault,
@@ -35,10 +36,16 @@ describe('useTechnicalDetails', () => {
     expect(technicalDetails.value).toBe(true)
   })
 
-  it('keeps an old "show advanced settings" choice', () => {
+  it('keeps an old "show advanced settings" choice and clears both keys on reset', () => {
     localStorage.setItem('sendspin-ui:settings-advanced', '1')
     reloadTechnicalDetails()
     expect(technicalDetails.value).toBe(true)
+    expect(hasTechnicalDetailsOverride.value).toBe(true)
+
+    setTechnicalDetails(null)
+    expect(hasTechnicalDetailsOverride.value).toBe(false)
+    expect(localStorage.getItem('sendspin-ui:technical-details')).toBeNull()
+    expect(localStorage.getItem('sendspin-ui:settings-advanced')).toBeNull()
   })
 
   it('works when storage throws', () => {

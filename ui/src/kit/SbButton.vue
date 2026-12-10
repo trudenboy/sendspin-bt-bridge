@@ -8,7 +8,7 @@ const labels = useKitLabels()
 const props = withDefaults(
   defineProps<{
     variant?: 'primary' | 'outline' | 'secondary' | 'ghost' | 'danger' | 'warning'
-    size?: 'sm' | 'md' | 'lg'
+    size?: 'xs' | 'sm' | 'md' | 'lg'
     loading?: boolean
     disabled?: boolean
     icon?: boolean
@@ -29,10 +29,11 @@ const variantClasses = {
 
 const sizeClasses = computed(() => {
   if (props.icon) {
-    const map = { sm: 'h-8 w-8', md: 'h-9 w-9', lg: 'h-10 w-10' } as const
+    const map = { xs: 'h-7 w-7', sm: 'h-8 w-8', md: 'h-9 w-9', lg: 'h-10 w-10' } as const
     return map[props.size]
   }
   const map = {
+    xs: 'h-7 px-2.5 text-xs',
     sm: 'h-8 px-3 text-sm',
     md: 'h-9 px-4 text-sm',
     lg: 'h-10 px-6 text-base',

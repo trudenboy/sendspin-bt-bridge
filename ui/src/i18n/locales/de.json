@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Eigenständig"
-    }
+    },
+    "resetTechnicalDetails": "Bridge-Standard für technische Details nutzen"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Aktiviere das Gerät, um den Modus zu wechseln.",
       "pressPlay": "Quelle gewechselt. Drücke Play in Music Assistant, um sie am neuen Eingang zu starten."
     },
-    "outputs": "Ausgänge"
+    "outputs": "Ausgänge",
+    "density": {
+      "label": "Anzeigedichte",
+      "comfortable": "Komfortansicht",
+      "compact": "Kompaktansicht"
+    }
   },
   "drawer": {
     "tabs": {

@@ -26,12 +26,18 @@ const own = ref<boolean | null>(stored())
 const serverDefault = ref<boolean | null>(null)
 
 export const technicalDetails = computed(() => own.value ?? serverDefault.value ?? false)
+export const hasTechnicalDetailsOverride = computed(() => own.value !== null)
 
 export function setTechnicalDetails(on: boolean | null) {
   own.value = on
   try {
-    if (on === null) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, on ? '1' : '0')
+    if (on === null) {
+      localStorage.removeItem(KEY)
+      localStorage.removeItem(LEGACY_KEY)
+    } else {
+      localStorage.setItem(KEY, on ? '1' : '0')
+      localStorage.removeItem(LEGACY_KEY)
+    }
   } catch {
     /* remembered for this visit only */
   }
@@ -48,5 +54,5 @@ export function reloadTechnicalDetails() {
 }
 
 export function useTechnicalDetails() {
-  return { technicalDetails, setTechnicalDetails }
+  return { technicalDetails, hasTechnicalDetailsOverride, setTechnicalDetails }
 }

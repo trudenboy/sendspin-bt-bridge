@@ -46,4 +46,28 @@ describe('DeviceCardShell', () => {
   it('keeps the context line reserved', () => {
     expect(mountShell().find('.min-h-5').exists()).toBe(true)
   })
+
+  it('hides the short hex id and optional role badge when configured', async () => {
+    const { setTechnicalDetails } = await import('@/composables/useTechnicalDetails')
+    setTechnicalDetails(false)
+    const w = mountShell({ showRoleBadge: false })
+    expect(w.text()).not.toContain('#EEFF')
+    expect(w.text()).not.toContain('Output')
+  })
+
+  it('shows animated equalizer icon inside the role badge only while streaming', () => {
+    const idle = mountShell()
+    expect(idle.find('[data-role-badge] [data-playing-eq]').exists()).toBe(false)
+
+    const streamingView = playerCardView(
+      makeDevice({
+        name: 'Kitchen @ bridge',
+        playback: { playing: true },
+        audio: { streaming: true },
+      }),
+    )
+    const active = mountShell({ view: streamingView })
+    expect(active.find('[data-role-badge] [data-playing-eq]').exists()).toBe(true)
+    expect(active.get('[data-role-badge]').classes()).toContain('text-success')
+  })
 })

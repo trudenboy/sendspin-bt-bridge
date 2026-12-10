@@ -136,6 +136,7 @@ class Bridge(ResponseModel):
     runtime_mode: str = Field(default="production", description="production, demo or a mocked runtime")
     config_schema_version: int | None = None
     ipc_protocol_version: int | None = None
+    show_technical_details: bool = False
     auth_enabled: bool = False
     ma_connected: bool = False
     music_assistant_account: LinkStatus = Field(

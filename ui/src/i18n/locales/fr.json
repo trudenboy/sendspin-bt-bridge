@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Autonome"
-    }
+    },
+    "resetTechnicalDetails": "Utiliser la valeur par défaut du pont"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Activez l'appareil pour changer de mode.",
       "pressPlay": "Source changée. Appuyez sur Lecture dans Music Assistant pour la démarrer sur la nouvelle entrée."
     },
-    "outputs": "Sorties"
+    "outputs": "Sorties",
+    "density": {
+      "label": "Densité d'affichage",
+      "comfortable": "Vue normale",
+      "compact": "Vue compacte"
+    }
   },
   "drawer": {
     "tabs": {

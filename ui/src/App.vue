@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterView, useRoute } from 'vue-router'
-import { computed, onMounted, provide, watch, watchEffect } from 'vue'
+import { computed, provide, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBridgeStore } from '@/stores/bridge'
 import AppHeader from '@/components/layout/AppHeader.vue'
@@ -45,13 +45,17 @@ const hideNav = computed(() => route.meta.hideNav === true)
 // The bridge's saved "technical details" default applies until this browser chooses.
 const configStore = useConfigStore()
 watch(
-  () => configStore.originalConfig?.SHOW_TECHNICAL_DETAILS,
+  () => configStore.originalConfig?.SHOW_TECHNICAL_DETAILS ?? bridge.bridge?.show_technical_details,
   (v) => setTechnicalDetailsDefault(v),
   { immediate: true },
 )
-onMounted(() => {
-  if (!hideNav.value && !configStore.config) void configStore.fetchConfig()
-})
+watch(
+  hideNav,
+  (hidden) => {
+    if (!hidden && !configStore.config) void configStore.fetchConfig()
+  },
+  { immediate: true },
+)
 
 </script>
 

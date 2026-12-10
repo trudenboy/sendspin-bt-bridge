@@ -92,17 +92,29 @@ describe('DeviceCard', () => {
     expect(compact.text()).not.toContain('Album LP')
   })
 
-  it('shows Sendspin v13 color accent, pairing PIN notice, and Bluetooth battery badge', () => {
-    const w = mountCard(
-      makeDevice({
-        bluetooth: { battery_level: 85 },
-        sendspin: { pairing_window_open: true, pairing_pin: '4829' },
-        playback: { color: { accent: '#336699' } },
-      }),
-    )
-    expect(w.find('[data-card]').attributes('style')).toContain('border-top-color')
+  it('shows Sendspin v13 color accent bar, highlights the whole player area, pairing PIN notice, and Bluetooth battery badge', () => {
+    const dev = makeDevice({
+      bluetooth: { battery_level: 85, microphone_available: true },
+      sendspin: { pairing_window_open: true, pairing_pin: '4829' },
+      playback: { color: { accent: '#336699' } },
+    })
+    const w = mountCard(dev)
+    expect(w.find('[data-accent-bar]').exists()).toBe(true)
+    const area = w.get('[data-player-area]')
+    expect(area.attributes('data-accent-color')).toBe('#336699')
+    expect(area.attributes('style')).toContain('--sb-player-accent: #336699')
     expect(w.find('[data-pairing-pin]').text()).toContain('4829')
     expect(w.find('[data-battery-badge]').text()).toContain('85%')
+    // Each status/feature badge renders once (never duplicated between shell and player panel)
+    expect(w.findAll('[data-status-state="bluetooth"]')).toHaveLength(1)
+    expect(w.findAll('[data-status-state="audio_link"]')).toHaveLength(1)
+    expect(w.findAll('[data-chip="microphone"]')).toHaveLength(1)
+
+    const compact = mount(DeviceCard, {
+      props: { device: dev, density: 'compact' },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
+    })
+    expect(compact.get('[data-player-area]').attributes('data-accent-color')).toBe('#336699')
   })
 
   it('offers play/pause while streaming and sends it by device id', async () => {

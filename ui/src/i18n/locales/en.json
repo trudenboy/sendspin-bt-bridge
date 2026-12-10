@@ -32,7 +32,8 @@
       "lxc": "LXC",
       "systemd": "systemd",
       "standalone": "Standalone"
-    }
+    },
+    "resetTechnicalDetails": "Use bridge default for technical details"
   },
   "status": {
     "kind": {
@@ -528,7 +529,12 @@
       "unavailableDisabled": "Enable the device to switch modes.",
       "pressPlay": "Source switched. Press Play in Music Assistant to start it on the new input."
     },
-    "outputs": "Outputs"
+    "outputs": "Outputs",
+    "density": {
+      "label": "Display density",
+      "comfortable": "Comfortable view",
+      "compact": "Compact view"
+    }
   },
   "drawer": {
     "tabs": {

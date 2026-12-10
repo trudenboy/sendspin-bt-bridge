@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 from urllib.parse import quote
 
 from sendspin_bridge.config import VERSION
@@ -40,6 +41,8 @@ def _track(title: str, artist: str, album: str, duration_ms: int, background: st
         "album": album,
         "duration_ms": duration_ms,
         "image_url": _artwork_data_uri(title, f"{artist} · {album}", background, accent),
+        "background": background,
+        "accent": accent,
     }
 
 
@@ -61,6 +64,21 @@ SOLO_TRACK_INDEX = 6
 MAIN_FLOOR_TRACK = DEMO_TRACKS[MAIN_FLOOR_TRACK_INDEX]
 SECOND_GROUP_TRACK = DEMO_TRACKS[SECOND_GROUP_TRACK_INDEX]
 SOLO_TRACK = DEMO_TRACKS[SOLO_TRACK_INDEX]
+
+
+def demo_track_meta(title: object) -> dict[str, Any]:
+    """Return ``current_album`` and ``track_color`` fields for a demo track title."""
+    for track in DEMO_TRACKS:
+        if track["title"] == title:
+            return {
+                "current_album": str(track["album"]),
+                "track_color": {
+                    "primary": str(track["background"]),
+                    "accent": str(track["accent"]),
+                    "background_dark": str(track["background"]),
+                },
+            }
+    return {"current_album": None, "track_color": None}
 
 
 def demo_track_summary(track_index: int) -> dict[str, str]:

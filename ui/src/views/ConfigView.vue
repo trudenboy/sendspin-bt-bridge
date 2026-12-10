@@ -229,8 +229,12 @@ async function restartNow() {
 }
 
 async function save() {
+  const prevDefault = configStore.originalConfig?.SHOW_TECHNICAL_DETAILS
   try {
     const result = await configStore.saveConfig()
+    if (configStore.originalConfig?.SHOW_TECHNICAL_DETAILS !== prevDefault) {
+      setTechnicalDetails(null)
+    }
     const reconfig = (result?.reconfig ?? {}) as { restart_required?: unknown[] }
     if (reconfig.restart_required?.length) {
       restartNeeded.value = true

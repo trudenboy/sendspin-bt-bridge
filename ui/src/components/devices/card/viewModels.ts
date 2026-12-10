@@ -95,7 +95,6 @@ export function playerCardView(
     status: transition ? TRANSITION_STATUS[transition] : playerStatus(device),
     meta: {
       room: device.room?.name,
-      transport: playerTransport(device),
       shortId: SHORT_ID(device.bluetooth?.mac ?? device.id),
     },
     contextKey: device.playback.playing
