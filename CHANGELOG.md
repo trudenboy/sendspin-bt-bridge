@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1-beta.4] - 2026-12-10
+
+### Added
+
+- Automatic local Home Assistant add-on pairing so unpaired speakers can pair with Music Assistant without entering a PIN when running on Supervisor.
+- Multichannel group speaker assignments now survive bridge restarts and reconnects.
+- Native Leave group control on speaker group chips, explicit Close action and abort diagnostics in the pairing PIN banner, and an active calibration notice in speaker timing settings that locks manual delay edits and warns when a speaker is muted or at zero volume.
+
+### Changed
+
+- Active Music Assistant Sendspin calibration sessions now freeze synchronization adjustments across all participating speakers (including speakers at zero delay), preserve that state through repeated measurement rounds, and persist a finalized zero-millisecond delay only when calibration finishes.
+- Server-initiated volume and mute commands now wait for PulseAudio confirmation before reporting state back to Music Assistant, rolling back if the audio sink rejects the update.
+- Active Sendspin source streams now detect digital silence via peak level hysteresis and report signal absence after a short hold while still resuming immediately when audio returns.
+- Speakers now report temporary output unavailability to Music Assistant on audio sink loss and restoration.
+
+### Fixed
+
+- Links from the web interface to Music Assistant (Sendspin Sync calibration, group pages, and player settings) now open through the active Home Assistant Ingress origin when viewed inside Home Assistant, preserving HTTPS access for browser microphone calibration.
+- Track transitions and empty artwork updates now clear stale album cover art and accent colors before the next track's metadata arrives.
+
 ## [3.3.1-beta.3] - 2026-12-10
 
 ### Added
