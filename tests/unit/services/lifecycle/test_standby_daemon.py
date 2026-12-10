@@ -38,8 +38,8 @@ def _make_client(idle_disconnect_minutes: int = 30, *, daemon_alive: bool = Fals
     client.bt_manager = MagicMock()
     client.stop_sendspin = AsyncMock()  # type: ignore[method-assign]
     client.bluetooth_sink_name = "bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink"
-    client._command_service = MagicMock()
-    client._command_service.send = AsyncMock()
+    client._ipc_transport = MagicMock()
+    client._ipc_transport.send = AsyncMock()
 
     if daemon_alive:
         proc = MagicMock()
@@ -197,52 +197,52 @@ class TestRerouteToBtSink:
         with patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock:
             move_mock.return_value = 2
             client = _make_client(daemon_alive=True)
-            client._send_subprocess_command = AsyncMock()
+            client.send_command = AsyncMock()
 
             result = await client._reroute_to_bt_sink()
 
             assert result is True
             move_mock.assert_awaited_once_with(12345, client.bluetooth_sink_name)
             # Two IPC calls: set_standby (restore PULSE_SINK) + reconnect (reanchor)
-            assert client._send_subprocess_command.await_count == 2
-            cmds = [c[0][0] for c in client._send_subprocess_command.call_args_list]
+            assert client.send_command.await_count == 2
+            cmds = [c[0][0] for c in client.send_command.call_args_list]
             assert isinstance(cmds[0], SetStandby)
             assert isinstance(cmds[1], Reconnect)
 
     @pytest.mark.asyncio
     async def test_reroute_no_daemon_noop(self):
         client = _make_client(daemon_alive=False)
-        client._send_subprocess_command = AsyncMock()
+        client.send_command = AsyncMock()
 
         result = await client._reroute_to_bt_sink()
 
         assert result is False
-        client._send_subprocess_command.assert_not_awaited()
+        client.send_command.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_reroute_no_sink_name_noop(self):
         client = _make_client(daemon_alive=True)
         client.bluetooth_sink_name = None
-        client._send_subprocess_command = AsyncMock()
+        client.send_command = AsyncMock()
 
         result = await client._reroute_to_bt_sink()
 
         assert result is False
-        client._send_subprocess_command.assert_not_awaited()
+        client.send_command.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_reroute_zero_moved_sends_reconnect(self):
         with patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock:
             move_mock.return_value = 0  # nothing to move
             client = _make_client(daemon_alive=True)
-            client._send_subprocess_command = AsyncMock()
+            client.send_command = AsyncMock()
 
             result = await client._reroute_to_bt_sink()
 
             assert result is True
             # set_standby restore + reconnect
-            assert client._send_subprocess_command.await_count == 2
-            cmds = [type(c[0][0]) for c in client._send_subprocess_command.call_args_list]
+            assert client.send_command.await_count == 2
+            cmds = [type(c[0][0]) for c in client.send_command.call_args_list]
             assert cmds == [SetStandby, Reconnect]
 
 
@@ -258,7 +258,7 @@ class TestStartSendspinReroute:
         with patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock:
             move_mock.return_value = 1
             client = _make_client(daemon_alive=True)
-            client._send_subprocess_command = AsyncMock()
+            client.send_command = AsyncMock()
             client._start_sendspin_lock = None
 
             await client._start_sendspin_inner()
@@ -272,7 +272,7 @@ class TestStartSendspinReroute:
         with patch("sendspin_bridge.services.audio.pulse.amove_pid_sink_inputs", new_callable=AsyncMock) as move_mock:
             move_mock.return_value = 0  # no streams to reroute
             client = _make_client(daemon_alive=True)
-            client._send_subprocess_command = AsyncMock()
+            client.send_command = AsyncMock()
             client._start_sendspin_lock = None
 
             await client._start_sendspin_inner()

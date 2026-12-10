@@ -17,7 +17,7 @@ def speaker():
     async def send(command):
         host.commands.append(command)
 
-    host._send_subprocess_command = send
+    host.send_command = send
     return host
 
 
@@ -39,7 +39,7 @@ async def test_an_ipc_failure_commits_neither_parent_state_nor_file():
     async def refuse(_command):
         raise IPCError("the daemon went away")
 
-    host._send_subprocess_command = refuse
+    host.send_command = refuse
     owner = SpeakerTiming(host, persist=lambda *args: saved.append(args), busy=lambda: False)
     with pytest.raises(IPCError):
         await owner.change("static_delay_ms", 42)
@@ -93,7 +93,7 @@ async def test_a_server_observation_wins_over_an_in_flight_local_change():
         host.commands.append(command)
         owner.observe_server(80)
 
-    host._send_subprocess_command = command_then_remote_edit
+    host.send_command = command_then_remote_edit
     with pytest.raises(UseCaseError) as error:
         await owner.change("static_delay_ms", 42)
     assert error.value.code == "timing_changed"

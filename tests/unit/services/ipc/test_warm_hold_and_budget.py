@@ -116,9 +116,10 @@ async def test_daemon_process_handles_warm_hold_and_measurement_mode_commands(tm
 @pytest.mark.asyncio
 async def test_telemetry_watcher_publishes_warm_hold_and_measurement_flags(tmp_path):
     d = SimpleNamespace(
-        _audio_handler=SimpleNamespace(metrics=lambda: {"playout": {"state": "idle"}}),
-        _client=None,
-        _args=SimpleNamespace(playout_mode="measure"),
+        playout_enabled=True,
+        read_playout_snapshot=lambda: {"state": "idle"},
+        collect_timing_snapshot=lambda: None,
+        observe_reanchor=lambda: (False, None),
         warm_hold_active=True,
         measurement_mode=True,
         fall_back_to_legacy=lambda reason: None,

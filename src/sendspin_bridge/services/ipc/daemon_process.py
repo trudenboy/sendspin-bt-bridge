@@ -44,6 +44,8 @@ from sendspin_bridge.services.ipc.commands import (
     AirSource,
     InvalidCommand,
     SetAirHostOffset,
+    SetLogLevel,
+    Stop,
     UnknownCommand,
     decode_command,
 )
@@ -65,8 +67,6 @@ from sendspin_bridge.services.ipc.status_store import StatusStore
 # ---------------------------------------------------------------------------
 
 _LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
-
-_VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 # Pattern that audio.py logs when re-anchoring is triggered
 _REANCHOR_MSG = "re-anchoring"
@@ -112,27 +112,6 @@ def _record_reanchor_status(status: StatusStore | dict, *, sync_error_ms: float 
     if sync_error_ms is not None:
         updates["last_sync_error_ms"] = round(abs(float(sync_error_ms)), 3)
     _patch_status(status, updates)
-
-
-def _observe_structured_reanchor(audio_handler: object, status: StatusStore | dict) -> bool:
-    """Count a new AudioPlayer re-anchor marker without parsing log wording."""
-    try:
-        marker = int(getattr(audio_handler, "_last_reanchor_loop_time_us", 0) or 0)
-    except (TypeError, ValueError, OverflowError):
-        return False
-    previous = getattr(audio_handler, "_bridge_observed_reanchor_marker_us", None)
-    try:
-        audio_handler._bridge_observed_reanchor_marker_us = marker  # type: ignore[attr-defined]
-    except Exception:
-        return False
-    if marker <= 0 or marker == previous:
-        return False
-    try:
-        sync_error_ms = float(getattr(audio_handler, "_sync_error_filtered_us", 0.0)) / 1000.0
-    except (TypeError, ValueError, OverflowError):
-        sync_error_ms = None
-    _record_reanchor_status(status, sync_error_ms=sync_error_ms)
-    return True
 
 
 class _JsonLineHandler(logging.Handler):
@@ -200,19 +179,6 @@ _SHUTDOWN_GRACE_S = 3.0
 # lines (any thread) and error envelopes otherwise race and interleave partial
 # lines, corrupting the parent's JSON-line parser.
 _stdout_lock = threading.Lock()
-_background_tasks: set[asyncio.Task] = set()
-
-
-def _log_background_task_result(task: asyncio.Future, label: str) -> None:
-    """Log a background-task failure without treating cancellation as an error."""
-    if task.cancelled():
-        return
-    try:
-        error = task.exception()
-    except asyncio.CancelledError:
-        return
-    if error is not None:
-        logger.debug("%s error: %s", label, error)
 
 
 def _write_line(payload: str) -> None:
@@ -356,16 +322,6 @@ _PLAYOUT_STATUS_PLAYING_S = 1.0
 _PLAYOUT_STATUS_IDLE_S = 5.0
 
 
-def _read_playout(audio_handler: object) -> dict | None:
-    """The engine's snapshot from ``metrics()["playout"]``; None when the player has none."""
-    metrics_fn = getattr(audio_handler, "metrics", None)
-    if not callable(metrics_fn):
-        return None
-    metrics = metrics_fn()
-    playout = metrics.get("playout") if isinstance(metrics, dict) else None
-    return dict(playout) if isinstance(playout, dict) else None
-
-
 _AIR_HOST_OFFSET_MAX_MS = 300.0
 
 
@@ -443,13 +399,11 @@ async def _timing_telemetry_watcher(
     poll_interval: float = 1.0,
 ) -> None:
     """Publish bounded-rate Sendspin timing metrics through status IPC."""
-    from sendspin_bridge.services.audio.timing_telemetry import collect_timing_snapshot
-
     next_metrics_at = 0.0
     failure_reported = False
     slew = _make_slew_estimator()
     next_pa_latency_at = 0.0
-    playout_on = getattr(getattr(daemon, "_args", None), "playout_mode", "off") in ("measure", "loop")
+    playout_on = bool(daemon.playout_enabled)
     next_playout_at = 0.0
     fell_back = False
     playout_error_ms: float | None = None
@@ -471,7 +425,7 @@ async def _timing_telemetry_watcher(
                     # fallback, checked every tick. After a fallback the legacy player
                     # has no snapshot: the last one (state "fallback") stays.
                     try:
-                        playout = _read_playout(getattr(daemon, "_audio_handler", None))
+                        playout = daemon.read_playout_snapshot()
                         if playout is None:
                             playout_error_ms = None
                         else:
@@ -507,16 +461,6 @@ async def _timing_telemetry_watcher(
                                 playout_changed = True
                     except Exception as exc:
                         logger.debug("playout status update failed: %s", exc)
-                audio_handler = getattr(daemon, "_audio_handler", None)
-                client = getattr(daemon, "_client", None)
-                metrics_due = audio_handler is not None and client is not None and time.monotonic() >= next_metrics_at
-                pa_latency_ms: float | None = None
-                # measure/loop: read every second alongside the playout snapshot;
-                # off: only with the metrics tick, so it adds no status patches.
-                pa_due = time.monotonic() >= next_pa_latency_at if playout_on else metrics_due
-                if status.get("playing") and pa_due:
-                    next_pa_latency_at = time.monotonic() + 1.0
-                    pa_latency_ms = await _pa_latency_or_none()
                 changed = playout_changed
                 # The air sensor: a step started per tick (1 s) on this loop, never awaited here;
                 # its snapshot is published on change.
@@ -528,11 +472,22 @@ async def _timing_telemetry_watcher(
                 if air_now is not air_published:
                     air_published = air_now
                     changed = True
-                if audio_handler is not None:
-                    changed = _observe_structured_reanchor(audio_handler, status) or changed
+                reanchored, sync_error_ms = daemon.observe_reanchor()
+                if reanchored:
+                    _record_reanchor_status(status, sync_error_ms=sync_error_ms)
+                    changed = True
                 now = time.monotonic()
-                if metrics_due:
-                    snapshot = collect_timing_snapshot(audio_handler, client)
+                metrics_window_due = now >= next_metrics_at
+                snapshot = daemon.collect_timing_snapshot() if metrics_window_due else None
+                metrics_due = snapshot is not None
+                pa_latency_ms: float | None = None
+                # measure/loop: read every second alongside the playout snapshot;
+                # off: only with the metrics tick, so it adds no status patches.
+                pa_due = now >= next_pa_latency_at if playout_on else metrics_due
+                if status.get("playing") and pa_due:
+                    next_pa_latency_at = now + 1.0
+                    pa_latency_ms = await _pa_latency_or_none()
+                if snapshot is not None:
                     if playout_error_ms is not None:
                         # In measure/loop the sync error is the engine's.
                         snapshot["playback_sync_error_ms"] = playout_error_ms
@@ -543,7 +498,7 @@ async def _timing_telemetry_watcher(
                         pa_latency_ms = None
                     _patch_status(status, snapshot)
                     changed = True
-                    next_metrics_at = now + (5.0 if status.get("playing") else 20.0)
+                    next_metrics_at = time.monotonic() + (5.0 if status.get("playing") else 20.0)
                 elif slew_ppm is not None and status.get("clock_slew_ppm") is None:
                     # First estimate: publish at once instead of waiting for the next metrics tick.
                     _patch_status(status, {"clock_slew_ppm": round(slew_ppm, 1)})
@@ -690,7 +645,7 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
         # with the value, and a verb this build cannot honour is reported
         # rather than falling off the end of the dispatch ladder in silence.
         try:
-            decode_command(cmd.raw)
+            command = decode_command(cmd.raw)
         except UnknownCommand as exc:
             logger.warning("Rejecting IPC command: %s", exc)
             _emit_error("unknown_command", str(exc), details={"cmd": cmd.cmd})
@@ -700,240 +655,14 @@ async def _read_commands(daemon_ref: list, stop_event: asyncio.Event, *, bt_sink
             _emit_error("invalid_command", str(exc), details={"cmd": cmd.cmd})
             continue
 
-        if cmd.cmd == "stop":
+        if isinstance(command, Stop):
             stop_event.set()
-        elif cmd.cmd in ("pause", "play"):
+        elif isinstance(command, SetLogLevel):
+            logging.getLogger().setLevel(getattr(logging, command.level))
+        else:
             daemon = daemon_ref[0] if daemon_ref else None
-            if daemon and daemon._client and daemon._client.connected:
-                from aiosendspin.models.types import MediaCommand
-
-                mc = MediaCommand.PAUSE if cmd.cmd == "pause" else MediaCommand.PLAY
-                _task = asyncio.ensure_future(daemon._client.send_group_command(mc))
-                _background_tasks.add(_task)
-                _task.add_done_callback(_background_tasks.discard)
-                _task.add_done_callback(lambda t: _log_background_task_result(t, "send_group_command"))
-        elif cmd.cmd == "set_volume":
-            daemon = daemon_ref[0] if daemon_ref else None
-            value = cmd.payload.get("value")
-            if daemon and value is not None:
-                try:
-                    vol = max(0, min(100, int(value)))
-                except (ValueError, TypeError):
-                    logger.warning("Invalid volume value: %s", value)
-                    continue
-                daemon._bridge_status["volume"] = vol
-                daemon._notify()
-                daemon.apply_bridge_volume(volume=vol)
-        elif cmd.cmd == "set_mute":
-            daemon = daemon_ref[0] if daemon_ref else None
-            if daemon and "muted" in cmd.payload:
-                daemon._bridge_status["muted"] = bool(cmd.payload["muted"])
-                daemon._notify()
-                daemon.apply_bridge_volume(muted=bool(cmd.payload["muted"]))
-        elif cmd.cmd == "reconnect":
-            daemon = daemon_ref[0] if daemon_ref else None
-            if daemon and getattr(daemon, "_client", None):
-                delay = float(cmd.payload.get("delay", 0))
-
-                async def _delayed_reconnect(_d=daemon, _delay=delay):
-                    from aiosendspin.models.types import GoodbyeReason
-
-                    # ``restart``: the point is to come straight back. The
-                    # default ``shutdown`` made the server stop dialling us.
-                    await _d._client.disconnect(GoodbyeReason.RESTART)
-                    if _delay > 0:
-                        # Give MA time to process ClientRemovedEvent and unregister
-                        # the old player before the auto-reconnect sends a new client_hello
-                        await asyncio.sleep(_delay)
-
-                _reconnect_task = asyncio.ensure_future(_delayed_reconnect())
-                _background_tasks.add(_reconnect_task)
-                _reconnect_task.add_done_callback(_background_tasks.discard)
-                _reconnect_task.add_done_callback(lambda t: _log_background_task_result(t, "reconnect"))
-        elif cmd.cmd == "set_log_level":
-            level_name = str(cmd.payload.get("level", "INFO")).upper()
-            if level_name not in _VALID_LOG_LEVELS:
-                logger.warning("Invalid log level requested: %s", level_name)
-                continue
-            logging.getLogger().setLevel(getattr(logging, level_name))
-        elif cmd.cmd == "set_static_delay_ms":
-            daemon = daemon_ref[0] if daemon_ref else None
-            raw_value = cmd.payload.get("value")
-            try:
-                delay_ms = float(raw_value)  # type: ignore[arg-type]
-            except (TypeError, ValueError):
-                logger.warning("Invalid static_delay_ms value: %r", raw_value)
-                continue
-            # Clamp to the same range as config.schema.json.
-            delay_ms = max(0.0, min(5000.0, delay_ms))
-            client = getattr(daemon, "_client", None) if daemon else None
-            setter = getattr(client, "set_output_delay_ms", None) if client else None
-            applied = False
-            if callable(setter):
-                try:
-                    setter(delay_ms)
-                    applied = True
-                except Exception as exc:
-                    logger.warning("set_output_delay_ms failed: %s", exc)
-            else:
-                logger.warning("set_output_delay_ms not supported by current sendspin client — value ignored")
-            # Only refresh the daemon-level cache if the local apply actually
-            # succeeded. The cache feeds _create_client(self._static_delay_ms)
-            # on the next server reconnect; updating it after a failed/ignored
-            # apply would silently retry the broken value across reconnects,
-            # which contradicts the "value ignored" / "failed" log line we
-            # just emitted.
-            if applied and daemon is not None:
-                daemon._static_delay_ms = delay_ms
-                # Keep the shared status snapshot in sync with the live
-                # aiosendspin client.  Otherwise the next unrelated status
-                # notification republishes the previous value and the parent
-                # process persists that stale value back to config.
-                daemon._bridge_status["static_delay_ms"] = round(delay_ms)
-                check_budget = getattr(daemon, "_check_lead_budget", None)
-                if callable(check_budget):
-                    check_budget()
-                daemon._notify()
-            # Push the updated player state to MA so its slider repaints.
-            # aiosendspin.set_output_delay_ms updates the delay locally
-            # but does NOT auto-emit client/state — explicit push is required.
-            # Reuse the daemon's tracked _last_player_state instead of
-            # hard-coding SYNCHRONIZED so future state machinery can drive
-            # this without touching the IPC layer.
-            if applied and client is not None and getattr(client, "connected", False):
-                try:
-                    await client.send_player_state(
-                        available=True,
-                        volume=int(getattr(daemon, "_volume", 100)),
-                        muted=bool(getattr(daemon, "_muted", False)),
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to push static_delay_ms to MA: %s", exc)
-        elif cmd.cmd in ("set_required_lead_time_ms", "set_min_buffer_ms"):
-            daemon = daemon_ref[0] if daemon_ref else None
-            client = getattr(daemon, "_client", None) if daemon else None
-            if daemon is None or client is None:
-                logger.warning("%s ignored — client not available", cmd.cmd)
-                continue
-            raw_value = cmd.payload.get("value")
-            if raw_value is None:
-                logger.warning("Invalid %s value: %r", cmd.cmd, raw_value)
-                continue
-            try:
-                value_ms = max(0.0, min(30000.0, float(raw_value)))
-            except (TypeError, ValueError):
-                logger.warning("Invalid %s value: %r", cmd.cmd, raw_value)
-                continue
-            attr = "required_lead_time_ms" if cmd.cmd.startswith("set_required") else "min_buffer_ms"
-            setter = getattr(client, f"set_{attr}", None) if client else None
-            if not callable(setter):
-                logger.warning("%s not supported by current sendspin client", cmd.cmd)
-                continue
-            try:
-                declared = getattr(daemon, "declared_lead_time_ms", None)
-                if attr == "required_lead_time_ms" and callable(declared):
-                    sent = float(declared(value_ms))
-                    daemon._bridge_status["declared_lead_time_ms"] = round(sent)
-                else:
-                    sent = value_ms
-                setter(sent)
-                setattr(daemon, f"_{attr}", value_ms)
-                daemon._bridge_status[attr] = round(value_ms)
-                effective = getattr(daemon, "_effective_lead_ms", None)
-                if attr == "required_lead_time_ms" and callable(effective):
-                    daemon._bridge_status["effective_required_lead_time_ms"] = round(effective())
-                check_budget = getattr(daemon, "_check_lead_budget", None)
-                if callable(check_budget):
-                    check_budget()
-                daemon._notify()
-                if getattr(client, "connected", False):
-                    volume = int(getattr(daemon, "_volume", 100))
-                    muted = bool(getattr(daemon, "_muted", False))
-                    await client.send_player_state(available=True, volume=volume, muted=muted)
-            except Exception as exc:
-                logger.warning("%s failed: %s", cmd.cmd, exc)
-        elif cmd.cmd == "transport":
-            daemon = daemon_ref[0] if daemon_ref else None
-            action = str(cmd.payload.get("action", "")).strip()
-            if not daemon or not daemon._client or not daemon._client.connected:
-                logger.warning("Transport command %r ignored — client not connected", action)
-                continue
-            from aiosendspin.models.types import MediaCommand
-
-            _TRANSPORT_MAP = {mc.value: mc for mc in MediaCommand}
-            mc = _TRANSPORT_MAP.get(action)  # type: ignore[assignment]
-            if mc is None:
-                logger.warning("Unknown transport action: %s", action)
-                continue
-            kwargs: dict = {}
-            value = cmd.payload.get("value")
-            if mc == MediaCommand.VOLUME and value is not None:
-                try:
-                    kwargs["volume"] = max(0, min(100, int(value)))
-                except (ValueError, TypeError):
-                    logger.warning("Invalid volume value for transport: %s", value)
-                    continue
-            elif mc == MediaCommand.MUTE and value is not None:
-                kwargs["mute"] = bool(value)
-            elif mc == MediaCommand.SEEK:
-                # An absolute position in ms; the server bounds it by seek_max_ms.
-                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                    logger.warning("Invalid seek position for transport: %r", value)
-                    continue
-                kwargs["position_ms"] = value
-            elif mc == getattr(MediaCommand, "SEEK_RELATIVE", None):
-                if isinstance(value, bool) or not isinstance(value, int) or not -3_600_000 <= value <= 3_600_000:
-                    logger.warning("Invalid seek_relative offset for transport: %r", value)
-                    continue
-                kwargs["offset_ms"] = value
-            _task = asyncio.ensure_future(daemon._client.send_group_command(mc, **kwargs))
-            _background_tasks.add(_task)
-            _task.add_done_callback(_background_tasks.discard)
-            _task.add_done_callback(lambda t, _a=action: _log_background_task_result(t, f"transport {_a}"))
-        elif cmd.cmd == "set_standby":
-            daemon = daemon_ref[0] if daemon_ref else None
-            sink = cmd.payload.get("sink")
-            target = sink or bt_sink_name
-            if daemon is not None and hasattr(daemon, "retarget_sink"):
-                daemon.retarget_sink(target)
-                logger.info("Player sink retargeted to %s", target)
-        elif cmd.cmd == "open_pairing_window":
-            daemon = daemon_ref[0] if daemon_ref else None
-            if daemon is not None and hasattr(daemon, "open_pairing_window"):
-                daemon.open_pairing_window()
-                logger.info("Opened Sendspin pairing window")
-        elif cmd.cmd == "close_pairing_window":
-            daemon = daemon_ref[0] if daemon_ref else None
-            if daemon is not None and hasattr(daemon, "close_pairing_window"):
-                daemon.close_pairing_window()
-                logger.info("Closed Sendspin pairing window")
-        elif cmd.cmd == "set_available":
-            daemon = daemon_ref[0] if daemon_ref else None
-            if daemon is not None and hasattr(daemon, "set_available"):
-                await daemon.set_available(bool(cmd.payload.get("available", True)))
-        elif cmd.cmd == "leave_group":
-            daemon = daemon_ref[0] if daemon_ref else None
-            if daemon is not None and hasattr(daemon, "leave_group"):
-                await daemon.leave_group()
-        elif cmd.cmd == "set_warm_hold_seconds":
-            daemon = daemon_ref[0] if daemon_ref else None
-            raw_val = cmd.payload.get("value")
-            if isinstance(raw_val, bool) or not isinstance(raw_val, int | float):
-                logger.warning("Invalid warm_hold_seconds value: %r", raw_val)
-                continue
-            seconds = max(0, min(300, int(raw_val)))
-            if daemon is not None and hasattr(daemon, "set_warm_hold_seconds"):
-                daemon.set_warm_hold_seconds(seconds)
-                daemon._bridge_status["warm_hold_seconds"] = seconds
-                daemon._notify()
-        elif cmd.cmd == "set_measurement_mode":
-            daemon = daemon_ref[0] if daemon_ref else None
-            enabled = cmd.payload.get("enabled")
-            if not isinstance(enabled, bool):
-                logger.warning("Invalid measurement_mode value: %r", enabled)
-                continue
-            if daemon is not None and hasattr(daemon, "set_measurement_mode"):
-                daemon.set_measurement_mode(enabled)
+            if daemon is not None:
+                await daemon.handle_command(command, default_sink=bt_sink_name)
 
 
 # ---------------------------------------------------------------------------
@@ -1170,10 +899,8 @@ async def _run(params: dict) -> None:
     if daemon_task not in _done:
         daemon_task.cancel()
 
-    # Cancel tracked fire-and-forget tasks
-    for t in list(_background_tasks):
-        t.cancel()
-    _background_tasks.clear()
+    # Cancel tracked fire-and-forget command tasks on the daemon
+    daemon.cancel_command_tasks()
 
     auxiliary_tasks: list[asyncio.Task] = [cmd_task, watcher_task, timing_task, conn_watchdog_task]
     if routing_task:

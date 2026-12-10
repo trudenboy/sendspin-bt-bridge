@@ -27,7 +27,12 @@ async def test_clock_slew_ppm_reaches_status_after_two_ticks(monkeypatch):
     monkeypatch.setattr(telemetry, "collect_timing_snapshot", lambda _a, _c: {"timing_metrics_available": True})
     status: dict = {"playing": False}
     stop_event = asyncio.Event()
-    daemon = SimpleNamespace(_audio_handler=object(), _client=object())
+    daemon = SimpleNamespace(
+        playout_enabled=False,
+        read_playout_snapshot=lambda: None,
+        collect_timing_snapshot=lambda: telemetry.collect_timing_snapshot(None, None),
+        observe_reanchor=lambda: (False, None),
+    )
     watcher = asyncio.create_task(
         daemon_process._timing_telemetry_watcher(daemon, status, MagicMock(), stop_event, poll_interval=0.01)
     )

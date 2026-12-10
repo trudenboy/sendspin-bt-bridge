@@ -129,6 +129,4 @@ def set_log_level(level: Literal["INFO", "DEBUG"]) -> None:
     command = SetLogLevel(level=level)
     for client in get_device_registry_snapshot().active_clients:
         if client.is_running():
-            submit_on_loop(
-                client._send_subprocess_command(command), description=f"set_log_level for {client.player_name}"
-            )
+            submit_on_loop(client.send_command(command), description=f"set_log_level for {client.player_name}")

@@ -8,21 +8,21 @@ from types import SimpleNamespace
 import pytest
 
 from sendspin_bridge.bridge.client import SendspinClient
-from sendspin_bridge.services.ipc.commands import SetStaticDelayMs, encode_command
+from sendspin_bridge.services.ipc.commands import Command, SetStaticDelayMs
 
 
-class _FakeCommandService:
+class _FakeTransport:
     def __init__(self):
-        self.calls: list[tuple[object, dict]] = []
+        self.calls: list[tuple[object, Command]] = []
 
-    async def send(self, proc, cmd):
+    async def send(self, proc, cmd: Command):
         self.calls.append((proc, cmd))
 
 
 def _make_client(**kwargs) -> SendspinClient:
-    """Build a SendspinClient wired with a FakeCommandService and a running proc."""
+    """Build a SendspinClient wired with a FakeTransport and a running proc."""
     client = SendspinClient("Test Player", "localhost", 9000, **kwargs)
-    client._command_service = _FakeCommandService()  # type: ignore[assignment]
+    client._ipc_transport = _FakeTransport()  # type: ignore[assignment]
     client._daemon_proc = SimpleNamespace(returncode=None, stdin=object())  # type: ignore[assignment]
     return client
 
@@ -40,7 +40,7 @@ async def test_apply_hot_config_sends_set_static_delay_ms_ipc():
 
     assert applied == ["static_delay_ms"]
     assert client.static_delay_ms == pytest.approx(450.0)
-    assert client._command_service.calls == [(client._daemon_proc, encode_command(SetStaticDelayMs(value=450.0)))]
+    assert client._ipc_transport.calls == [(client._daemon_proc, SetStaticDelayMs(value=450.0))]
 
 
 @pytest.mark.asyncio
@@ -52,7 +52,7 @@ async def test_apply_hot_config_no_ipc_when_subprocess_not_running():
 
     assert applied == ["static_delay_ms"]
     assert client.static_delay_ms == pytest.approx(300.0)
-    assert client._command_service.calls == []
+    assert client._ipc_transport.calls == []
 
 
 @pytest.mark.asyncio
@@ -64,7 +64,7 @@ async def test_apply_hot_config_updates_idle_mode_without_ipc():
     assert applied == ["idle_mode"]
     assert client.idle_mode == "power_save"
     # No IPC command — idle mode is a parent-only concept.
-    assert client._command_service.calls == []
+    assert client._ipc_transport.calls == []
 
 
 @pytest.mark.asyncio
@@ -86,7 +86,7 @@ async def test_apply_hot_config_ignores_invalid_static_delay_ms():
 
     assert applied == []
     assert client.static_delay_ms == before
-    assert client._command_service.calls == []
+    assert client._ipc_transport.calls == []
 
 
 @pytest.mark.asyncio
@@ -107,7 +107,7 @@ async def test_apply_hot_config_multiple_fields_in_one_call():
     assert client.idle_disconnect_minutes == 5
     assert client.keepalive_enabled is True  # keep_alive implies keepalive_enabled
     # Only one IPC (static_delay_ms); idle/disconnect are parent-only.
-    assert client._command_service.calls == [(client._daemon_proc, encode_command(SetStaticDelayMs(value=200.0)))]
+    assert client._ipc_transport.calls == [(client._daemon_proc, SetStaticDelayMs(value=200.0))]
 
 
 @pytest.mark.asyncio
@@ -225,7 +225,7 @@ async def test_warm_restart_preserves_bridge_suffix_on_rename():
         9000,
         effective_bridge="bridge-main",
     )
-    client._command_service = _FakeCommandService()
+    client._ipc_transport = _FakeTransport()
     client.running = False  # skip start call
 
     async def _noop(self=client):
@@ -263,13 +263,13 @@ async def test_warm_restart_recomputes_keepalive_enabled_from_new_idle_mode(monk
 # ---------------------------------------------------------------------------
 
 
-class _FailingCommandService:
+class _FailingTransport:
     """``send`` always raises ``IPCError`` to simulate a dead/broken daemon."""
 
     def __init__(self):
-        self.calls: list[tuple[object, dict]] = []
+        self.calls: list[tuple[object, Command]] = []
 
-    async def send(self, proc, cmd):
+    async def send(self, proc, cmd: Command):
         from sendspin_bridge.bridge.exceptions import IPCError
 
         self.calls.append((proc, cmd))
@@ -279,7 +279,7 @@ class _FailingCommandService:
 @pytest.mark.asyncio
 async def test_apply_hot_config_does_not_commit_parent_state_when_ipc_fails():
     client = _make_client()
-    client._command_service = _FailingCommandService()  # type: ignore[assignment]
+    client._ipc_transport = _FailingTransport()  # type: ignore[assignment]
     before = client.static_delay_ms
 
     applied = await client.apply_hot_config({"static_delay_ms": 250})
@@ -289,7 +289,7 @@ async def test_apply_hot_config_does_not_commit_parent_state_when_ipc_fails():
     assert applied == []
     assert client.static_delay_ms == before
     # IPC was attempted exactly once before bailing out.
-    assert len(client._command_service.calls) == 1
+    assert len(client._ipc_transport.calls) == 1
 
 
 @pytest.mark.asyncio
@@ -297,7 +297,7 @@ async def test_apply_hot_config_per_key_transactional_does_not_block_parent_only
     """A failing IPC for ``static_delay_ms`` must not prevent unrelated
     parent-only keys (``idle_mode``) in the same payload from applying."""
     client = _make_client()
-    client._command_service = _FailingCommandService()  # type: ignore[assignment]
+    client._ipc_transport = _FailingTransport()  # type: ignore[assignment]
 
     applied = await client.apply_hot_config(
         {"static_delay_ms": 250, "idle_mode": "power_save"},

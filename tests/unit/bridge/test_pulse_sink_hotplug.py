@@ -101,7 +101,7 @@ def _client(audio: _Audio, sink: str | None, *, daemon_running: bool) -> Sendspi
     async def record_command(cmd):
         audio.commands.append(cmd)
 
-    client._send_subprocess_command = record_command  # type: ignore[method-assign]
+    client.send_command = record_command  # type: ignore[method-assign]
     if daemon_running:
         client._daemon_proc = SimpleNamespace(pid=4242, returncode=None)  # type: ignore[assignment]
 

@@ -37,6 +37,17 @@ def _patch_common(monkeypatch, slew):
     monkeypatch.setattr(telemetry, "collect_timing_snapshot", lambda _a, _c: {"timing_metrics_available": True})
 
 
+def _fake_daemon(playout_mode: str = "off"):
+    import sendspin_bridge.services.audio.timing_telemetry as telemetry
+
+    return SimpleNamespace(
+        playout_enabled=(playout_mode in ("measure", "loop")),
+        read_playout_snapshot=lambda: None,
+        collect_timing_snapshot=lambda: telemetry.collect_timing_snapshot(None, None),
+        observe_reanchor=lambda: (False, None),
+    )
+
+
 @pytest.mark.asyncio
 async def test_pa_latency_reaches_status_while_playing(monkeypatch):
     _patch_common(monkeypatch, SimpleNamespace(sample=lambda: None, ppm=lambda: None))
@@ -46,7 +57,7 @@ async def test_pa_latency_reaches_status_while_playing(monkeypatch):
 
     monkeypatch.setattr(daemon_process, "_read_pa_latency_ms", fake_read)
     status: dict = {"playing": True}
-    await _run_until(status, "pa_latency_ms", SimpleNamespace(_audio_handler=object(), _client=object()))
+    await _run_until(status, "pa_latency_ms", _fake_daemon())
     assert status["pa_latency_ms"] == 587.0
 
 
@@ -61,7 +72,7 @@ async def test_pa_latency_not_read_when_not_playing(monkeypatch):
 
     monkeypatch.setattr(daemon_process, "_read_pa_latency_ms", fake_read)
     status: dict = {"playing": False}
-    await _run_until(status, "timing_metrics_available", SimpleNamespace(_audio_handler=object(), _client=object()))
+    await _run_until(status, "timing_metrics_available", _fake_daemon())
     assert calls == []
 
 
@@ -74,7 +85,7 @@ async def test_failing_slew_does_not_drop_other_telemetry(monkeypatch):
 
     monkeypatch.setattr(daemon_process, "_read_pa_latency_ms", fake_read)
     status: dict = {"playing": True}
-    await _run_until(status, "pa_latency_ms", SimpleNamespace(_audio_handler=object(), _client=object()))
+    await _run_until(status, "pa_latency_ms", _fake_daemon())
     assert status["timing_metrics_available"] is True
     assert status["pa_latency_ms"] == 100.0
     assert "clock_slew_ppm" not in status
@@ -89,7 +100,7 @@ async def test_failing_pa_read_does_not_drop_other_telemetry(monkeypatch):
 
     monkeypatch.setattr(daemon_process, "_read_pa_latency_ms", fake_read)
     status: dict = {"playing": True}
-    await _run_until(status, "clock_slew_ppm", SimpleNamespace(_audio_handler=object(), _client=object()))
+    await _run_until(status, "clock_slew_ppm", _fake_daemon())
     assert status["timing_metrics_available"] is True
     assert status["clock_slew_ppm"] == 5.0
     assert status.get("pa_latency_ms") is None
@@ -113,7 +124,7 @@ async def test_a_hanging_pa_read_times_out_and_does_not_block_the_watcher(monkey
         status: dict = {"playing": True}
         loop = asyncio.get_running_loop()
         began = loop.time()
-        await _run_until(status, "timing_metrics_available", SimpleNamespace(_audio_handler=object(), _client=object()))
+        await _run_until(status, "timing_metrics_available", _fake_daemon())
         assert status.get("timing_metrics_available") is True
         assert loop.time() - began < 1.0
         assert status.get("pa_latency_ms") is None
@@ -133,7 +144,7 @@ async def test_off_mode_sends_pa_latency_with_the_metrics_tick_not_every_second(
     status: dict = {"playing": True}
     changes = MagicMock()
     stop_event = asyncio.Event()
-    daemon = SimpleNamespace(_audio_handler=object(), _client=object(), _args=SimpleNamespace(playout_mode="off"))
+    daemon = _fake_daemon("off")
     watcher = asyncio.create_task(
         daemon_process._timing_telemetry_watcher(daemon, status, changes, stop_event, poll_interval=0.01)
     )

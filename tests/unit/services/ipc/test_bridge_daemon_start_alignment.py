@@ -4,7 +4,6 @@ covers it, and logs one timing line per stream start."""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -162,29 +161,18 @@ async def test_a_measured_lookahead_raises_the_lead_sent_to_the_server(tmp_path,
 
 
 @pytest.mark.asyncio
-async def test_a_lead_set_at_runtime_still_covers_the_lookahead_and_the_buffer_is_left_alone(monkeypatch):
-    from sendspin_bridge.services.ipc.daemon_process import _read_commands
-    from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
+async def test_a_lead_set_at_runtime_still_covers_the_lookahead_and_the_buffer_is_left_alone(tmp_path):
+    from sendspin_bridge.services.ipc.commands import SetMinBufferMs, SetRequiredLeadTimeMs
 
     client = MagicMock()
     client.connected = False
-    daemon = MagicMock()
+    daemon = _daemon(tmp_path)
     daemon._client = client
     daemon._bridge_status = {}
-    daemon.declared_lead_time_ms = lambda value: max(value, 450.0)
-    lines = [
-        json.dumps({"cmd": "set_required_lead_time_ms", "value": 100, "protocol_version": IPC_PROTOCOL_VERSION}),
-        json.dumps({"cmd": "set_min_buffer_ms", "value": 100, "protocol_version": IPC_PROTOCOL_VERSION}),
-    ]
+    daemon.declared_lead_time_ms = lambda value: max(value, 450.0)  # type: ignore[method-assign]
 
-    async def _fake_connect_read_pipe(protocol_factory, _pipe):
-        protocol = protocol_factory()
-        protocol.connection_made(MagicMock())
-        protocol.data_received(("\n".join(lines) + "\n").encode())
-        protocol.eof_received()
-
-    monkeypatch.setattr(asyncio.get_running_loop(), "connect_read_pipe", _fake_connect_read_pipe)
-    await asyncio.wait_for(_read_commands([daemon], asyncio.Event()), timeout=2.0)
+    await daemon.handle_command(SetRequiredLeadTimeMs(value=100))
+    await daemon.handle_command(SetMinBufferMs(value=100))
 
     client.set_required_lead_time_ms.assert_called_once_with(450.0)
     client.set_min_buffer_ms.assert_called_once_with(100.0)

@@ -19,9 +19,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from sendspin_bridge.services.ipc.commands import AirCommand
+    from collections.abc import Callable, Coroutine
 
 from aiosendspin.models.artwork import ArtworkChannel, ArtworkStatePayload
 from aiosendspin.models.core import (
@@ -55,7 +53,31 @@ from sendspin_bridge.services.ipc.artwork_cache import (
     default_artwork_cache_dir,
     write_artwork,
 )
-from sendspin_bridge.services.ipc.commands import AIR_ENVELOPE_VERSION, SetAirHostOffset
+from sendspin_bridge.services.ipc.commands import (
+    AIR_ENVELOPE_VERSION,
+    AirCommand,
+    AirEnvelope,
+    AirFold,
+    AirSource,
+    ClosePairingWindow,
+    Command,
+    LeaveGroup,
+    OpenPairingWindow,
+    Pause,
+    Play,
+    Reconnect,
+    SetAirHostOffset,
+    SetAvailable,
+    SetMeasurementMode,
+    SetMinBufferMs,
+    SetMute,
+    SetRequiredLeadTimeMs,
+    SetStandby,
+    SetStaticDelayMs,
+    SetVolume,
+    SetWarmHoldSeconds,
+    Transport,
+)
 from sendspin_bridge.services.ipc.own_server import OwnServer, ServerGate, normalize_host, peer_host_var
 from sendspin_bridge.services.ipc.status_store import StatusStore
 
@@ -177,6 +199,18 @@ class DaemonArgs:
     local_pairing_host: str = "172.30.32.1"
     multichannel_group: dict | None = None
     multichannel_group_path: str | None = None
+
+
+def _log_command_task_result(task: asyncio.Future[Any], label: str) -> None:
+    """Log a background command task failure without treating cancellation as an error."""
+    if task.cancelled():
+        return
+    try:
+        error = task.exception()
+    except asyncio.CancelledError:
+        return
+    if error is not None:
+        logger.debug("%s error: %s", label, error)
 
 
 class _AirCalibrationTee:
@@ -327,6 +361,8 @@ class BridgeDaemon:
         self._controller_owns_queue_state = False
         self._artwork_cache_dir = self._args.artwork_cache_dir or default_artwork_cache_dir()
         self._artwork_cache_key = self._args.artwork_cache_key or self._args.client_id
+        self._command_tasks: set[asyncio.Task[Any]] = set()
+        self._observed_reanchor_marker_us: int | None = None
         self._build_air_sensor()
 
     def _build_air_sensor(self) -> None:
@@ -467,6 +503,256 @@ class BridgeDaemon:
             except Exception as exc:
                 logger.warning("on_status_change callback failed: %s", exc)
 
+    def _spawn_command_task(self, coro: Coroutine[Any, Any, Any], label: str) -> asyncio.Task[Any]:
+        """Track a fire-and-forget command coroutine so daemon shutdown cancels it."""
+        if not hasattr(self, "_command_tasks"):
+            self._command_tasks = set()
+        task: asyncio.Task[Any] = asyncio.ensure_future(coro)
+        self._command_tasks.add(task)
+        task.add_done_callback(self._command_tasks.discard)
+
+        def _on_done(done: asyncio.Future[Any]) -> None:
+            _log_command_task_result(done, label)
+
+        task.add_done_callback(_on_done)
+        return task
+
+    def cancel_command_tasks(self) -> None:
+        """Cancel and clear any pending background tasks spawned by IPC commands."""
+        tasks = getattr(self, "_command_tasks", None)
+        if not tasks:
+            return
+        for task in list(tasks):
+            task.cancel()
+        tasks.clear()
+
+    @property
+    def playout_enabled(self) -> bool:
+        """Whether the daemon was configured with the playout sync engine active."""
+        return getattr(getattr(self, "_args", None), "playout_mode", "off") in PLAYOUT_MODES
+
+    def read_playout_snapshot(self) -> dict[str, Any] | None:
+        """Return a shallow copy of the current player's playout metrics, or ``None``."""
+        audio_handler = getattr(self, "_audio_handler", None)
+        metrics_fn = getattr(audio_handler, "metrics", None)
+        if not callable(metrics_fn):
+            return None
+        metrics = metrics_fn()
+        playout = metrics.get("playout") if isinstance(metrics, dict) else None
+        return dict(playout) if isinstance(playout, dict) else None
+
+    def collect_timing_snapshot(self) -> dict[str, object] | None:
+        """Collect a timing telemetry snapshot if both audio handler and client exist."""
+        audio_handler = getattr(self, "_audio_handler", None)
+        client = getattr(self, "_client", None)
+        if audio_handler is None or client is None:
+            return None
+        from sendspin_bridge.services.audio.timing_telemetry import collect_timing_snapshot
+
+        return collect_timing_snapshot(audio_handler, client)
+
+    def observe_reanchor(self) -> tuple[bool, float | None]:
+        """Detect a new structured re-anchor marker on the active audio handler."""
+        audio_handler = getattr(self, "_audio_handler", None)
+        if audio_handler is None:
+            return (False, None)
+        try:
+            marker = int(getattr(audio_handler, "_last_reanchor_loop_time_us", 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            return (False, None)
+        previous = getattr(self, "_observed_reanchor_marker_us", None)
+        self._observed_reanchor_marker_us = marker
+        if marker <= 0 or marker == previous:
+            return (False, None)
+        try:
+            sync_error_ms: float | None = float(getattr(audio_handler, "_sync_error_filtered_us", 0.0)) / 1000.0
+        except (TypeError, ValueError, OverflowError):
+            sync_error_ms = None
+        return (True, sync_error_ms)
+
+    async def handle_command(self, cmd: Command, *, default_sink: str | None = None) -> None:
+        """Execute a decoded parent IPC command against this daemon."""
+        if isinstance(cmd, (Pause, Play)):
+            client = getattr(self, "_client", None)
+            if client and getattr(client, "connected", False):
+                from aiosendspin.models.types import MediaCommand
+
+                mc = MediaCommand.PAUSE if isinstance(cmd, Pause) else MediaCommand.PLAY
+                self._spawn_command_task(client.send_group_command(mc), "send_group_command")
+            return
+        if isinstance(cmd, SetVolume):
+            self._bridge_status["volume"] = cmd.value
+            self._notify()
+            self.apply_bridge_volume(volume=cmd.value)
+            return
+        if isinstance(cmd, SetMute):
+            self._bridge_status["muted"] = cmd.muted
+            self._notify()
+            self.apply_bridge_volume(muted=cmd.muted)
+            return
+        if isinstance(cmd, Reconnect):
+            client = getattr(self, "_client", None)
+            if client is not None:
+
+                async def _delayed_reconnect(_client=client, _delay=cmd.delay_s) -> None:
+                    from aiosendspin.models.types import GoodbyeReason
+
+                    # ``restart``: the point is to come straight back. The
+                    # default ``shutdown`` made the server stop dialling us.
+                    await _client.disconnect(GoodbyeReason.RESTART)
+                    if _delay > 0:
+                        # Give MA time to process ClientRemovedEvent and unregister
+                        # the old player before the auto-reconnect sends a new client_hello
+                        await asyncio.sleep(_delay)
+
+                self._spawn_command_task(_delayed_reconnect(), "reconnect")
+            return
+        if isinstance(cmd, SetStaticDelayMs):
+            await self._handle_set_static_delay_ms(cmd.value)
+            return
+        if isinstance(cmd, (SetRequiredLeadTimeMs, SetMinBufferMs)):
+            await self._handle_lead_or_buffer_command(cmd)
+            return
+        if isinstance(cmd, Transport):
+            self._handle_transport_command(cmd)
+            return
+        if isinstance(cmd, SetStandby):
+            target = cmd.sink or default_sink
+            self.retarget_sink(target)
+            logger.info("Player sink retargeted to %s", target)
+            return
+        if isinstance(cmd, OpenPairingWindow):
+            self.open_pairing_window()
+            logger.info("Opened Sendspin pairing window")
+            return
+        if isinstance(cmd, ClosePairingWindow):
+            self.close_pairing_window()
+            logger.info("Closed Sendspin pairing window")
+            return
+        if isinstance(cmd, SetAvailable):
+            await self.set_available(cmd.available)
+            return
+        if isinstance(cmd, LeaveGroup):
+            await self.leave_group()
+            return
+        if isinstance(cmd, SetWarmHoldSeconds):
+            seconds = max(0, min(300, int(cmd.value)))
+            self.set_warm_hold_seconds(seconds)
+            self._bridge_status["warm_hold_seconds"] = seconds
+            self._notify()
+            return
+        if isinstance(cmd, SetMeasurementMode):
+            self.set_measurement_mode(cmd.enabled)
+            return
+        if isinstance(cmd, (AirEnvelope, AirSource, SetAirHostOffset, AirFold)):
+            if self.air_accepts():
+                self.air_intake(cmd)
+            else:
+                self.air_ignore()
+
+    async def _handle_set_static_delay_ms(self, raw_delay_ms: float) -> None:
+        delay_ms = max(0.0, min(5000.0, float(raw_delay_ms)))
+        client = getattr(self, "_client", None)
+        setter = getattr(client, "set_output_delay_ms", None) if client else None
+        applied = False
+        if callable(setter):
+            try:
+                setter(delay_ms)
+                applied = True
+            except Exception as exc:
+                logger.warning("set_output_delay_ms failed: %s", exc)
+        else:
+            logger.warning("set_output_delay_ms not supported by current sendspin client — value ignored")
+        # Only refresh the daemon-level cache if the local apply actually
+        # succeeded. The cache feeds _create_client(self._static_delay_ms)
+        # on the next server reconnect; updating it after a failed/ignored
+        # apply would silently retry the broken value across reconnects.
+        if applied:
+            self._static_delay_ms = delay_ms
+            self._bridge_status["static_delay_ms"] = round(delay_ms)
+            self._check_lead_budget()
+            self._notify()
+        # Push the updated player state to MA so its slider repaints.
+        # aiosendspin.set_output_delay_ms updates the delay locally
+        # but does NOT auto-emit client/state — explicit push is required.
+        if applied and client is not None and getattr(client, "connected", False):
+            try:
+                await client.send_player_state(
+                    available=True,
+                    volume=int(getattr(self, "_volume", 100)),
+                    muted=bool(getattr(self, "_muted", False)),
+                )
+            except Exception as exc:
+                logger.warning("Failed to push static_delay_ms to MA: %s", exc)
+
+    async def _handle_lead_or_buffer_command(self, cmd: SetRequiredLeadTimeMs | SetMinBufferMs) -> None:
+        cmd_name = "set_required_lead_time_ms" if isinstance(cmd, SetRequiredLeadTimeMs) else "set_min_buffer_ms"
+        client = getattr(self, "_client", None)
+        if client is None:
+            logger.warning("%s ignored — client not available", cmd_name)
+            return
+        value_ms = max(0.0, min(30000.0, float(cmd.value)))
+        attr = "required_lead_time_ms" if isinstance(cmd, SetRequiredLeadTimeMs) else "min_buffer_ms"
+        setter = getattr(client, f"set_{attr}", None)
+        if not callable(setter):
+            logger.warning("%s not supported by current sendspin client", cmd_name)
+            return
+        try:
+            if attr == "required_lead_time_ms":
+                sent = float(self.declared_lead_time_ms(value_ms))
+                self._bridge_status["declared_lead_time_ms"] = round(sent)
+            else:
+                sent = value_ms
+            setter(sent)
+            setattr(self, f"_{attr}", value_ms)
+            self._bridge_status[attr] = round(value_ms)
+            if attr == "required_lead_time_ms":
+                self._bridge_status["effective_required_lead_time_ms"] = round(self._effective_lead_ms())
+            self._check_lead_budget()
+            self._notify()
+            if getattr(client, "connected", False):
+                await client.send_player_state(
+                    available=True,
+                    volume=int(getattr(self, "_volume", 100)),
+                    muted=bool(getattr(self, "_muted", False)),
+                )
+        except Exception as exc:
+            logger.warning("%s failed: %s", cmd_name, exc)
+
+    def _handle_transport_command(self, cmd: Transport) -> None:
+        client = getattr(self, "_client", None)
+        if not client or not getattr(client, "connected", False):
+            logger.warning("Transport command %r ignored — client not connected", cmd.action)
+            return
+        from aiosendspin.models.types import MediaCommand
+
+        transport_map = {mc.value: mc for mc in MediaCommand}
+        mc = transport_map.get(cmd.action)
+        if mc is None:
+            logger.warning("Unknown transport action: %s", cmd.action)
+            return
+        kwargs: dict[str, Any] = {}
+        value = cmd.value
+        if mc == MediaCommand.VOLUME and value is not None:
+            try:
+                kwargs["volume"] = max(0, min(100, int(value)))
+            except (ValueError, TypeError):
+                logger.warning("Invalid volume value for transport: %s", value)
+                return
+        elif mc == MediaCommand.MUTE and value is not None:
+            kwargs["mute"] = bool(value)
+        elif mc == MediaCommand.SEEK:
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                logger.warning("Invalid seek position for transport: %r", value)
+                return
+            kwargs["position_ms"] = value
+        elif mc == getattr(MediaCommand, "SEEK_RELATIVE", None):
+            if isinstance(value, bool) or not isinstance(value, int) or not -3_600_000 <= value <= 3_600_000:
+                logger.warning("Invalid seek_relative offset for transport: %r", value)
+                return
+            kwargs["offset_ms"] = value
+        self._spawn_command_task(client.send_group_command(mc, **kwargs), f"transport {cmd.action}")
+
     async def run(self) -> int:
         logger.info("Starting daemon: %s", self._args.client_id)
         loop = asyncio.get_running_loop()
@@ -519,6 +805,7 @@ class BridgeDaemon:
         except asyncio.CancelledError:
             logger.debug("Daemon cancelled")
         finally:
+            self.cancel_command_tasks()
             if self._delay_resync_handle is not None:
                 self._delay_resync_handle.cancel()
                 self._delay_resync_handle = None

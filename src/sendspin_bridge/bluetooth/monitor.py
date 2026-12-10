@@ -629,7 +629,7 @@ async def _inner_dbus_monitor(
                     logger.info("BT disconnected for %s, stopping sendspin daemon...", mgr.device_name)
                     is_grouped = bool(mgr.host.get_status_value("group_id"))
                     if not is_grouped:
-                        await mgr.host.send_subprocess_command(Pause())
+                        await mgr.host.send_command(Pause(), best_effort=True)
                         await asyncio.sleep(0.2)
                     await mgr.host.stop_subprocess()
                     stopped_daemon_for_disconnect = True

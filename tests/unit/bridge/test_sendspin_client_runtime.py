@@ -14,7 +14,7 @@ import sendspin_bridge.bridge.state as state
 from sendspin_bridge.bridge.client import SendspinClient, _filter_duplicate_bluetooth_devices
 from sendspin_bridge.services.audio.latency_recommendation import LatencyRecommendation
 from sendspin_bridge.services.diagnostics.log_analysis import classify_subprocess_stderr_level
-from sendspin_bridge.services.ipc.commands import Reconnect, encode_command
+from sendspin_bridge.services.ipc.commands import Pause, Reconnect, Stop
 from sendspin_bridge.services.ipc.ipc_protocol import IPC_PROTOCOL_VERSION
 
 
@@ -64,36 +64,36 @@ class _YieldingLock:
 
 
 @pytest.mark.asyncio
-async def test_send_subprocess_command_uses_snapshot_when_proc_changes():
+async def test_send_command_uses_snapshot_when_proc_changes():
     """Command send should survive proc mutation between guard and drain()."""
     client = SendspinClient("Test Player", "localhost", 9000)
     stdin = _RaceyStdin(client)
     client._daemon_proc = _FakeProc(stdin)
 
-    await client._send_subprocess_command({"cmd": "stop"})
+    await client.send_command(Stop())
 
     assert stdin.writes == [f'{{"cmd": "stop", "protocol_version": {IPC_PROTOCOL_VERSION}}}\n'.encode()]
 
 
 @pytest.mark.asyncio
-async def test_send_subprocess_command_delegates_to_command_service():
+async def test_send_command_delegates_to_ipc_transport():
     client = SendspinClient("Test Player", "localhost", 9000)
     proc = object()
     client._daemon_proc = proc
 
-    class _FakeService:
+    class _FakeTransport:
         def __init__(self):
             self.calls = []
 
         async def send(self, current_proc, cmd):
             self.calls.append((current_proc, cmd))
 
-    fake_service = _FakeService()
-    client._command_service = fake_service
+    fake_transport = _FakeTransport()
+    client._ipc_transport = fake_transport
 
-    await client._send_subprocess_command({"cmd": "pause"})
+    await client.send_command(Pause())
 
-    assert fake_service.calls == [(proc, {"cmd": "pause"})]
+    assert fake_transport.calls == [(proc, Pause())]
 
 
 @pytest.mark.asyncio
@@ -103,20 +103,20 @@ async def test_send_reconnect_marks_expected_ma_reconnect_and_clears_on_server_c
     client._daemon_proc = proc
     client.status.update({"server_connected": True})
 
-    class _FakeService:
+    class _FakeTransport:
         def __init__(self):
             self.calls = []
 
         async def send(self, current_proc, cmd):
             self.calls.append((current_proc, cmd))
 
-    fake_service = _FakeService()
-    client._command_service = fake_service
+    fake_transport = _FakeTransport()
+    client._ipc_transport = fake_transport
 
     await client.send_reconnect()
 
     assert client.status.get("ma_reconnecting") is True
-    assert fake_service.calls == [(proc, encode_command(Reconnect(delay_s=3.0)))]
+    assert fake_transport.calls == [(proc, Reconnect(delay_s=3.0))]
 
     client._update_status({"server_connected": True})
     client._clear_ma_reconnecting()
@@ -133,7 +133,7 @@ async def test_send_reconnect_timeout_clears_stuck_ma_reconnect(monkeypatch):
     async def _fake_send(_proc, _cmd):
         return None
 
-    monkeypatch.setattr(client._command_service, "send", _fake_send)
+    monkeypatch.setattr(client._ipc_transport, "send", _fake_send)
     monkeypatch.setattr("sendspin_bridge.bridge.client._MA_RECONNECT_TIMEOUT_S", 0.0)
 
     await client.send_reconnect()
@@ -182,7 +182,7 @@ async def test_stop_sendspin_delegates_to_stop_service():
     assert len(fake_service.stop_calls) == 1
     call = fake_service.stop_calls[0]
     assert call[0] is proc
-    assert call[1].__func__ is client._send_subprocess_command.__func__
+    assert call[1].__func__ is client.send_command.__func__
     assert call[2] == "Test Player"
     assert call[3] == {"_daemon_task": daemon_task, "_stderr_task": stderr_task}
     assert client._daemon_task is None
@@ -996,7 +996,7 @@ async def test_initial_latency_recommendation_is_applied_and_persisted_once(monk
         saved.append((mac, value, source, codec))
 
     monkeypatch.setattr(client, "is_running", lambda: True)
-    monkeypatch.setattr(client, "_send_subprocess_command", _send)
+    monkeypatch.setattr(client, "send_command", _send)
     monkeypatch.setattr("sendspin_bridge.config.save_device_static_delay", _save)
     recommendation = LatencyRecommendation(
         value_ms=125,

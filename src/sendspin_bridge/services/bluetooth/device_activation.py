@@ -269,7 +269,7 @@ def _build_mpris_volume_callback(default_client: Any) -> Callable[[str, int], An
                 default,
             )
         try:
-            await client._send_subprocess_command(SetVolume(value=int(volume_pct)))
+            await client.send_command(SetVolume(value=int(volume_pct)))
         except Exception as exc:
             logger.warning(
                 "MPRIS volume->%d for %s failed: %s",

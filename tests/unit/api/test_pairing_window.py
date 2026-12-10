@@ -26,7 +26,7 @@ def _speaker(*, running: bool = True):
         player_id="stable-player-id",
         player_name="Kitchen",
         is_running=lambda: running,
-        _send_subprocess_command=send,
+        send_command=send,
         close_pairing_window=close_pairing,
         commands=commands,
     )

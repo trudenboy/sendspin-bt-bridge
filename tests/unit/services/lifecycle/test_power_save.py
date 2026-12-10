@@ -30,8 +30,8 @@ def _make_client(*, idle_mode: str = "power_save", power_save_delay: int = 1):
     client.bt_manager = MagicMock()
     client.stop_sendspin = AsyncMock()  # type: ignore[method-assign]
     client.bluetooth_sink_name = "bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink"
-    client._command_service = MagicMock()
-    client._command_service.send = AsyncMock()
+    client._ipc_transport = MagicMock()
+    client._ipc_transport.send = AsyncMock()
     client._daemon_proc = None
     return client
 

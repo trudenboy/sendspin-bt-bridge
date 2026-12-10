@@ -125,7 +125,7 @@ phone's Bluetooth pairing: the phone pairs with the bridge, the bridge pairs
 with Music Assistant.
 
 **Daemon** — the per-speaker subprocess that runs the Sendspin client.
-One speaker, one daemon, one Player.
+One speaker, one daemon, one Player. The parent sends typed `Command` messages over `CommandTransport` (`SendspinClient.send_command`), and `BridgeDaemon.handle_command` executes them inside the subprocess.
 
 **Player** — the daemon's audio output. It takes PCM chunks with a play
 time and renders them through GStreamer to a named sink. The GStreamer

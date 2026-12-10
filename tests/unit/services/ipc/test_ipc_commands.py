@@ -127,12 +127,31 @@ def test_a_missing_command_name_is_rejected():
         {"cmd": "set_log_level", "level": "SHOUT"},
         {"cmd": "set_mute"},
         {"cmd": "transport"},
+        {"cmd": "transport", "action": "fast_forward"},
+        {"cmd": "transport", "action": "volume", "value": "loud"},
+        {"cmd": "transport", "action": "seek", "value": -1},
+        {"cmd": "transport", "action": "seek", "value": "soon"},
+        {"cmd": "transport", "action": "seek_relative", "value": 4_000_000},
+        {"cmd": "set_warm_hold_seconds", "value": True},
         {"cmd": "set_available", "available": "yes"},
     ],
 )
 def test_a_payload_that_cannot_be_honoured_is_rejected(payload):
     with pytest.raises(InvalidCommand):
         decode_command(payload)
+
+
+def test_transport_values_are_validated_and_clamped():
+    assert decode_command({"cmd": "transport", "action": "volume", "value": 150}) == Transport(
+        action="volume", value=100
+    )
+    assert decode_command({"cmd": "transport", "action": "mute", "value": 1}) == Transport(action="mute", value=True)
+    assert decode_command({"cmd": "transport", "action": "seek", "value": 61500}) == Transport(
+        action="seek", value=61500
+    )
+    assert decode_command({"cmd": "transport", "action": "seek_relative", "value": -15000}) == Transport(
+        action="seek_relative", value=-15000
+    )
 
 
 def test_a_non_mapping_is_rejected():

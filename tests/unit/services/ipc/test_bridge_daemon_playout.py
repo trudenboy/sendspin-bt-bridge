@@ -59,14 +59,16 @@ def test_fallback_switches_to_legacy_once(tmp_path, caplog):
 
 @pytest.mark.asyncio
 async def test_status_carries_playout_and_the_sync_error():
+    from sendspin_bridge.services.audio.timing_telemetry import collect_timing_snapshot
     from sendspin_bridge.services.ipc.daemon_process import _timing_telemetry_watcher
 
     handler = SimpleNamespace(metrics=lambda: {"playout": {"error_ms": 0.4, "state": "playing"}})
     client = SimpleNamespace(is_time_synchronized=lambda: True, _time_filter=None)
     daemon = SimpleNamespace(
-        _audio_handler=handler,
-        _client=client,
-        _args=SimpleNamespace(playout_mode="measure"),
+        playout_enabled=True,
+        read_playout_snapshot=lambda: dict(handler.metrics()["playout"]),
+        collect_timing_snapshot=lambda: collect_timing_snapshot(handler, client),
+        observe_reanchor=lambda: (False, None),
         fall_back_to_legacy=lambda reason: None,
     )
     status, stop = {"playing": True}, asyncio.Event()
@@ -321,13 +323,22 @@ def test_a_delay_change_on_the_playout_player_does_not_claim_a_rebuild(tmp_path,
 
 
 def _watched(metrics, mode: str = "measure", calls: list[str] | None = None):
+    from sendspin_bridge.services.audio.timing_telemetry import collect_timing_snapshot
+
     handler = SimpleNamespace(metrics=metrics)
     client = SimpleNamespace(is_time_synchronized=lambda: True, _time_filter=None)
     record = calls if calls is not None else []
+
+    def _read_playout():
+        data = metrics()
+        playout = data.get("playout") if isinstance(data, dict) else None
+        return dict(playout) if isinstance(playout, dict) else None
+
     return SimpleNamespace(
-        _audio_handler=handler,
-        _client=client,
-        _args=SimpleNamespace(playout_mode=mode),
+        playout_enabled=(mode in ("measure", "loop")),
+        read_playout_snapshot=_read_playout,
+        collect_timing_snapshot=lambda: collect_timing_snapshot(handler, client),
+        observe_reanchor=lambda: (False, None),
         fall_back_to_legacy=record.append,
     )
 

@@ -40,8 +40,8 @@ class BluetoothManagerHost(Protocol):
         """Start (or restart) the audio daemon subprocess."""
         ...
 
-    async def send_subprocess_command(self, cmd: Command | dict[str, Any]) -> None:
-        """Send a JSON command dict to the daemon subprocess stdin."""
+    async def send_command(self, cmd: Command, *, best_effort: bool = False) -> None:
+        """Send a typed command to the daemon subprocess stdin."""
         ...
 
     def get_subprocess_pid(self) -> int | None:

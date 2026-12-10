@@ -383,9 +383,10 @@ def telemetry_watcher_harness():
             return {"state": "acquiring", "frames": steps["n"], "accepts": [1]}
 
         daemon = SimpleNamespace(
-            _audio_handler=None,
-            _client=None,
-            _args=SimpleNamespace(playout_mode="measure"),
+            playout_enabled=True,
+            read_playout_snapshot=lambda: None,
+            collect_timing_snapshot=lambda: None,
+            observe_reanchor=lambda: (False, None),
             fall_back_to_legacy=lambda reason: None,
             air_step=air_step,
             air_snapshot=air_snapshot,
@@ -443,9 +444,10 @@ async def test_an_unchanged_snapshot_is_not_republished(tmp_path):
         return None
 
     daemon = SimpleNamespace(
-        _audio_handler=None,
-        _client=None,
-        _args=SimpleNamespace(playout_mode="measure"),
+        playout_enabled=True,
+        read_playout_snapshot=lambda: None,
+        collect_timing_snapshot=lambda: None,
+        observe_reanchor=lambda: (False, None),
         fall_back_to_legacy=lambda reason: None,
         air_step=air_step,
         air_snapshot=lambda: dict(snap),
@@ -467,9 +469,10 @@ async def test_a_failing_air_step_never_stops_the_watcher():
         raise RuntimeError("boom")
 
     daemon = SimpleNamespace(
-        _audio_handler=None,
-        _client=None,
-        _args=SimpleNamespace(playout_mode="measure"),
+        playout_enabled=True,
+        read_playout_snapshot=lambda: None,
+        collect_timing_snapshot=lambda: None,
+        observe_reanchor=lambda: (False, None),
         fall_back_to_legacy=lambda reason: None,
         air_step=air_step,
         air_snapshot=lambda: {"state": "acquiring", "accepts": [1]},
@@ -652,9 +655,12 @@ async def test_a_slow_correlation_does_not_delay_the_fallback_detection():
         await asyncio.sleep(50 * _TICK_S)  # a correlation far longer than a watcher tick
 
     daemon = SimpleNamespace(
-        _audio_handler=SimpleNamespace(metrics=metrics),
-        _client=None,
-        _args=SimpleNamespace(playout_mode="measure"),
+        playout_enabled=True,
+        read_playout_snapshot=lambda: (
+            dict(p) if isinstance(m := metrics(), dict) and isinstance(p := m.get("playout"), dict) else None
+        ),
+        collect_timing_snapshot=lambda: None,
+        observe_reanchor=lambda: (False, None),
         fall_back_to_legacy=fell_back.append,
         air_step=slow_step,
         air_snapshot=lambda: {"state": "acquiring", "accepts": [1]},
@@ -684,9 +690,10 @@ async def test_a_step_still_running_is_not_started_again():
         running["now"] -= 1
 
     daemon = SimpleNamespace(
-        _audio_handler=None,
-        _client=None,
-        _args=SimpleNamespace(playout_mode="measure"),
+        playout_enabled=True,
+        read_playout_snapshot=lambda: None,
+        collect_timing_snapshot=lambda: None,
+        observe_reanchor=lambda: (False, None),
         fall_back_to_legacy=lambda reason: None,
         air_step=slow_step,
         air_snapshot=lambda: {"state": "acquiring", "accepts": [1]},

@@ -917,7 +917,7 @@ class ReconfigOrchestrator:
                     if not client.is_running():
                         continue
                     self._schedule_background(
-                        client._send_subprocess_command(cmd),
+                        client.send_command(cmd),
                         description=f"set_log_level:{getattr(client, 'player_name', '?')}",
                     )
         summary.global_broadcast.append(action.to_summary())

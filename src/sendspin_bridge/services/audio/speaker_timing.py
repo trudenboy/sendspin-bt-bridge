@@ -147,7 +147,7 @@ class SpeakerTiming:
         self._applying = True
         try:
             if self.host.is_running():
-                await self.host._send_subprocess_command(_COMMANDS[field](value=value))
+                await self.host.send_command(_COMMANDS[field](value=value))
             setattr(self.host, field, value if field == "static_delay_ms" else round(value))
             self.host._update_status({field: round(value)})
         finally:

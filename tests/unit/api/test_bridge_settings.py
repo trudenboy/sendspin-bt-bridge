@@ -27,7 +27,7 @@ class _Daemon:
     def is_running(self) -> bool:
         return self._running
 
-    async def _send_subprocess_command(self, command) -> None:
+    async def send_command(self, command) -> None:
         self.sent.append(command)
 
 

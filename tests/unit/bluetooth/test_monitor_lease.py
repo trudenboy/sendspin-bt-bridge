@@ -67,7 +67,7 @@ def test_monitor_releases_the_lease_when_the_connect_ladder_raises(bt_manager, m
         async def start_subprocess(self):
             return None
 
-        async def send_subprocess_command(self, cmd):
+        async def send_command(self, cmd, *, best_effort=False):
             return None
 
     bt_manager.host = _Host()

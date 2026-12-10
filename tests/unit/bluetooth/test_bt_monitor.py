@@ -389,7 +389,7 @@ async def test_inner_dbus_monitor_heartbeat_detects_missed_disconnect(bt_manager
         bt_manager.host = MagicMock()
         bt_manager.host.get_status_value = MagicMock(return_value=False)
         bt_manager.host.is_subprocess_running = MagicMock(return_value=False)
-        bt_manager.host.send_subprocess_command = AsyncMock()
+        bt_manager.host.send_command = AsyncMock()
         bt_manager.host.stop_subprocess = AsyncMock()
 
         await _inner_dbus_monitor(bt_manager, device, disconnect_event, asyncio.Event(), loop)
@@ -828,7 +828,7 @@ async def test_inner_dbus_monitor_restarts_daemon_it_stopped_after_deferred_reco
     bt_manager.host = MagicMock()
     bt_manager.host.get_status_value = MagicMock(return_value=False)
     bt_manager.host.is_subprocess_running = MagicMock(side_effect=lambda: running["alive"])
-    bt_manager.host.send_subprocess_command = AsyncMock()
+    bt_manager.host.send_command = AsyncMock()
 
     async def _stop():
         running["alive"] = False

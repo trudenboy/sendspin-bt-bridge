@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 __all__ = [
     "AIR_COMMAND_NAMES",
     "AIR_ENVELOPE_VERSION",
+    "SEEK_RELATIVE_RANGE_MS",
+    "VALID_TRANSPORT_ACTIONS",
     "AirCommand",
     "AirEnvelope",
     "AirFold",
@@ -72,8 +74,28 @@ VOLUME_RANGE = (0, 100)
 STATIC_DELAY_RANGE_MS = (0.0, 5000.0)
 BUFFER_RANGE_MS = (0.0, 30000.0)
 WARM_HOLD_RANGE_S = (0, 300)
+SEEK_RELATIVE_RANGE_MS = (-3_600_000, 3_600_000)
 
 VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+VALID_TRANSPORT_ACTIONS = frozenset(
+    {
+        "play",
+        "pause",
+        "stop",
+        "next",
+        "previous",
+        "volume",
+        "mute",
+        "repeat_off",
+        "repeat_one",
+        "repeat_all",
+        "shuffle",
+        "unshuffle",
+        "switch",
+        "seek",
+        "seek_relative",
+    }
+)
 
 
 class CommandError(Exception):
@@ -307,12 +329,39 @@ Command = (
 def _clamped_number(payload: dict, key: str, name: str, bounds: tuple[float, float]) -> float:
     if key not in payload or payload[key] is None:
         raise InvalidCommand(f"{name} requires {key!r}")
+    if isinstance(payload[key], bool):
+        raise InvalidCommand(f"{name} got a non-numeric {key!r}: {payload[key]!r}")
     try:
         value = float(payload[key])
     except (TypeError, ValueError) as exc:
         raise InvalidCommand(f"{name} got a non-numeric {key!r}: {payload[key]!r}") from exc
     low, high = bounds
     return max(low, min(high, value))
+
+
+def _decode_transport(message: dict) -> Transport:
+    action = str(message.get("action") or "").strip()
+    if not action:
+        raise InvalidCommand("transport requires 'action'")
+    if action not in VALID_TRANSPORT_ACTIONS:
+        raise InvalidCommand(f"transport got unknown action: {action!r}")
+
+    value = message.get("value")
+    if action == "volume":
+        if value is not None:
+            value = int(_clamped_number(message, "value", "transport.volume", VOLUME_RANGE))
+    elif action == "mute":
+        if value is not None:
+            value = bool(value)
+    elif action == "seek":
+        if type(value) is not int or value < 0:
+            raise InvalidCommand(f"transport seek requires non-negative int 'value': {value!r}")
+    elif action == "seek_relative" and (
+        type(value) is not int or not SEEK_RELATIVE_RANGE_MS[0] <= value <= SEEK_RELATIVE_RANGE_MS[1]
+    ):
+        raise InvalidCommand(f"transport seek_relative got out-of-range 'value': {value!r}")
+
+    return Transport(action=action, value=value)
 
 
 def _raw_now_us() -> float:
@@ -554,10 +603,7 @@ def decode_command(message: Any, *, now_raw_us: Callable[[], float] | None = Non
             raise InvalidCommand("set_measurement_mode requires boolean 'enabled'")
         return SetMeasurementMode(enabled=message["enabled"])
     if name == "transport":
-        action = str(message.get("action") or "").strip()
-        if not action:
-            raise InvalidCommand("transport requires 'action'")
-        return Transport(action=action, value=message.get("value"))
+        return _decode_transport(message)
     if name == "set_standby":
         sink = message.get("sink")
         return SetStandby(sink=str(sink) if sink else None)

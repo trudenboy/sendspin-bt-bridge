@@ -511,13 +511,15 @@ class TestReadSubprocessStderr:
 # ===================================================================
 
 
-class TestSendSubprocessCommand:
+class TestSendCommand:
     @pytest.mark.asyncio
-    async def test_delegates_to_command_service(self, client):
-        client._command_service.send = AsyncMock()
+    async def test_delegates_to_ipc_transport(self, client):
+        from sendspin_bridge.services.ipc.commands import SetVolume
+
+        client._ipc_transport.send = AsyncMock()
         client._daemon_proc = MagicMock()
-        await client._send_subprocess_command({"cmd": "set_volume", "value": 50})
-        client._command_service.send.assert_called_once_with(client._daemon_proc, {"cmd": "set_volume", "value": 50})
+        await client.send_command(SetVolume(value=50))
+        client._ipc_transport.send.assert_called_once_with(client._daemon_proc, SetVolume(value=50))
 
 
 class TestSendTransportCommand:
@@ -528,50 +530,55 @@ class TestSendTransportCommand:
 
     @pytest.mark.asyncio
     async def test_returns_true_and_sends_command(self, client):
+        from sendspin_bridge.services.ipc.commands import Transport
+
         proc = MagicMock()
         proc.returncode = None
         client._daemon_proc = proc
-        client._command_service.send = AsyncMock()
+        client._ipc_transport.send = AsyncMock()
 
         result = await client.send_transport_command("pause")
         assert result is True
-        client._command_service.send.assert_called_once()
-        cmd = client._command_service.send.call_args[0][1]
-        assert cmd["cmd"] == "transport"
-        assert cmd["action"] == "pause"
+        client._ipc_transport.send.assert_called_once()
+        cmd = client._ipc_transport.send.call_args[0][1]
+        assert cmd == Transport(action="pause", value=None)
 
     @pytest.mark.asyncio
     async def test_includes_value_when_provided(self, client):
+        from sendspin_bridge.services.ipc.commands import Transport
+
         proc = MagicMock()
         proc.returncode = None
         client._daemon_proc = proc
-        client._command_service.send = AsyncMock()
+        client._ipc_transport.send = AsyncMock()
 
-        await client.send_transport_command("set_volume", 75)
-        cmd = client._command_service.send.call_args[0][1]
-        assert cmd["value"] == 75
+        await client.send_transport_command("volume", 75)
+        cmd = client._ipc_transport.send.call_args[0][1]
+        assert cmd == Transport(action="volume", value=75)
 
 
 class TestSendReconnect:
     @pytest.mark.asyncio
     async def test_noop_when_not_server_connected(self, client):
         """Reconnect should do nothing if server isn't connected."""
-        client._command_service.send = AsyncMock()
+        client._ipc_transport.send = AsyncMock()
         await client.send_reconnect()
-        client._command_service.send.assert_not_called()
+        client._ipc_transport.send.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_sends_reconnect_when_connected(self, client):
+        from sendspin_bridge.services.ipc.commands import Reconnect
+
         proc = MagicMock()
         proc.returncode = None
         client._daemon_proc = proc
         client._update_status({"server_connected": True})
-        client._command_service.send = AsyncMock()
+        client._ipc_transport.send = AsyncMock()
 
         await client.send_reconnect()
-        client._command_service.send.assert_called_once()
-        cmd = client._command_service.send.call_args[0][1]
-        assert cmd["cmd"] == "reconnect"
+        client._ipc_transport.send.assert_called_once()
+        cmd = client._ipc_transport.send.call_args[0][1]
+        assert cmd == Reconnect(delay_s=3.0)
         assert client.status.ma_reconnecting is True
 
 

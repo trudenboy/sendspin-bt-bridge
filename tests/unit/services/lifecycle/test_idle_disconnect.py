@@ -47,7 +47,7 @@ def _make_client(idle_disconnect_minutes: int = 30):
     client.stop_sendspin = AsyncMock()  # type: ignore[method-assign]
     client._daemon_proc = None
     client.bluetooth_sink_name = None
-    client._command_service = MagicMock()
+    client._ipc_transport = MagicMock()
     return client
 
 
@@ -289,7 +289,7 @@ class TestWakeFromStandby:
             client.bluetooth_sink_name = "bluez_sink.AA_BB.a2dp_sink"
             client.status.update({"bt_standby": True, "bt_waking": True})
             client._daemon_proc = MagicMock(pid=12345)
-            client._send_subprocess_command = AsyncMock()
+            client.send_command = AsyncMock()
 
             # SinkMonitor reports sink as suspended (not running)
             sm = MagicMock()

@@ -109,10 +109,10 @@ from sendspin_bridge.services.ipc.ipc_protocol import (
     with_protocol_version,
 )
 from sendspin_bridge.services.ipc.own_server import OwnServer, resolve_own_server
-from sendspin_bridge.services.ipc.subprocess_command import SubprocessCommandService
 from sendspin_bridge.services.ipc.subprocess_ipc import SubprocessIpcService
 from sendspin_bridge.services.ipc.subprocess_stderr import SubprocessStderrService
 from sendspin_bridge.services.ipc.subprocess_stop import SubprocessStopService
+from sendspin_bridge.services.ipc.transport import SubprocessIpcAdapter
 from sendspin_bridge.services.lifecycle.status_event_builder import StatusEventBuilder
 from sendspin_bridge.services.music_assistant.ma_artwork import build_artwork_proxy_url
 
@@ -829,7 +829,7 @@ class SendspinClient:
             logger_=logger,
             allowed_keys=_IPC_ALLOWED_KEYS,
         )
-        self._command_service = SubprocessCommandService(logger_=logger)
+        self._ipc_transport = SubprocessIpcAdapter(logger_=logger)
         self._pending_reconnect_unmute_sync = False
         self._sink_mute_watchdog_task: asyncio.Task | concurrent.futures.Future | None = None
         self._stderr_service = SubprocessStderrService(
@@ -1637,7 +1637,7 @@ class SendspinClient:
                 await self.stop_sendspin()
                 return
             try:
-                await self._send_subprocess_command(SetStandby(sink=pulse.STANDBY_SINK_NAME))
+                await self.send_command(SetStandby(sink=pulse.STANDBY_SINK_NAME))
                 await self.send_available(False)
             except IPCError as exc:
                 logger.debug("[%s] set_standby IPC failed (daemon may have exited): %s", self.player_name, exc)
@@ -1656,7 +1656,7 @@ class SendspinClient:
                 from sendspin_bridge.services.audio import pulse
 
                 try:
-                    await self._send_subprocess_command(SetStandby(sink=sink_name))
+                    await self.send_command(SetStandby(sink=sink_name))
                     await self.send_available(True)
                 except IPCError as exc:
                     logger.debug("[%s] set_standby IPC failed: %s", self.player_name, exc)
@@ -1749,7 +1749,7 @@ class SendspinClient:
             if await aensure_null_sink():
                 # Redirect PULSE_SINK so new streams go to null sink (not missing BT sink)
                 try:
-                    await self._send_subprocess_command(SetStandby(sink=STANDBY_SINK_NAME))
+                    await self.send_command(SetStandby(sink=STANDBY_SINK_NAME))
                 except IPCError as exc:
                     logger.debug("[%s] set_standby IPC failed (daemon may have exited): %s", self.player_name, exc)
                 moved = await amove_pid_sink_inputs(daemon_pid, STANDBY_SINK_NAME)
@@ -1787,7 +1787,7 @@ class SendspinClient:
         if not self.is_subprocess_running():
             return False
         if not self.status.get("group_id"):
-            await self.send_subprocess_command(Pause())
+            await self.send_command(Pause(), best_effort=True)
             await asyncio.sleep(0.2)
         await self._enter_standby(reason="unexpected_disconnect", disconnect_bt=False)
         return bool(self.status.get("bt_standby") and self.is_subprocess_running())
@@ -1882,7 +1882,7 @@ class SendspinClient:
 
         # Restore PULSE_SINK to BT sink before rerouting so future streams target it
         try:
-            await self._send_subprocess_command(SetStandby())
+            await self.send_command(SetStandby())
         except IPCError as exc:
             logger.debug("[%s] set_standby clear IPC failed: %s", self.player_name, exc)
         moved = await amove_pid_sink_inputs(daemon_pid, self.bluetooth_sink_name)
@@ -1903,7 +1903,7 @@ class SendspinClient:
         if moved > 0:
             logger.info("[%s] Rerouted %d stream(s) to BT sink %s", self.player_name, moved, self.bluetooth_sink_name)
             try:
-                await self._send_subprocess_command(Reconnect(delay_s=1.0))
+                await self.send_command(Reconnect(delay_s=1.0))
             except IPCError as exc:
                 logger.debug("[%s] reanchor IPC failed after wake: %s", self.player_name, exc)
             else:
@@ -1915,7 +1915,7 @@ class SendspinClient:
         # subprocess restart because it skips process spawn + mDNS registration.
         logger.info("[%s] No streams to reroute — sending MA reconnect to daemon", self.player_name)
         try:
-            await self._send_subprocess_command(Reconnect(delay_s=0.5))
+            await self.send_command(Reconnect(delay_s=0.5))
         except IPCError as exc:
             logger.debug("[%s] MA reconnect IPC failed: %s", self.player_name, exc)
         return True
@@ -1988,18 +1988,21 @@ class SendspinClient:
         """Start the daemon subprocess (BluetoothManagerHost protocol)."""
         await self.start_sendspin()
 
-    async def send_subprocess_command(self, cmd: Command | dict[str, Any]) -> None:
-        """Send command to daemon stdin (BluetoothManagerHost protocol).
+    async def send_command(self, cmd: Command, *, best_effort: bool = False) -> None:
+        """Send a typed :class:`Command` to the daemon subprocess stdin.
 
-        Best-effort: IPC errors are logged at DEBUG and swallowed so BT-monitor
-        callers (``services/bluetooth/monitor.py``) don't crash their tasks
-        when a daemon happens to be exiting concurrently.
+        By default (``best_effort=False``), write/drain failures on a live
+        subprocess raise :class:`IPCError` so transactional callers can avoid
+        committing inconsistent parent state. Callers in background monitor
+        loops pass ``best_effort=True`` so concurrent daemon shutdown does not
+        crash their tasks.
         """
         try:
-            await self._send_subprocess_command(cmd)
+            await self._ipc_transport.send(self._daemon_proc, cmd)
         except IPCError as exc:
-            cmd_name = cmd.get("cmd") if isinstance(cmd, dict) else type(cmd).__name__
-            logger.debug("[%s] %s IPC failed: %s", self.player_name, cmd_name, exc)
+            if not best_effort:
+                raise
+            logger.debug("[%s] %s IPC failed: %s", self.player_name, type(cmd).__name__, exc)
 
     def get_subprocess_pid(self) -> int | None:
         """Return daemon subprocess PID if alive (BluetoothManagerHost protocol)."""
@@ -2884,17 +2887,6 @@ class SendspinClient:
         """Compatibility proxy for stderr classification tests and legacy call sites."""
         self._stderr_service.handle_line(line)
 
-    async def _send_subprocess_command(self, cmd: Command | dict) -> None:
-        """Write a command to the daemon subprocess stdin.
-
-        Command objects carry their own payload keys and ranges, so callers
-        stop repeating what the daemon will accept.  Plain dictionaries are
-        still honoured for the routes that forward an action they have
-        already validated.
-        """
-        payload = encode_command(cmd) if not isinstance(cmd, dict) else cmd
-        await self._command_service.send(self._daemon_proc, payload)
-
     #: Above this many bytes buffered on the daemon's stdin an air command is skipped, not queued.
     #: 32 KiB keeps control commands (volume, stop, ...) well below the pipe's high-water mark.
     AIR_WRITE_BUFFER_LIMIT = 32 * 1024
@@ -2948,7 +2940,7 @@ class SendspinClient:
             return
         self._mark_ma_reconnecting()
         try:
-            await self._send_subprocess_command(Reconnect(delay_s=3.0))
+            await self.send_command(Reconnect(delay_s=3.0))
         except IPCError as exc:
             logger.debug("[%s] MA reconnect IPC failed: %s", self.player_name, exc)
             self._clear_ma_reconnecting()
@@ -2961,7 +2953,7 @@ class SendspinClient:
         if self._daemon_proc is None or self._daemon_proc.returncode is not None:
             return False
         try:
-            await self._send_subprocess_command(Transport(action=action, value=value))
+            await self.send_command(Transport(action=action, value=value))
         except IPCError as exc:
             logger.debug("[%s] transport %s IPC failed: %s", self.player_name, action, exc)
             return False
@@ -2972,7 +2964,7 @@ class SendspinClient:
         if self._daemon_proc is None or self._daemon_proc.returncode is not None:
             return False
         try:
-            await self._send_subprocess_command(SetAvailable(available=bool(available)))
+            await self.send_command(SetAvailable(available=bool(available)))
         except IPCError as exc:
             logger.debug("[%s] set_available IPC failed: %s", self.player_name, exc)
             return False
@@ -2983,7 +2975,7 @@ class SendspinClient:
         if self._daemon_proc is None or self._daemon_proc.returncode is not None:
             return False
         try:
-            await self._send_subprocess_command(LeaveGroup())
+            await self.send_command(LeaveGroup())
         except IPCError as exc:
             logger.debug("[%s] leave_group IPC failed: %s", self.player_name, exc)
             return False
@@ -2994,7 +2986,7 @@ class SendspinClient:
         if self._daemon_proc is None or self._daemon_proc.returncode is not None:
             return False
         try:
-            await self._send_subprocess_command(ClosePairingWindow())
+            await self.send_command(ClosePairingWindow())
         except IPCError as exc:
             logger.debug("[%s] close_pairing_window IPC failed: %s", self.player_name, exc)
             return False
@@ -3077,7 +3069,7 @@ class SendspinClient:
                 self._update_status({"warm_hold_seconds": seconds})
                 if self.is_running():
                     with contextlib.suppress(IPCError):
-                        await self._send_subprocess_command(SetWarmHoldSeconds(value=seconds))
+                        await self.send_command(SetWarmHoldSeconds(value=seconds))
                 applied.append(key)
             elif key in {"static_delay_source", "static_delay_calibrated_at", "static_delay_codec"}:
                 self._update_status({key: value})
@@ -3446,7 +3438,7 @@ class SendspinClient:
                 )
         if self.is_running():
             try:
-                await self._send_subprocess_command(SetMeasurementMode(enabled=flag))
+                await self.send_command(SetMeasurementMode(enabled=flag))
             except IPCError as exc:
                 logger.debug("[%s] set_measurement_mode(%s) IPC skipped: %s", self.player_name, flag, exc)
 
@@ -3465,7 +3457,7 @@ class SendspinClient:
             self._explicit_stop_pending = True
         cleared_tasks = await self._stop_service.stop_process(
             self._daemon_proc,
-            send_stop=self._send_subprocess_command,
+            send_stop=self.send_command,
             player_name=self.player_name,
             reader_tasks={
                 "_daemon_task": self._daemon_task,

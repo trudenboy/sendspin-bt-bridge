@@ -38,7 +38,6 @@ _STUB_MODULES = [
     "dbus",
     "dbus.mainloop",
     "dbus.mainloop.glib",
-    "sendspin_bridge.services.ipc.bridge_daemon",
     "sendspin_bridge.services.audio.pulse",
 ]
 
@@ -46,14 +45,24 @@ for _mod in _STUB_MODULES:
     if _mod not in sys.modules:
         sys.modules[_mod] = MagicMock()
 
+from sendspin_bridge.services.ipc.bridge_daemon import (  # noqa: E402
+    BridgeDaemon,
+    _log_command_task_result,
+)
+from sendspin_bridge.services.ipc.commands import (  # noqa: E402
+    VALID_LOG_LEVELS,
+    Command,
+    Reconnect,
+    SetStaticDelayMs,
+    SetVolume,
+    Transport,
+)
 from sendspin_bridge.services.ipc.daemon_process import (  # noqa: E402
-    _VALID_LOG_LEVELS,
     _emit_error,
     _emit_status,
     _filter_supported_daemon_args_kwargs,
-    _log_background_task_result,
-    _observe_structured_reanchor,
     _read_commands,
+    _record_reanchor_status,
     _run,
     _select_audio_output_device,
     _startup_sink_routing_watcher,
@@ -83,9 +92,16 @@ def _clamp_volume(raw_value):
 def test_structured_reanchor_marker_is_counted_once():
     status = {"reanchor_count": 0}
     audio = SimpleNamespace(_last_reanchor_loop_time_us=123_000, _sync_error_filtered_us=640_000)
+    daemon = BridgeDaemon.__new__(BridgeDaemon)
+    daemon._audio_handler = audio
+    daemon._observed_reanchor_marker_us = None
 
-    assert _observe_structured_reanchor(audio, status) is True
-    assert _observe_structured_reanchor(audio, status) is False
+    observed, sync_error_ms = daemon.observe_reanchor()
+    assert observed is True
+    assert sync_error_ms == 640.0
+    _record_reanchor_status(status, sync_error_ms=sync_error_ms)
+
+    assert daemon.observe_reanchor() == (False, None)
     assert status["reanchor_count"] == 1
     assert status["last_sync_error_ms"] == 640.0
 
@@ -94,7 +110,7 @@ def test_background_task_callback_ignores_cancelled_task():
     task = MagicMock()
     task.cancelled.return_value = True
 
-    _log_background_task_result(task, "reconnect")
+    _log_command_task_result(task, "reconnect")
 
     task.exception.assert_not_called()
 
@@ -111,7 +127,12 @@ async def test_timing_telemetry_failure_does_not_stop_watcher(monkeypatch):
         raise OverflowError("clock covariance is not finite")
 
     monkeypatch.setattr(telemetry, "collect_timing_snapshot", _fail_snapshot)
-    daemon = SimpleNamespace(_audio_handler=object(), _client=object())
+    daemon = SimpleNamespace(
+        playout_enabled=False,
+        read_playout_snapshot=lambda: None,
+        collect_timing_snapshot=lambda: telemetry.collect_timing_snapshot(object(), object()),
+        observe_reanchor=lambda: (False, None),
+    )
     stop_event = asyncio.Event()
     watcher = asyncio.create_task(
         _timing_telemetry_watcher(
@@ -199,12 +220,12 @@ def test_set_volume_invalid_value():
 
 def test_set_log_level_valid():
     for level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
-        assert level in _VALID_LOG_LEVELS
+        assert level in VALID_LOG_LEVELS
 
 
 def test_set_log_level_invalid():
     for bad in ("VERBOSE", "TRACE", "quiet", ""):
-        assert bad not in _VALID_LOG_LEVELS
+        assert bad not in VALID_LOG_LEVELS
 
 
 # ── client_id sanitisation ───────────────────────────────────────────────
@@ -416,122 +437,114 @@ def test_emit_error_structured_envelope(capsys):
     assert "at" in payload["details"]
 
 
-# ── _read_commands integration (async) ───────────────────────────────────
+# ── _read_commands pipe/framing integration (async) ──────────────────────
+
+
+class _RecordingCommandDaemon:
+    def __init__(self) -> None:
+        self.commands: list[tuple[Command, str | None]] = []
+
+    async def handle_command(self, cmd: Command, *, default_sink: str | None = None) -> None:
+        self.commands.append((cmd, default_sink))
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_volume():
-    """set_volume command should clamp and update daemon bridge_status."""
-    daemon = MagicMock()
-    daemon._bridge_status = {"volume": 50}
-    daemon._notify = MagicMock()
-    daemon._client = MagicMock()
-    daemon._client.connected = True
-    daemon_ref = [daemon]
+async def test_read_commands_delegates_decoded_command_and_default_sink():
+    """Valid pipe commands decode to typed Command objects and delegate to daemon.handle_command."""
+    daemon = _RecordingCommandDaemon()
     stop_event = asyncio.Event()
-
-    # Feed a volume command then EOF
     cmd_line = json.dumps({"cmd": "set_volume", "value": 120, "protocol_version": IPC_PROTOCOL_VERSION}) + "\n"
 
-    async def _fake_connect_read_pipe(protocol_factory, pipe):
-        protocol = protocol_factory()
-        protocol.connection_made(MagicMock())
-        protocol.data_received(cmd_line.encode())
-        protocol.eof_received()
+    await _drive_commands([cmd_line.strip()], daemon_ref=[daemon], stop_event=stop_event, bt_sink_name="bluez_sink.x")
 
-    with pytest.MonkeyPatch.context() as mp:
-        loop = asyncio.get_running_loop()
-        mp.setattr(loop, "connect_read_pipe", _fake_connect_read_pipe)
-        await asyncio.wait_for(_read_commands(daemon_ref, stop_event), timeout=2.0)
+    assert daemon.commands == [(SetVolume(value=100), "bluez_sink.x")]
+    assert not stop_event.is_set()
 
-    assert daemon._bridge_status["volume"] == 100  # clamped
-    daemon._notify.assert_called_once()
+
+@pytest.mark.asyncio
+async def test_read_commands_stop_sets_stop_event():
+    """Stop command terminates the subprocess loop without delegating to BridgeDaemon."""
+    daemon = _RecordingCommandDaemon()
+    stop_event = asyncio.Event()
+
+    await _drive_commands([json.dumps({"cmd": "stop"})], daemon_ref=[daemon], stop_event=stop_event)
+
+    assert stop_event.is_set()
+    assert daemon.commands == []
 
 
 @pytest.mark.asyncio
 async def test_read_commands_set_log_level_valid():
     """Valid log level should be accepted and applied."""
-    daemon_ref = []
     stop_event = asyncio.Event()
 
-    cmd_line = json.dumps({"cmd": "set_log_level", "level": "DEBUG"}) + "\n"
-
-    async def _fake_connect_read_pipe(protocol_factory, pipe):
-        protocol = protocol_factory()
-        protocol.connection_made(MagicMock())
-        protocol.data_received(cmd_line.encode())
-        protocol.eof_received()
-
-    with pytest.MonkeyPatch.context() as mp:
-        loop = asyncio.get_running_loop()
-        mp.setattr(loop, "connect_read_pipe", _fake_connect_read_pipe)
-        await asyncio.wait_for(_read_commands(daemon_ref, stop_event), timeout=2.0)
+    await _drive_commands([json.dumps({"cmd": "set_log_level", "level": "DEBUG"})], stop_event=stop_event)
 
     assert logging.getLogger().level == logging.DEBUG
 
 
 @pytest.mark.asyncio
 async def test_read_commands_set_log_level_invalid():
-    """Invalid log level should be rejected (logged as warning, not crash)."""
-    daemon_ref = []
-    stop_event = asyncio.Event()
+    """Invalid log level should be rejected (emits error, leaves level unchanged)."""
     logging.getLogger().setLevel(logging.INFO)
 
-    cmd_line = json.dumps({"cmd": "set_log_level", "level": "VERBOSE"}) + "\n"
+    await _drive_commands([json.dumps({"cmd": "set_log_level", "level": "VERBOSE"})])
 
-    async def _fake_connect_read_pipe(protocol_factory, pipe):
-        protocol = protocol_factory()
-        protocol.connection_made(MagicMock())
-        protocol.data_received(cmd_line.encode())
-        protocol.eof_received()
-
-    with pytest.MonkeyPatch.context() as mp:
-        loop = asyncio.get_running_loop()
-        mp.setattr(loop, "connect_read_pipe", _fake_connect_read_pipe)
-        await asyncio.wait_for(_read_commands(daemon_ref, stop_event), timeout=2.0)
-
-    # Level should remain unchanged
     assert logging.getLogger().level == logging.INFO
 
 
+# ── BridgeDaemon.handle_command tests ─────────────────────────────────────
+
+
+def _make_command_daemon(
+    *,
+    client: object | None = None,
+    bridge_status: dict | None = None,
+    notify=None,
+) -> BridgeDaemon:
+    daemon = BridgeDaemon.__new__(BridgeDaemon)
+    daemon._client = client
+    daemon._bridge_status = bridge_status if bridge_status is not None else {}
+    daemon._on_status_change = notify
+    daemon._volume = 100
+    daemon._muted = False
+    daemon._static_delay_ms = 0.0
+    daemon._required_lead_time_ms = 0.0
+    daemon._min_buffer_ms = 0.0
+    daemon._sink_lookahead_ms = None
+    daemon._delay_resync_handle = None
+    daemon._player = None
+    daemon._audio_handler = None
+    daemon._volume_controller = None
+    daemon._warm_hold_seconds = 30
+    daemon._measurement_mode = False
+    daemon._warm_hold_active = False
+    daemon._observed_reanchor_marker_us = None
+    daemon._command_tasks = set()
+    daemon._warned_lead_budget = False
+    daemon._args = SimpleNamespace(playout_mode="off", pulse_latency_msec=200, volume_controller="sendspin")
+    return daemon
+
+
 @pytest.mark.asyncio
-async def test_read_commands_invalid_volume_no_crash():
-    """Non-numeric volume value should be logged, not crash the reader."""
-    daemon = MagicMock()
-    daemon._bridge_status = {"volume": 50}
-    daemon._client = MagicMock()
-    daemon._client.connected = True
-    daemon_ref = [daemon]
-    stop_event = asyncio.Event()
+async def test_handle_command_set_volume_updates_status_and_applies_volume():
+    notify = MagicMock()
+    daemon = _make_command_daemon(
+        client=SimpleNamespace(connected=True),
+        bridge_status={"volume": 50},
+        notify=notify,
+    )
+    daemon.apply_bridge_volume = MagicMock()  # type: ignore[method-assign]
 
-    cmd_line = json.dumps({"cmd": "set_volume", "value": "loud"}) + "\n"
+    await daemon.handle_command(SetVolume(value=80))
 
-    async def _fake_connect_read_pipe(protocol_factory, pipe):
-        protocol = protocol_factory()
-        protocol.connection_made(MagicMock())
-        protocol.data_received(cmd_line.encode())
-        protocol.eof_received()
-
-    with pytest.MonkeyPatch.context() as mp:
-        loop = asyncio.get_running_loop()
-        mp.setattr(loop, "connect_read_pipe", _fake_connect_read_pipe)
-        # Should complete without raising
-        await asyncio.wait_for(_read_commands(daemon_ref, stop_event), timeout=2.0)
-
-    # Volume should remain unchanged
-    assert daemon._bridge_status["volume"] == 50
-
-
-# ── set_static_delay_ms IPC branch (issue #237) ──────────────────────────
+    assert daemon._bridge_status["volume"] == 80
+    notify.assert_called_once()
+    daemon.apply_bridge_volume.assert_called_once_with(volume=80)
 
 
 def _make_static_delay_daemon(*, connected: bool = True, setter=None, raise_on_setter: bool = False):
-    """Build a MagicMock daemon for set_static_delay_ms tests.
-
-    The local IPC path calls daemon._client.set_output_delay_ms(N) and then,
-    on success, awaits daemon._client.send_player_state(...). Tests assert
-    against the mocked client.
-    """
+    """Build a BridgeDaemon for set_static_delay_ms tests."""
 
     class _AsyncMock:
         def __init__(self):
@@ -554,181 +567,102 @@ def _make_static_delay_daemon(*, connected: bool = True, setter=None, raise_on_s
         applied_ref = []
 
     send_state = _AsyncMock()
-    daemon = MagicMock()
-    daemon._client = SimpleNamespace(
+    notify = MagicMock()
+    client = SimpleNamespace(
         connected=connected,
         set_output_delay_ms=setter,
         send_player_state=send_state,
     )
-    daemon._audio_handler = SimpleNamespace(volume=42, muted=False)
+    daemon = _make_command_daemon(
+        client=client,
+        bridge_status={"static_delay_ms": 300},
+        notify=notify,
+    )
     daemon._volume = 42
     daemon._muted = False
-    daemon._last_player_state = "synchronized-sentinel"
-    daemon._static_delay_ms = 0.0
-    daemon._bridge_status = {"static_delay_ms": 300}
-    daemon._notify = MagicMock()
-    return daemon, send_state, applied_ref
-
-
-async def _run_one_command(daemon, cmd_payload):
-    daemon_ref = [daemon]
-    stop_event = asyncio.Event()
-    cmd_line = json.dumps(cmd_payload) + "\n"
-
-    async def _fake_connect_read_pipe(protocol_factory, pipe):
-        protocol = protocol_factory()
-        protocol.connection_made(MagicMock())
-        protocol.data_received(cmd_line.encode())
-        protocol.eof_received()
-
-    with pytest.MonkeyPatch.context() as mp:
-        loop = asyncio.get_running_loop()
-        mp.setattr(loop, "connect_read_pipe", _fake_connect_read_pipe)
-        await asyncio.wait_for(_read_commands(daemon_ref, stop_event), timeout=2.0)
+    return daemon, send_state, applied_ref, notify
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_applies_and_pushes_to_ma():
+async def test_handle_command_set_static_delay_applies_and_pushes_to_ma():
     """Happy path: setter applies, daemon caches new value, send_player_state pushes to MA."""
-    daemon, send_state, applied = _make_static_delay_daemon(connected=True)
+    daemon, send_state, applied, notify = _make_static_delay_daemon(connected=True)
 
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 750})
+    await daemon.handle_command(SetStaticDelayMs(value=750))
 
     assert applied == [750.0]
     assert daemon._static_delay_ms == 750.0
     assert daemon._bridge_status["static_delay_ms"] == 750
-    daemon._notify.assert_called_once_with()
+    notify.assert_called_once_with()
     assert len(send_state.calls) == 1
     pushed = send_state.calls[0]
     assert pushed["volume"] == 42
     assert pushed["muted"] is False
-    assert pushed.get("available") is True or pushed.get("state") == "synchronized-sentinel"
+    assert pushed["available"] is True
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_clamps_above_5000():
-    daemon, send_state, applied = _make_static_delay_daemon(connected=True)
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 9999})
+async def test_handle_command_set_static_delay_clamps_above_5000():
+    daemon, send_state, applied, _notify = _make_static_delay_daemon(connected=True)
+    await daemon.handle_command(SetStaticDelayMs(value=9999))
     assert applied == [5000.0]
     assert daemon._static_delay_ms == 5000.0
     assert len(send_state.calls) == 1
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_clamps_below_zero():
-    daemon, send_state, applied = _make_static_delay_daemon(connected=True)
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": -250})
+async def test_handle_command_set_static_delay_clamps_below_zero():
+    daemon, send_state, applied, _notify = _make_static_delay_daemon(connected=True)
+    await daemon.handle_command(SetStaticDelayMs(value=-250))
     assert applied == [0.0]
     assert daemon._static_delay_ms == 0.0
     assert len(send_state.calls) == 1
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_skips_push_when_disconnected():
+async def test_handle_command_set_static_delay_skips_push_when_disconnected():
     """If the aiosendspin client isn't connected, no client/state push is attempted."""
-    daemon, send_state, applied = _make_static_delay_daemon(connected=False)
+    daemon, send_state, applied, _notify = _make_static_delay_daemon(connected=False)
 
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 500})
+    await daemon.handle_command(SetStaticDelayMs(value=500))
 
-    # Local apply still happens (so subsequent reconnect picks it up via the cache)
     assert applied == [500.0]
     assert daemon._static_delay_ms == 500.0
-    # but the bridge→MA push is gated on connected=True
     assert send_state.calls == []
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_skips_cache_when_setter_raises():
-    """Regression: a failed apply must NOT update daemon._static_delay_ms.
+async def test_handle_command_set_static_delay_skips_cache_when_setter_raises():
+    """Regression: a failed apply must NOT update daemon._static_delay_ms."""
+    daemon, send_state, _applied, notify = _make_static_delay_daemon(connected=True, raise_on_setter=True)
 
-    The cache feeds _create_client(self._static_delay_ms) on the next server
-    reconnect; updating it after a failed apply would silently retry the broken
-    value across reconnects, contradicting the "failed" log line.
-    """
-    daemon, send_state, _applied = _make_static_delay_daemon(connected=True, raise_on_setter=True)
+    await daemon.handle_command(SetStaticDelayMs(value=600))
 
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 600})
-
-    # Cache untouched — next reconnect uses the prior value, not the failed one.
     assert daemon._static_delay_ms == 0.0
     assert daemon._bridge_status["static_delay_ms"] == 300
-    daemon._notify.assert_not_called()
-    # And MA isn't told about a value the local setter rejected.
+    notify.assert_not_called()
     assert send_state.calls == []
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_skips_cache_when_setter_unsupported():
-    """Older sendspin without set_static_delay_ms must not poison the cache.
+async def test_handle_command_set_static_delay_skips_cache_when_setter_unsupported():
+    """Older sendspin without set_output_delay_ms must not poison the cache."""
+    daemon = _make_command_daemon(client=SimpleNamespace(connected=True))
+    daemon._static_delay_ms = 100.0
 
-    Logged as 'not supported — value ignored'; reconnects rebuild the same
-    incompatible client, so caching the user's value would just re-emit the
-    same warning forever. Keep the cache stable instead.
-    """
-    daemon = MagicMock()
-    daemon._client = SimpleNamespace(connected=True)  # no set_output_delay_ms attribute
-    daemon._audio_handler = SimpleNamespace(volume=42, muted=False)
-    daemon._last_player_state = "synchronized-sentinel"
-    daemon._static_delay_ms = 100.0  # prior value
+    await daemon.handle_command(SetStaticDelayMs(value=800))
 
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 800})
-
-    assert daemon._static_delay_ms == 100.0  # untouched
-
-
-@pytest.mark.asyncio
-async def test_read_commands_set_static_delay_invalid_value_no_crash_no_push():
-    """Non-numeric value should warn + skip; no setter, no push, no cache write."""
-    daemon, send_state, applied = _make_static_delay_daemon(connected=True)
-
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": "loud"})
-
-    assert applied == []
-    assert send_state.calls == []
-    assert daemon._static_delay_ms == 0.0  # untouched
-
-
-@pytest.mark.asyncio
-async def test_read_commands_set_static_delay_falls_back_when_state_attr_missing(monkeypatch):
-    """Older daemon instances without _last_player_state still emit a SYNCHRONIZED push.
-
-    Uses monkeypatch.setattr so the PlayerStateType stub mutation is reverted
-    automatically after the test — the aiosendspin.models.types MagicMock is
-    shared across the entire test suite, so leaking attributes here would
-    make later tests order-dependent.
-    """
-    daemon, send_state, applied = _make_static_delay_daemon(connected=True)
-    # Simulate an old daemon that hasn't been initialised with the attribute.
-    del daemon._last_player_state
-
-    fake_pst = SimpleNamespace(SYNCHRONIZED="synchronized-fallback")
-    monkeypatch.setattr(
-        sys.modules["aiosendspin.models.types"],
-        "PlayerStateType",
-        fake_pst,
-        raising=False,
-    )
-
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 300})
-
-    assert applied == [300.0]
-    assert len(send_state.calls) == 1
-    pushed = send_state.calls[0]
-    assert pushed.get("available") is True or pushed.get("state") == "synchronized-fallback"
+    assert daemon._static_delay_ms == 100.0
 
 
 # ── transport IPC parametric coverage (Track 2B controller audit) ─────────
 
 
 def _stub_media_command(monkeypatch):
-    """Provide a real-enum-shaped MediaCommand stub for the transport handler.
-
-    The daemon's transport branch does
-        ``_TRANSPORT_MAP = {mc.value: mc for mc in MediaCommand}``
-    so the stub must be iterable with ``.value`` per entry. The bare MagicMock
-    from the module-level stub block is neither.
-    """
+    """Provide a real-enum-shaped MediaCommand stub for the transport handler."""
     from enum import Enum
+
+    import aiosendspin.models.types as aiosendspin_types
 
     class FakeMediaCommand(str, Enum):
         PLAY = "play"
@@ -746,24 +680,12 @@ def _stub_media_command(monkeypatch):
         SEEK = "seek"
         SEEK_RELATIVE = "seek_relative"
 
-    monkeypatch.setattr(
-        sys.modules["aiosendspin.models.types"],
-        "MediaCommand",
-        FakeMediaCommand,
-        raising=False,
-    )
+    monkeypatch.setattr(aiosendspin_types, "MediaCommand", FakeMediaCommand, raising=False)
     return FakeMediaCommand
 
 
 def _make_transport_daemon():
-    """Build a daemon mock whose send_group_command captures call args.
-
-    The dispatcher fires the coroutine via ``asyncio.ensure_future``, so the
-    coroutine body may not run before the test asserts. We record args at
-    sync call time (when ``ensure_future(send_group_command(...))`` evaluates
-    the inner expression) and return a no-op coroutine — that way the call
-    is observable the moment the dispatcher reaches it.
-    """
+    """Build a BridgeDaemon whose send_group_command captures call args."""
 
     class _CapturingCallable:
         def __init__(self):
@@ -778,8 +700,7 @@ def _make_transport_daemon():
             return _noop()
 
     send_group = _CapturingCallable()
-    daemon = MagicMock()
-    daemon._client = SimpleNamespace(connected=True, send_group_command=send_group)
+    daemon = _make_command_daemon(client=SimpleNamespace(connected=True, send_group_command=send_group))
     return daemon, send_group
 
 
@@ -799,44 +720,38 @@ def _make_transport_daemon():
         "unshuffle",
     ],
 )
-async def test_read_commands_transport_dispatches_all_media_commands(monkeypatch, action):
-    """Track 2B audit: every MediaCommand value MA's SUPPORTED_GROUP_COMMANDS
-    advertises must round-trip through the transport IPC handler.
-
-    Locks in the wiring so a future refactor of `_TRANSPORT_MAP` doesn't
-    silently drop a command MA's group UI relies on.
-    """
+async def test_handle_command_transport_dispatches_all_media_commands(monkeypatch, action):
+    """Track 2B audit: every MediaCommand value must dispatch through handle_command."""
     fake_mc = _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": action})
+    await daemon.handle_command(Transport(action=action))
 
     assert len(send_group.calls) == 1, f"action={action!r} did not dispatch"
     dispatched_mc, kwargs = send_group.calls[0]
     assert dispatched_mc == fake_mc(action)
-    # Pure transport actions don't pass volume/mute kwargs.
     assert kwargs == {}
 
 
 @pytest.mark.asyncio
-async def test_read_commands_transport_volume_passes_clamped_value(monkeypatch):
+async def test_handle_command_transport_volume_passes_clamped_value(monkeypatch):
     fake_mc = _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": "volume", "value": 150})
+    await daemon.handle_command(Transport(action="volume", value=150))
 
     assert len(send_group.calls) == 1
     dispatched_mc, kwargs = send_group.calls[0]
     assert dispatched_mc == fake_mc.VOLUME
-    assert kwargs == {"volume": 100}  # clamped from 150
+    assert kwargs == {"volume": 100}
 
 
 @pytest.mark.asyncio
-async def test_read_commands_transport_mute_passes_bool(monkeypatch):
+async def test_handle_command_transport_mute_passes_bool(monkeypatch):
     fake_mc = _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": "mute", "value": True})
+    await daemon.handle_command(Transport(action="mute", value=True))
 
     assert len(send_group.calls) == 1
     dispatched_mc, kwargs = send_group.calls[0]
@@ -845,11 +760,11 @@ async def test_read_commands_transport_mute_passes_bool(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_read_commands_transport_seek_passes_position_ms(monkeypatch):
+async def test_handle_command_transport_seek_passes_position_ms(monkeypatch):
     fake_mc = _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": "seek", "value": 61500})
+    await daemon.handle_command(Transport(action="seek", value=61500))
 
     assert len(send_group.calls) == 1
     dispatched_mc, kwargs = send_group.calls[0]
@@ -859,35 +774,34 @@ async def test_read_commands_transport_seek_passes_position_ms(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("value", [None, -1, "soon"])
-async def test_read_commands_transport_seek_without_a_valid_position_is_skipped(monkeypatch, value):
+async def test_handle_command_transport_seek_without_a_valid_position_is_skipped(monkeypatch, value):
     _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": "seek", "value": value})
+    await daemon.handle_command(Transport(action="seek", value=value))
 
     assert send_group.calls == []
 
 
 @pytest.mark.asyncio
-async def test_read_commands_transport_unknown_action_no_dispatch(monkeypatch):
+async def test_handle_command_transport_unknown_action_no_dispatch(monkeypatch):
     """Unknown action must warn + skip; no crash, no spurious dispatch."""
     _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": "fast_forward"})
+    await daemon.handle_command(Transport(action="fast_forward"))
 
     assert send_group.calls == []
 
 
 @pytest.mark.asyncio
-async def test_read_commands_transport_ignored_when_client_disconnected(monkeypatch):
-    """No dispatch attempted if the aiosendspin client isn't connected — the
-    transport handler short-circuits with a 'client not connected' warning."""
+async def test_handle_command_transport_ignored_when_client_disconnected(monkeypatch):
+    """No dispatch attempted if the aiosendspin client isn't connected."""
     _stub_media_command(monkeypatch)
     daemon, send_group = _make_transport_daemon()
     daemon._client = SimpleNamespace(connected=False, send_group_command=send_group)
 
-    await _run_one_command(daemon, {"cmd": "transport", "action": "play"})
+    await daemon.handle_command(Transport(action="play"))
 
     assert send_group.calls == []
 
@@ -897,9 +811,16 @@ async def test_read_commands_transport_ignored_when_client_disconnected(monkeypa
 # ---------------------------------------------------------------------------
 
 
-async def _drive_commands(lines: list[str], daemon_ref=None):
+async def _drive_commands(
+    lines: list[str],
+    daemon_ref=None,
+    *,
+    stop_event: asyncio.Event | None = None,
+    bt_sink_name: str | None = None,
+):
     """Feed *lines* to the daemon's command reader and return."""
-    stop_event = asyncio.Event()
+    if stop_event is None:
+        stop_event = asyncio.Event()
     payload = "".join(line + "\n" for line in lines)
 
     async def _fake_connect_read_pipe(protocol_factory, pipe):
@@ -911,7 +832,10 @@ async def _drive_commands(lines: list[str], daemon_ref=None):
     with pytest.MonkeyPatch.context() as mp:
         loop = asyncio.get_running_loop()
         mp.setattr(loop, "connect_read_pipe", _fake_connect_read_pipe)
-        await asyncio.wait_for(_read_commands(daemon_ref if daemon_ref is not None else [], stop_event), timeout=2.0)
+        await asyncio.wait_for(
+            _read_commands(daemon_ref if daemon_ref is not None else [], stop_event, bt_sink_name=bt_sink_name),
+            timeout=2.0,
+        )
 
 
 @pytest.mark.asyncio
@@ -939,11 +863,7 @@ async def test_an_unusable_payload_emits_an_error_envelope(capsys):
 @pytest.mark.asyncio
 async def test_a_rejected_command_does_not_stop_the_reader(capsys):
     """The command after a bad one must still be honoured."""
-    daemon = MagicMock()
-    daemon._bridge_status = {"volume": 50}
-    daemon._notify = MagicMock()
-    daemon._client = MagicMock()
-    daemon._client.connected = True
+    daemon = _RecordingCommandDaemon()
 
     await _drive_commands(
         [
@@ -953,7 +873,7 @@ async def test_a_rejected_command_does_not_stop_the_reader(capsys):
         daemon_ref=[daemon],
     )
 
-    assert daemon._bridge_status["volume"] == 42
+    assert daemon.commands == [(SetVolume(value=42), None)]
 
 
 # ---------------------------------------------------------------------------
@@ -1035,9 +955,23 @@ async def test_run_cancels_listener_daemon_when_stop_command_arrives(monkeypatch
     cleaned_up = asyncio.Event()
 
     class _ListenerDaemon:
+        playout_enabled = False
+
         def __init__(self, *_args, **_kwargs):
             self._audio_handler = None
             self._client = None
+
+        def read_playout_snapshot(self):
+            return None
+
+        def collect_timing_snapshot(self):
+            return None
+
+        def observe_reanchor(self):
+            return (False, None)
+
+        def cancel_command_tasks(self):
+            return None
 
         async def run(self):
             try:
@@ -1121,30 +1055,26 @@ async def test_a_missing_protocol_version_is_still_accepted(monkeypatch, capsys)
 
 
 @pytest.mark.asyncio
-async def test_read_commands_reconnect_says_goodbye_with_restart():
-    """The reconnect verb exists to come straight back (stale metadata refresh,
-    #477). Saying goodbye with ``shutdown`` made Music Assistant stop dialling
-    the client, so the "reconnect" cut the speaker off for good."""
+async def test_handle_command_reconnect_says_goodbye_with_restart():
+    """The reconnect verb exists to come straight back (stale metadata refresh, #477)."""
     from aiosendspin.models.types import GoodbyeReason
 
-    import sendspin_bridge.services.ipc.daemon_process as dp
-
     disconnect = AsyncMock()
-    daemon = SimpleNamespace(_client=SimpleNamespace(disconnect=disconnect))
+    daemon = _make_command_daemon(client=SimpleNamespace(disconnect=disconnect))
 
-    await _run_one_command(daemon, {"cmd": "reconnect", "delay": 0})
-    if dp._background_tasks:
-        await asyncio.wait_for(asyncio.gather(*tuple(dp._background_tasks), return_exceptions=True), timeout=2.0)
+    await daemon.handle_command(Reconnect(delay_s=0.0))
+    if daemon._command_tasks:
+        await asyncio.wait_for(asyncio.gather(*tuple(daemon._command_tasks), return_exceptions=True), timeout=2.0)
 
     disconnect.assert_awaited_once_with(GoodbyeReason.RESTART)
 
 
 @pytest.mark.asyncio
-async def test_read_commands_set_static_delay_resyncs_the_player_once(tmp_path, monkeypatch):
+async def test_handle_command_set_static_delay_resyncs_the_player_once(tmp_path, monkeypatch):
     """A delay set on the bridge (its UI or API) must resync the player just
     like one pushed by Music Assistant; repeating the value must not."""
     import sendspin_bridge.services.ipc.bridge_daemon as bridge_daemon_module
-    from sendspin_bridge.services.ipc.bridge_daemon import BridgeDaemon, DaemonArgs
+    from sendspin_bridge.services.ipc.bridge_daemon import DaemonArgs
 
     monkeypatch.setattr(bridge_daemon_module, "_DELAY_RESYNC_QUIET_S", 0.02)
     args = DaemonArgs(client_id="legacy-id", client_name="Speaker", identity_path=str(tmp_path / "identity.key"))
@@ -1153,8 +1083,8 @@ async def test_read_commands_set_static_delay_resyncs_the_player_once(tmp_path, 
     await daemon._load_identity_and_pairing_store()
     daemon._client = daemon._create_client(0.0)
 
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 40})
-    await _run_one_command(daemon, {"cmd": "set_static_delay_ms", "value": 40})
+    await daemon.handle_command(SetStaticDelayMs(value=40))
+    await daemon.handle_command(SetStaticDelayMs(value=40))
     await asyncio.sleep(0.1)
 
     daemon._player.resync.assert_called_once_with(-40_000)

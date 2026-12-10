@@ -85,9 +85,7 @@ def _apply_volume(client, volume: int) -> bool:
     if not _scales_stream(client) and not set_sink_volume(sink, volume):
         return False
     client._update_status({"volume": volume})
-    submit_on_loop(
-        client._send_subprocess_command(SetVolume(value=volume)), description=f"set_volume for {client.player_name}"
-    )
+    submit_on_loop(client.send_command(SetVolume(value=volume)), description=f"set_volume for {client.player_name}")
     mac = _mac_of(client)
     if mac:
         schedule_volume_persist(mac, volume)
@@ -149,9 +147,7 @@ def set_device_mute(device_id: str, muted: bool | None) -> dict[str, Any]:
         reported if reported is not None else (bool(muted) if muted is not None else not client.status.get("muted"))
     )
     client._update_status({"muted": actual})
-    submit_on_loop(
-        client._send_subprocess_command(SetMute(muted=actual)), description=f"set_mute for {client.player_name}"
-    )
+    submit_on_loop(client.send_command(SetMute(muted=actual)), description=f"set_mute for {client.player_name}")
     return {"muted": actual}
 
 
@@ -163,16 +159,14 @@ def unmute_sink(device_id: str) -> dict[str, Any]:
         raise UseCaseError(502, "sink_update_failed", "Failed to unmute sink")
     muted = get_sink_mute(sink)
     client._update_status({"sink_muted": bool(muted) if muted is not None else False})
-    submit_on_loop(
-        client._send_subprocess_command(SetMute(muted=False)), description=f"unmute_sink for {client.player_name}"
-    )
+    submit_on_loop(client.send_command(SetMute(muted=False)), description=f"unmute_sink for {client.player_name}")
     logger.info("Sink unmuted via recovery action for %s", client.player_name)
     return {"sink_muted": False}
 
 
 def _send_playback(client, action: PlaybackAction, description: str) -> None:
     command = Pause() if action == "pause" else Play()
-    if not submit_on_loop(client._send_subprocess_command(command), description=description):
+    if not submit_on_loop(client.send_command(command), description=description):
         raise UseCaseError(503, "not_ready", "Could not schedule command")
 
 
@@ -211,7 +205,7 @@ def all_playback(action: PlaybackAction) -> dict[str, Any]:
                 continue
             seen_groups.add(gid)
         command = Pause() if action == "pause" else Play()
-        if submit_on_loop(client._send_subprocess_command(command), description=f"{action} for {client.player_name}"):
+        if submit_on_loop(client.send_command(command), description=f"{action} for {client.player_name}"):
             count += 1
     return {"action": action, "count": count}
 
@@ -255,7 +249,7 @@ def open_pairing_window(device_id: str) -> None:
     client = find_client(device_id)
     if not client.is_running():
         raise UseCaseError(409, "not_running", "Player daemon is not running")
-    run_on_loop(client._send_subprocess_command(OpenPairingWindow()), timeout=2.0, description="pairing command")
+    run_on_loop(client.send_command(OpenPairingWindow()), timeout=2.0, description="pairing command")
 
 
 def close_pairing_window(device_id: str) -> None:

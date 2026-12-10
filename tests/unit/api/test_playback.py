@@ -32,7 +32,7 @@ class _Speaker:
         self.updates.append(payload)
         self.status.update(payload)
 
-    async def _send_subprocess_command(self, command) -> None:
+    async def send_command(self, command) -> None:
         self.commands.append(command)
 
 

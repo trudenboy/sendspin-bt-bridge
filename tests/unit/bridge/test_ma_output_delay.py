@@ -204,7 +204,7 @@ async def test_a_delay_set_from_the_bridge_is_not_echoed_back_as_music_assistant
         # send returns; neither is a change from Music Assistant.
         await _status(client, static_delay_ms=early_report)
 
-    client._send_subprocess_command = record  # type: ignore[method-assign]
+    client.send_command = record  # type: ignore[method-assign]
     client.is_running = lambda: True  # type: ignore[method-assign]
 
     assert await client.apply_hot_config({"static_delay_ms": 200}) == ["static_delay_ms"]
@@ -263,7 +263,7 @@ async def test_two_quick_bridge_changes_are_never_taken_for_music_assistant(tmp_
     async def send(_cmd):
         return None
 
-    client._send_subprocess_command = send  # type: ignore[method-assign]
+    client.send_command = send  # type: ignore[method-assign]
     client.is_running = lambda: True  # type: ignore[method-assign]
     await _status(client, static_delay_ms=80)
 

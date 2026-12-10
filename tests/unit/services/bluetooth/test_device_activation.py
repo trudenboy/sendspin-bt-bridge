@@ -419,13 +419,13 @@ async def test_volume_callback_dispatches_to_resolved_source_client():
 
     default = SimpleNamespace(
         player_name="default",
-        _send_subprocess_command=AsyncMock(return_value=None),
+        send_command=AsyncMock(return_value=None),
         _update_status=lambda _delta: None,
         status={"audio_streaming": False},
     )
     source = SimpleNamespace(
         player_name="source",
-        _send_subprocess_command=AsyncMock(return_value=None),
+        send_command=AsyncMock(return_value=None),
         _update_status=lambda _delta: None,
         status={"audio_streaming": True},
     )
@@ -455,8 +455,8 @@ async def test_volume_callback_dispatches_to_resolved_source_client():
         result = await cb("1", 75)
 
     assert result is True
-    source._send_subprocess_command.assert_awaited_once_with(SetVolume(value=75))
-    default._send_subprocess_command.assert_not_awaited()
+    source.send_command.assert_awaited_once_with(SetVolume(value=75))
+    default.send_command.assert_not_awaited()
 
 
 @pytest.mark.asyncio

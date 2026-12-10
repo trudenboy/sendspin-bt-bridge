@@ -1,10 +1,4 @@
-"""The parent sends commands, not hand-built dictionaries.
-
-Every caller used to assemble `{"cmd": ..., ...}` itself, so the payload keys
-and the ranges the daemon enforces were duplicated across seven modules.  The
-client now accepts a command object and encodes it at the boundary; the dict
-form still works for the routes that forward an already-validated action.
-"""
+"""The parent sends typed Command objects through ``SendspinClient.send_command``."""
 
 from __future__ import annotations
 
@@ -13,12 +7,12 @@ import asyncio
 import pytest
 
 from sendspin_bridge.bridge.client import SendspinClient
-from sendspin_bridge.services.ipc.commands import Reconnect, SetStandby, SetVolume
+from sendspin_bridge.services.ipc.commands import Pause, Reconnect, SetStandby, SetVolume, encode_command
 
 
-class _RecordingCommandService:
+class _RecordingTransport:
     def __init__(self):
-        self.sent: list[dict] = []
+        self.sent: list = []
 
     async def send(self, _proc, cmd):
         self.sent.append(cmd)
@@ -29,37 +23,41 @@ def client():
     cl = SendspinClient.__new__(SendspinClient)
     cl.player_name = "TestSpeaker"
     cl._daemon_proc = object()
-    cl._command_service = _RecordingCommandService()
+    cl._ipc_transport = _RecordingTransport()
     return cl
 
 
 def test_a_command_object_is_encoded_for_the_wire(client):
-    asyncio.run(client._send_subprocess_command(SetVolume(value=40)))
+    asyncio.run(client.send_command(SetVolume(value=40)))
 
-    sent = client._command_service.sent[0]
-    assert sent["cmd"] == "set_volume"
-    assert sent["value"] == 40
-    assert sent["protocol_version"]
+    cmd = client._ipc_transport.sent[0]
+    assert cmd == SetVolume(value=40)
+    wire = encode_command(cmd)
+    assert wire["cmd"] == "set_volume"
+    assert wire["value"] == 40
+    assert wire["protocol_version"]
 
 
 def test_command_ranges_are_applied_before_the_wire(client):
-    asyncio.run(client._send_subprocess_command(Reconnect(delay_s=1.5)))
+    asyncio.run(client.send_command(Reconnect(delay_s=1.5)))
 
-    assert client._command_service.sent[0] == {
+    wire = encode_command(client._ipc_transport.sent[0])
+    assert wire == {
         "cmd": "reconnect",
         "delay": 1.5,
-        "protocol_version": client._command_service.sent[0]["protocol_version"],
+        "protocol_version": wire["protocol_version"],
     }
 
 
 def test_a_command_without_a_payload_still_encodes(client):
-    asyncio.run(client._send_subprocess_command(SetStandby()))
+    asyncio.run(client.send_command(SetStandby()))
 
-    assert client._command_service.sent[0]["cmd"] == "set_standby"
-    assert client._command_service.sent[0]["sink"] is None
+    wire = encode_command(client._ipc_transport.sent[0])
+    assert wire["cmd"] == "set_standby"
+    assert wire["sink"] is None
 
 
-def test_a_plain_dict_is_still_accepted(client):
-    asyncio.run(client._send_subprocess_command({"cmd": "pause"}))
+def test_simple_command_passes_through(client):
+    asyncio.run(client.send_command(Pause()))
 
-    assert client._command_service.sent[0] == {"cmd": "pause"}
+    assert client._ipc_transport.sent[0] == Pause()
