@@ -223,7 +223,9 @@ _refresh_audio_runtime_detection() {
         export PULSE_SERVER="unix:/run/user/${AUDIO_UID:-1000}/pulse/native"
         AUDIO_STATUS="✓ PulseAudio (/run/user/${AUDIO_UID:-1000}/pulse/native)"
         AUDIO_SOCKET_PATH="/run/user/${AUDIO_UID:-1000}/pulse/native"
-    elif [ -S "/run/user/${AUDIO_UID:-1000}/pipewire-0" ]; then
+    fi
+
+    if [ -S "/run/user/${AUDIO_UID:-1000}/pipewire-0" ]; then
         AUDIO_STATUS="✓ PipeWire (/run/user/${AUDIO_UID:-1000}/pipewire-0)"
         AUDIO_SOCKET_PATH="/run/user/${AUDIO_UID:-1000}/pipewire-0"
     fi
