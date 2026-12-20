@@ -1,0 +1,52 @@
+[
+  {
+    "referrer": "Google",
+    "count": 191,
+    "uniques": 142
+  },
+  {
+    "referrer": "github.com",
+    "count": 97,
+    "uniques": 76
+  },
+  {
+    "referrer": "community.home-assistant.io",
+    "count": 85,
+    "uniques": 57
+  },
+  {
+    "referrer": "DuckDuckGo",
+    "count": 25,
+    "uniques": 21
+  },
+  {
+    "referrer": "trudenboy.github.io",
+    "count": 24,
+    "uniques": 12
+  },
+  {
+    "referrer": "Bing",
+    "count": 22,
+    "uniques": 14
+  },
+  {
+    "referrer": "music-assistant.io",
+    "count": 16,
+    "uniques": 3
+  },
+  {
+    "referrer": "forum.hacf.fr",
+    "count": 11,
+    "uniques": 7
+  },
+  {
+    "referrer": "search.brave.com",
+    "count": 9,
+    "uniques": 5
+  },
+  {
+    "referrer": "reddit.com",
+    "count": 8,
+    "uniques": 5
+  }
+]
