@@ -1,0 +1,62 @@
+[
+  {
+    "path": "/trudenboy/sendspin-bt-bridge",
+    "title": "Overview",
+    "count": 873,
+    "uniques": 553
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/issues",
+    "title": "/issues",
+    "count": 100,
+    "uniques": 38
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/releases",
+    "title": "/releases",
+    "count": 60,
+    "uniques": 34
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/blob/main/docs-site/public/screenshots/screenshot-dashboard-full.png",
+    "title": "/blob/main/docs-site/public/screenshots/screenshot-dashboard-full.png",
+    "count": 32,
+    "uniques": 17
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/pulls",
+    "title": "/pulls",
+    "count": 23,
+    "uniques": 14
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/commits/main",
+    "title": "/commits/main",
+    "count": 23,
+    "uniques": 9
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/releases/tag/v2.76.6",
+    "title": "/releases/tag/v2.76.6",
+    "count": 22,
+    "uniques": 19
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/blob/main/docker-compose.yml",
+    "title": "/blob/main/docker-compose.yml",
+    "count": 11,
+    "uniques": 6
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/discussions",
+    "title": "/discussions",
+    "count": 10,
+    "uniques": 8
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/tree/main",
+    "title": "/tree/main",
+    "count": 10,
+    "uniques": 8
+  }
+]
