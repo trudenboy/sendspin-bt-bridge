@@ -1,0 +1,52 @@
+[
+  {
+    "referrer": "Google",
+    "count": 245,
+    "uniques": 177
+  },
+  {
+    "referrer": "github.com",
+    "count": 112,
+    "uniques": 83
+  },
+  {
+    "referrer": "community.home-assistant.io",
+    "count": 84,
+    "uniques": 57
+  },
+  {
+    "referrer": "music-assistant.io",
+    "count": 30,
+    "uniques": 5
+  },
+  {
+    "referrer": "trudenboy.github.io",
+    "count": 27,
+    "uniques": 18
+  },
+  {
+    "referrer": "DuckDuckGo",
+    "count": 24,
+    "uniques": 21
+  },
+  {
+    "referrer": "Bing",
+    "count": 22,
+    "uniques": 14
+  },
+  {
+    "referrer": "forum.hacf.fr",
+    "count": 12,
+    "uniques": 8
+  },
+  {
+    "referrer": "search.brave.com",
+    "count": 11,
+    "uniques": 6
+  },
+  {
+    "referrer": "sendspin-bt-bridge.pages.dev",
+    "count": 7,
+    "uniques": 6
+  }
+]
