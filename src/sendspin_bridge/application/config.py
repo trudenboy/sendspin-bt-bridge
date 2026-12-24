@@ -1024,7 +1024,7 @@ def _find_target_player_index(stored_players: list[dict[str, Any]], device_id: s
     client = None
     registry = get_device_registry_snapshot()
     for active in registry.active_clients:
-        if getattr(active, "device_id", None) == device_id or getattr(active, "config_id", None) == device_id:
+        if device_id in (getattr(active, "player_id", None), getattr(active, "config_id", None)):
             client = active
             break
     if client is None:
