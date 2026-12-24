@@ -22,7 +22,7 @@ FROM ${UV_STAGE} AS uv-source
 
 # The web UI (Vue SPA). JavaScript is architecture-independent, so it is
 # built once on the build host and copied into every platform's image.
-FROM --platform=$BUILDPLATFORM node:22.20.0-slim AS ui
+FROM --platform=$BUILDPLATFORM node:26.15.1-slim AS ui
 WORKDIR /ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci --no-audit --no-fund
