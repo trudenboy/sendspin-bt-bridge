@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -152,6 +153,35 @@ def test_patch_does_not_clobber_sibling_player_changes(client, tmp_path):
     assert saved["players"][1]["name"] == "Updated Externally"
     assert saved["players"][1]["static_delay_ms"] == 415
     assert saved["players"][1]["static_delay_source"] == "microphone_calibration"
+
+
+def test_patch_finds_a_running_speaker_by_its_runtime_player_id(client, tmp_path, monkeypatch):
+    import sendspin_bridge.application.config as config_uc
+    from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
+
+    runtime_id = "runtime-player-id"
+    running = MagicMock()
+    running.player_id = runtime_id
+    running.config_id = player_id_for_mac(B)
+    running.player_name = "Office @ Bridge"
+    running.bt_manager = SimpleNamespace(mac_address=B)
+    running.to_dict.return_value = {
+        "player_id": runtime_id,
+        "player_name": "Office @ Bridge",
+        "backend_type": "bluetooth_a2dp",
+        "bluetooth_mac": B,
+    }
+    monkeypatch.setattr(
+        config_uc,
+        "get_device_registry_snapshot",
+        lambda: DeviceRegistrySnapshot(active_clients=[running]),
+    )
+
+    resp = client.patch(f"/api/v1/devices/{runtime_id}", json={"settings": {"allow_call_mode": False}})
+
+    assert resp.status_code == 200
+    assert resp.json()["player"]["id"] == player_id_for_mac(B)
+    assert _disk(tmp_path)["players"][1]["allow_call_mode"] is False
 
 
 def test_patch_validation_errors_and_not_found(client):
