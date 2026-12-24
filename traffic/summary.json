@@ -1183,6 +1183,10 @@
     "2026-12-21T00:00:00Z": {
       "count": 153,
       "uniques": 112
+    },
+    "2026-12-22T00:00:00Z": {
+      "count": 186,
+      "uniques": 145
     }
   },
   "views": {
@@ -2369,104 +2373,108 @@
     "2026-12-21T00:00:00Z": {
       "count": 94,
       "uniques": 60
+    },
+    "2026-12-22T00:00:00Z": {
+      "count": 117,
+      "uniques": 64
     }
   },
   "referrers": [
     {
       "referrer": "Google",
-      "count": 245,
-      "uniques": 177
+      "count": 256,
+      "uniques": 184
     },
     {
       "referrer": "github.com",
-      "count": 112,
-      "uniques": 83
+      "count": 107,
+      "uniques": 78
     },
     {
       "referrer": "community.home-assistant.io",
-      "count": 84,
-      "uniques": 57
+      "count": 89,
+      "uniques": 60
     },
     {
       "referrer": "music-assistant.io",
-      "count": 30,
-      "uniques": 5
+      "count": 36,
+      "uniques": 7
     },
     {
       "referrer": "trudenboy.github.io",
-      "count": 27,
-      "uniques": 18
+      "count": 29,
+      "uniques": 19
     },
     {
       "referrer": "DuckDuckGo",
-      "count": 24,
-      "uniques": 21
+      "count": 25,
+      "uniques": 20
     },
     {
       "referrer": "Bing",
       "count": 22,
-      "uniques": 14
+      "uniques": 13
     },
     {
       "referrer": "forum.hacf.fr",
-      "count": 12,
-      "uniques": 8
+      "count": 9,
+      "uniques": 6
+    },
+    {
+      "referrer": "reddit.com",
+      "count": 9,
+      "uniques": 4
     },
     {
       "referrer": "search.brave.com",
-      "count": 11,
-      "uniques": 6
-    },
-    {
-      "referrer": "sendspin-bt-bridge.pages.dev",
-      "count": 7,
+      "count": 8,
       "uniques": 6
     }
   ],
-  "last_updated": "2026-12-23T03:10:43.040Z",
+  "last_updated": "2026-12-24T03:10:42.138Z",
   "clones_window": {
-    "count": 5079,
+    "count": 4937,
     "uniques": 1875
   },
   "views_window": {
-    "count": 1846,
-    "uniques": 795
+    "count": 1876,
+    "uniques": 801
   },
   "paths": [
     {
       "path": "/trudenboy/sendspin-bt-bridge",
       "title": "Overview",
-      "count": 918,
-      "uniques": 583
+      "count": 939,
+      "uniques": 585
     },
     {
       "path": "/trudenboy/sendspin-bt-bridge/issues",
       "title": "/issues",
       "count": 116,
-      "uniques": 41
+      "uniques": 40
     },
     {
       "path": "/trudenboy/sendspin-bt-bridge/releases",
       "title": "/releases",
-      "count": 63,
-      "uniques": 35
+      "count": 67,
+      "uniques": 39
     },
     {
       "path": "/trudenboy/sendspin-bt-bridge/blob/main/docs-site/public/screenshots/screenshot-dashboard-full.png",
       "title": "/blob/main/docs-site/public/screenshots/screenshot-dashboard-full.png",
-      "count": 40,
-      "uniques": 17
+      "count": 46,
+      "uniques": 19
     },
     {
       "path": "/trudenboy/sendspin-bt-bridge/pulls",
       "title": "/pulls",
-      "count": 24,
+      "count": 25,
       "uniques": 14
     },
     {
       "path": "/trudenboy/sendspin-bt-bridge/commits/main",
       "title": "/commits/main",
-      "count": 23,
+      "count": 24,
       "uniques": 9
     },
     {
@@ -2478,19 +2486,19 @@
     {
       "path": "/trudenboy/sendspin-bt-bridge/releases/tag/v3.5.1",
       "title": "/releases/tag/v3.5.1",
-      "count": 15,
-      "uniques": 14
-    },
-    {
-      "path": "/trudenboy/sendspin-bt-bridge/tree/main",
-      "title": "/tree/main",
-      "count": 14,
-      "uniques": 9
+      "count": 17,
+      "uniques": 16
     },
     {
       "path": "/trudenboy/sendspin-bt-bridge/issues/295",
       "title": "/issues/295",
-      "count": 12,
+      "count": 13,
+      "uniques": 8
+    },
+    {
+      "path": "/trudenboy/sendspin-bt-bridge/tree/main",
+      "title": "/tree/main",
+      "count": 13,
       "uniques": 8
     }
   ],
@@ -2498,14 +2506,14 @@
     "full_name": "trudenboy/sendspin-bt-bridge",
     "default_branch": "main",
     "open_issues_count": 12,
-    "stargazers_count": 366,
+    "stargazers_count": 367,
     "subscribers_count": 2,
-    "watchers_count": 366,
+    "watchers_count": 367,
     "forks_count": 15,
     "network_count": 15,
-    "size_kb": 92798,
-    "pushed_at": "2026-12-22T03:10:44Z",
-    "updated_at": "2026-12-20T04:54:13Z"
+    "size_kb": 92816,
+    "pushed_at": "2026-12-23T03:10:44Z",
+    "updated_at": "2026-12-23T05:49:03Z"
   },
   "repo_history": {
     "2026-03-17": {
@@ -6069,10 +6077,23 @@
       "size_kb": 92798,
       "pushed_at": "2026-12-22T03:10:44Z",
       "updated_at": "2026-12-20T04:54:13Z"
+    },
+    "2026-12-24": {
+      "full_name": "trudenboy/sendspin-bt-bridge",
+      "default_branch": "main",
+      "open_issues_count": 12,
+      "stargazers_count": 367,
+      "subscribers_count": 2,
+      "watchers_count": 367,
+      "forks_count": 15,
+      "network_count": 15,
+      "size_kb": 92816,
+      "pushed_at": "2026-12-23T03:10:44Z",
+      "updated_at": "2026-12-23T05:49:03Z"
     }
   },
   "releases": {
-    "total_downloads": 2741,
+    "total_downloads": 3057,
     "release_count": 353,
     "latest_release_tag": "v3.7.0-beta.1",
     "latest_release_published_at": "2026-12-18T13:15:22Z",
@@ -6116,11 +6137,11 @@
         "prerelease": false,
         "published_at": "2026-12-18T16:54:40Z",
         "html_url": "https://github.com/trudenboy/sendspin-bt-bridge/releases/tag/v3.5.1",
-        "asset_downloads": 1426,
+        "asset_downloads": 1742,
         "assets": [
           {
             "name": "sendspin-bt-bridge-3.5.1.tar.gz",
-            "download_count": 1426,
+            "download_count": 1742,
             "size": 17193162,
             "content_type": "application/x-gtar",
             "created_at": "2026-12-18T16:55:06Z",
@@ -11866,6 +11887,11 @@
       "total_downloads": 2741,
       "release_count": 353,
       "latest_release_tag": "v3.7.0-beta.1"
+    },
+    "2026-12-24": {
+      "total_downloads": 3057,
+      "release_count": 353,
+      "latest_release_tag": "v3.7.0-beta.1"
     }
   },
   "container": {
@@ -11873,22 +11899,22 @@
     "tagged_versions": 732,
     "latest_tags": [],
     "by_tag": {
-      "v3.5.1": 10175,
+      "v3.5.1": 11070,
       "v3.5.0": 3035,
-      "v2.77.3": 3044,
+      "v2.77.3": 3047,
       "v2.77.2": 3570,
       "v2.77.1": 2460,
       "v2.77.0": 2831,
-      "v2.76.6": 30856,
+      "v2.76.6": 30885,
       "v2.76.5": 2181,
-      "v2.76.4": 11044,
+      "v2.76.4": 11047,
       "v2.76.3": 4491,
       "v2.76.2": 3747,
       "v2.76.1": 274,
       "v2.76.0": 358,
-      "v2.75.2": 2921,
+      "v2.75.2": 2922,
       "v2.75.1": 768,
-      "v2.75.0": 21695,
+      "v2.75.0": 21715,
       "v2.74.0": 5560,
       "v2.73.4": 4225,
       "v2.73.3": 603,
@@ -12952,6 +12978,10 @@
       "tagged_versions": 732
     },
     "2026-12-23": {
+      "total_versions": 5643,
+      "tagged_versions": 732
+    },
+    "2026-12-24": {
       "total_versions": 5643,
       "tagged_versions": 732
     }
@@ -14522,14 +14552,20 @@
       "closed_issues": 143,
       "open_prs": 1,
       "closed_prs": 465
+    },
+    "2026-12-24": {
+      "open_issues": 11,
+      "closed_issues": 143,
+      "open_prs": 1,
+      "closed_prs": 465
     }
   },
   "ci": [
     {
       "name": "CI",
-      "total_runs": 1241,
-      "success_runs": 919,
-      "failure_runs": 227,
+      "total_runs": 1217,
+      "success_runs": 901,
+      "failure_runs": 226,
       "last_status": "success",
       "last_run_at": "2026-12-18T17:02:26Z"
     },
@@ -14543,27 +14579,27 @@
     },
     {
       "name": "Deploy Docs to GitHub Pages",
-      "total_runs": 51,
-      "success_runs": 49,
+      "total_runs": 48,
+      "success_runs": 46,
       "failure_runs": 2,
       "last_status": "success",
       "last_run_at": "2026-12-18T16:46:18Z"
     },
     {
       "name": "Release",
-      "total_runs": 342,
-      "success_runs": 280,
-      "failure_runs": 48,
+      "total_runs": 323,
+      "success_runs": 265,
+      "failure_runs": 47,
       "last_status": "success",
       "last_run_at": "2026-12-18T16:46:18Z"
     },
     {
       "name": "Archive Traffic Stats",
-      "total_runs": 265,
-      "success_runs": 256,
+      "total_runs": 262,
+      "success_runs": 253,
       "failure_runs": 7,
       "last_status": "in_progress",
-      "last_run_at": "2026-12-23T03:09:43Z"
+      "last_run_at": "2026-12-24T03:09:40Z"
     },
     {
       "name": "Copilot",
@@ -27746,43 +27782,98 @@
         "success_runs": 165,
         "failure_runs": 7
       }
+    ],
+    "2026-12-24": [
+      {
+        "name": "CI",
+        "total_runs": 1217,
+        "success_runs": 901,
+        "failure_runs": 226
+      },
+      {
+        "name": "Docker smoke",
+        "total_runs": 110,
+        "success_runs": 103,
+        "failure_runs": 7
+      },
+      {
+        "name": "Deploy Docs to GitHub Pages",
+        "total_runs": 48,
+        "success_runs": 46,
+        "failure_runs": 2
+      },
+      {
+        "name": "Release",
+        "total_runs": 323,
+        "success_runs": 265,
+        "failure_runs": 47
+      },
+      {
+        "name": "Archive Traffic Stats",
+        "total_runs": 262,
+        "success_runs": 253,
+        "failure_runs": 7
+      },
+      {
+        "name": "Copilot",
+        "total_runs": 26,
+        "success_runs": 25,
+        "failure_runs": 1
+      },
+      {
+        "name": "Copilot code review",
+        "total_runs": 116,
+        "success_runs": 116,
+        "failure_runs": 0
+      },
+      {
+        "name": "Dependabot Updates",
+        "total_runs": 172,
+        "success_runs": 165,
+        "failure_runs": 7
+      }
     ]
   },
   "dev": {
     "weekly_commits": [
       {
+        "week_offset": -51,
+        "total": 1,
+        "owner": 0
+      },
+      {
         "week_offset": -50,
-        "total": 14,
+        "total": 13,
         "owner": 0
       },
       {
         "week_offset": -42,
-        "total": 238,
-        "owner": 231
+        "total": 292,
+        "owner": 283
       },
       {
         "week_offset": -41,
-        "total": 449,
-        "owner": 365
+        "total": 492,
+        "owner": 395
       },
       {
         "week_offset": -40,
-        "total": 276,
-        "owner": 233
+        "total": 243,
+        "owner": 213
       },
       {
         "week_offset": -39,
-        "total": 346,
-        "owner": 277
+        "total": 317,
+        "owner": 249
       },
       {
         "week_offset": -38,
-        "total": 334,
-        "owner": 128
+        "total": 322,
+        "owner": 94
       },
       {
         "week_offset": -37,
-        "total": 184,
+        "total": 161,
         "owner": 8
       },
       {
@@ -27792,28 +27883,28 @@
       },
       {
         "week_offset": -35,
-        "total": 71,
-        "owner": 14
+        "total": 97,
+        "owner": 23
       },
       {
         "week_offset": -34,
-        "total": 199,
-        "owner": 35
+        "total": 254,
+        "owner": 34
       },
       {
         "week_offset": -33,
-        "total": 180,
-        "owner": 36
+        "total": 99,
+        "owner": 28
       },
       {
         "week_offset": -32,
-        "total": 52,
-        "owner": 27
+        "total": 67,
+        "owner": 32
       },
       {
         "week_offset": -31,
-        "total": 50,
-        "owner": 9
+        "total": 35,
+        "owner": 4
       },
       {
         "week_offset": -29,
@@ -27837,48 +27928,58 @@
       },
       {
         "week_offset": -22,
-        "total": 16,
+        "total": 22,
         "owner": 0
       },
       {
         "week_offset": -21,
-        "total": 17,
+        "total": 11,
         "owner": 3
       },
       {
+        "week_offset": -20,
+        "total": 10,
+        "owner": 1
+      },
+      {
         "week_offset": -19,
-        "total": 17,
-        "owner": 2
+        "total": 7,
+        "owner": 1
+      },
+      {
+        "week_offset": -18,
+        "total": 3,
+        "owner": 1
       },
       {
         "week_offset": -17,
-        "total": 94,
-        "owner": 25
+        "total": 104,
+        "owner": 28
       },
       {
         "week_offset": -16,
-        "total": 23,
-        "owner": 7
+        "total": 10,
+        "owner": 3
       },
       {
         "week_offset": -10,
-        "total": 199,
-        "owner": 157
+        "total": 229,
+        "owner": 185
       },
       {
         "week_offset": -9,
-        "total": 166,
-        "owner": 152
+        "total": 136,
+        "owner": 124
       },
       {
         "week_offset": -8,
-        "total": 83,
-        "owner": 60
+        "total": 90,
+        "owner": 65
       },
       {
         "week_offset": -7,
-        "total": 256,
-        "owner": 191
+        "total": 249,
+        "owner": 186
       },
       {
         "week_offset": -6,
@@ -27887,18 +27988,18 @@
       },
       {
         "week_offset": -2,
-        "total": 52,
-        "owner": 36
+        "total": 56,
+        "owner": 38
       },
       {
         "week_offset": -1,
-        "total": 52,
-        "owner": 31
+        "total": 63,
+        "owner": 38
       },
       {
         "week_offset": 0,
-        "total": 142,
-        "owner": 96
+        "total": 127,
+        "owner": 87
       }
     ],
     "code_frequency": [
@@ -29352,6 +29453,11 @@
       "ai_ratio": 0.005
     },
     "2026-12-23": {
+      "total_weekly_commits": 3679,
+      "ai_commits": 1,
+      "ai_ratio": 0.005
+    },
+    "2026-12-24": {
       "total_weekly_commits": 3679,
       "ai_commits": 1,
       "ai_ratio": 0.005
