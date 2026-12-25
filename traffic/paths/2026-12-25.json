@@ -1,0 +1,62 @@
+[
+  {
+    "path": "/trudenboy/sendspin-bt-bridge",
+    "title": "Overview",
+    "count": 939,
+    "uniques": 585
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/issues",
+    "title": "/issues",
+    "count": 116,
+    "uniques": 40
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/releases",
+    "title": "/releases",
+    "count": 67,
+    "uniques": 39
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/blob/main/docs-site/public/screenshots/screenshot-dashboard-full.png",
+    "title": "/blob/main/docs-site/public/screenshots/screenshot-dashboard-full.png",
+    "count": 46,
+    "uniques": 19
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/pulls",
+    "title": "/pulls",
+    "count": 25,
+    "uniques": 14
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/commits/main",
+    "title": "/commits/main",
+    "count": 24,
+    "uniques": 9
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/releases/tag/v2.76.6",
+    "title": "/releases/tag/v2.76.6",
+    "count": 19,
+    "uniques": 16
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/releases/tag/v3.5.1",
+    "title": "/releases/tag/v3.5.1",
+    "count": 17,
+    "uniques": 16
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/issues/295",
+    "title": "/issues/295",
+    "count": 13,
+    "uniques": 8
+  },
+  {
+    "path": "/trudenboy/sendspin-bt-bridge/tree/main",
+    "title": "/tree/main",
+    "count": 13,
+    "uniques": 8
+  }
+]
