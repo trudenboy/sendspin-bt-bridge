@@ -1,0 +1,66 @@
+[
+  {
+    "name": "CI",
+    "total_runs": 1168,
+    "success_runs": 853,
+    "failure_runs": 228,
+    "last_status": "action_required",
+    "last_run_at": "2026-12-24T23:25:53Z"
+  },
+  {
+    "name": "Docker smoke",
+    "total_runs": 112,
+    "success_runs": 105,
+    "failure_runs": 7,
+    "last_status": "success",
+    "last_run_at": "2026-12-24T10:13:41Z"
+  },
+  {
+    "name": "Deploy Docs to GitHub Pages",
+    "total_runs": 45,
+    "success_runs": 43,
+    "failure_runs": 2,
+    "last_status": "success",
+    "last_run_at": "2026-12-18T16:46:18Z"
+  },
+  {
+    "name": "Release",
+    "total_runs": 297,
+    "success_runs": 247,
+    "failure_runs": 45,
+    "last_status": "success",
+    "last_run_at": "2026-12-18T16:46:18Z"
+  },
+  {
+    "name": "Archive Traffic Stats",
+    "total_runs": 253,
+    "success_runs": 245,
+    "failure_runs": 6,
+    "last_status": "in_progress",
+    "last_run_at": "2026-12-26T03:09:12Z"
+  },
+  {
+    "name": "Copilot",
+    "total_runs": 26,
+    "success_runs": 25,
+    "failure_runs": 1,
+    "last_status": "success",
+    "last_run_at": "2026-08-27T20:42:19Z"
+  },
+  {
+    "name": "Copilot code review",
+    "total_runs": 106,
+    "success_runs": 106,
+    "failure_runs": 0,
+    "last_status": "success",
+    "last_run_at": "2026-05-15T13:32:31Z"
+  },
+  {
+    "name": "Dependabot Updates",
+    "total_runs": 165,
+    "success_runs": 158,
+    "failure_runs": 7,
+    "last_status": "success",
+    "last_run_at": "2026-12-24T10:12:09Z"
+  }
+]
