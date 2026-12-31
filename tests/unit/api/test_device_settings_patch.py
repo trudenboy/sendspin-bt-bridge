@@ -154,6 +154,29 @@ def test_patch_does_not_clobber_sibling_player_changes(client, tmp_path):
     assert saved["players"][1]["static_delay_source"] == "microphone_calibration"
 
 
+def test_patch_answers_with_the_running_speaker(client, tmp_path, monkeypatch):
+    import sendspin_bridge.application.config as config_uc
+    from sendspin_bridge.bridge.client import SendspinClient
+    from sendspin_bridge.services.bluetooth.device_registry import DeviceRegistrySnapshot
+
+    running = SendspinClient("Kitchen", "localhost", 9000)
+    running.config_id = "custom-a"
+    running.bt_manager = SimpleNamespace(mac_address=A, adapter="hci0")
+    monkeypatch.setattr(
+        config_uc,
+        "get_device_registry_snapshot",
+        lambda: DeviceRegistrySnapshot(active_clients=[running]),
+    )
+
+    resp = client.patch("/api/v1/devices/custom-a", json={"settings": {"room_name": "Upstairs"}})
+
+    assert resp.status_code == 200
+    assert _disk(tmp_path)["players"][0]["room_name"] == "Upstairs"
+    device = resp.json()["device"]
+    assert device["config_id"] == "custom-a"
+    assert device["id"] == running.player_id
+
+
 def test_patch_validation_errors_and_not_found(client):
     # Unknown field rejected by extra="forbid"
     assert client.patch("/api/v1/devices/custom-a", json={"settings": {"bogus_key": 1}}).status_code == 422

@@ -1221,7 +1221,7 @@ def patch_player_settings(device_id: str, settings: dict[str, Any]) -> dict[str,
     persisted_player = find_player_by_id(saved_after, player_id) or updated_player
     if client is None:
         _, client = _find_target_player_index(candidate_players, player_id)
-    live_device = status._device(client, saved_after) if client is not None else None
+    live_device = status._device(build_device_snapshot(client), saved_after) if client is not None else None
     return {"player": persisted_player, "reconfig": reconfig_summary_dict, "device": live_device}
 
 

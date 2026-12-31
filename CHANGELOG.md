@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving a running speaker's settings no longer reports an error after the change was saved ([#647](https://github.com/trudenboy/sendspin-bt-bridge/issues/647)).
+
 ## [3.5.1] - 2026-12-18
 
 ### Added
