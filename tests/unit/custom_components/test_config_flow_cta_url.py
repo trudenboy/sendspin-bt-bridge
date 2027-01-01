@@ -25,6 +25,8 @@ import types
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -123,14 +125,90 @@ class _FakeResponse:
 
 
 class _FakeSession:
+    """Supervisor mock: only /addons/<slug>/info returns ingress details."""
+
     def __init__(self, payload: dict, status: int = 200):
         self._payload = payload
         self._status = status
         self.calls: list[str] = []
+        self.modern = False
+        self.addons = self
+        self.removed: set[str] = set()
+
+    @property
+    def entries(self):
+        return self._payload.get("data", {}).get("addons", []) or []
 
     def get(self, url, **_):
         self.calls.append(url)
-        return _FakeResponse(self._status, self._payload)
+        if self.modern:
+            raise AssertionError("deprecated direct Supervisor request")
+        prefix = "http://supervisor/addons"
+        if url == prefix:
+            addons = [{"slug": addon["slug"], "name": addon["slug"], "state": "started"} for addon in self.entries]
+            return _FakeResponse(self._status, {"data": {"addons": addons}} if self._payload else {})
+        for addon in self.entries:
+            if url == f"{prefix}/{addon['slug']}/info":
+                if addon["slug"] in self.removed:
+                    return _FakeResponse(404, {})
+                return _FakeResponse(self._status, {"data": addon})
+        raise AssertionError(f"unexpected Supervisor request: {url}")
+
+    async def list(self):
+        self.calls.append("http://supervisor/addons")
+        if self._status != 200:
+            raise SupervisorError("Supervisor unavailable")
+        return [types.SimpleNamespace(slug=addon["slug"]) for addon in self.entries]
+
+    async def addon_info(self, slug):
+        self.calls.append(f"http://supervisor/addons/{slug}/info")
+        if slug in self.removed:
+            raise SupervisorNotFoundError("not installed")
+        addon = next(addon for addon in self.entries if addon["slug"] == slug)
+        return types.SimpleNamespace(
+            ingress_port=addon.get("ingress_port"),
+            ingress_url=addon.get("ingress_url"),
+        )
+
+
+class SupervisorError(Exception):
+    pass
+
+
+class SupervisorNotFoundError(SupervisorError):
+    pass
+
+
+@pytest.fixture(autouse=True, params=["client", "legacy"])
+def supervisor_mode(request, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_SOCKET", raising=False)
+    state = types.SimpleNamespace(session=None)
+    components = types.ModuleType("homeassistant.components")
+    components.__path__ = []
+    hassio = types.ModuleType("homeassistant.components.hassio")
+    if request.param == "client":
+
+        def get_client(hass):
+            assert state.session is not None
+            return state.session
+
+        hassio.get_supervisor_client = get_client
+    components.hassio = hassio
+    library = types.ModuleType("aiohasupervisor")
+    library.SupervisorError = SupervisorError
+    monkeypatch.setitem(sys.modules, "aiohasupervisor", library)
+    monkeypatch.setitem(sys.modules, "homeassistant.components", components)
+    monkeypatch.setitem(sys.modules, "homeassistant.components.hassio", hassio)
+
+    original = _FakeSession.__init__
+
+    def init(self, payload, status=200):
+        original(self, payload, status)
+        self.modern = request.param == "client"
+        state.session = self
+
+    monkeypatch.setattr(_FakeSession, "__init__", init)
+    return request.param
 
 
 # ---------------------------------------------------------------------------
@@ -211,7 +289,10 @@ def test_mdns_host_on_haos_resolves_to_ingress_url(monkeypatch):
     monkeypatch.setattr(_cf, "get_url", lambda h, **kw: "https://ha.example.com/")
     url = asyncio.run(_resolve_user_facing_url(hass, "sendspin-bridge-af367d852d7d.local", 62144))
     assert url == "https://ha.example.com/api/hassio_ingress/abc/"
-    assert session.calls == ["http://supervisor/addons"]
+    assert session.calls == [
+        "http://supervisor/addons",
+        "http://supervisor/addons/85b1ecde_sendspin_bt_bridge/info",
+    ]
 
 
 def test_mdns_host_on_haos_no_matching_addon_returns_empty(monkeypatch):
@@ -273,7 +354,11 @@ def test_supervisor_host_maps_to_ingress_url(monkeypatch):
     monkeypatch.setattr(_cf, "async_get_clientsession", lambda h: session)
     url = asyncio.run(_resolve_user_facing_url(hass, "172.30.32.1", 62144))
     assert url == "/api/hassio_ingress/W9Jplf4BZFm8PGkdTnP4l5K_xMmq490UFnlopJ_bbjU/"
-    assert session.calls == ["http://supervisor/addons"]
+    assert session.calls == [
+        "http://supervisor/addons",
+        "http://supervisor/addons/core_mosquitto/info",
+        "http://supervisor/addons/85b1ecde_sendspin_bt_bridge/info",
+    ]
 
 
 def test_supervisor_host_returns_empty_when_addon_not_found(monkeypatch):
@@ -435,6 +520,53 @@ class _JsonRaisingSession:
 class _TimeoutSession:
     def get(self, *_a, **_k):
         raise TimeoutError("connect timed out")
+
+
+def test_removed_addon_does_not_hide_the_bridge(monkeypatch):
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "tok")
+    session = _FakeSession(
+        {
+            "data": {
+                "addons": [
+                    {"slug": "removed", "ingress_port": 62144, "ingress_url": "/api/hassio_ingress/old/"},
+                    {
+                        "slug": "85b1ecde_sendspin_bt_bridge",
+                        "ingress_port": 62144,
+                        "ingress_url": "/api/hassio_ingress/abc/",
+                    },
+                ]
+            }
+        }
+    )
+    session.removed.add("removed")
+    monkeypatch.setattr(_cf, "async_get_clientsession", lambda h: session)
+    monkeypatch.setattr(_cf, "get_url", lambda h, **kw: "https://ha.example.com")
+    url = asyncio.run(_resolve_user_facing_url(MagicMock(), "172.30.32.1", 62144))
+    assert url == "https://ha.example.com/api/hassio_ingress/abc/"
+
+
+def test_supervisor_socket_without_token(monkeypatch, supervisor_mode):
+    if supervisor_mode != "client":
+        pytest.skip("older Home Assistant versions have no Supervisor socket")
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    monkeypatch.setenv("SUPERVISOR_SOCKET", "/run/supervisor.sock")
+    session = _FakeSession(
+        {
+            "data": {
+                "addons": [
+                    {
+                        "slug": "local_sendspin_bt_bridge",
+                        "ingress_port": 62144,
+                        "ingress_url": "/api/hassio_ingress/abc/",
+                    }
+                ]
+            }
+        }
+    )
+    monkeypatch.setattr(_cf, "async_get_clientsession", lambda h: session)
+    monkeypatch.setattr(_cf, "get_url", lambda h, **kw: "https://ha.example.com")
+    url = asyncio.run(_resolve_user_facing_url(MagicMock(), "172.30.32.1", 62144))
+    assert url == "https://ha.example.com/api/hassio_ingress/abc/"
 
 
 def test_validate_token_handles_non_json_body(monkeypatch):

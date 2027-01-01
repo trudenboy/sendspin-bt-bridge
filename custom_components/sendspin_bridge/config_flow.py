@@ -69,6 +69,76 @@ async def _validate_token(
         return False, None
 
 
+async def _supervisor_addon_details(hass, sv_token: str) -> list[dict[str, Any]]:
+    """Read add-on details; the Supervisor add-on list has no ingress fields."""
+    import asyncio
+
+    try:
+        from aiohasupervisor import SupervisorError
+        from homeassistant.components.hassio import get_supervisor_client
+    except ImportError:
+        # Home Assistant before 2024.10 has no Supervisor client.
+        get_supervisor_client = None
+
+    async def collect(list_addons, get_info, errors):
+        addons = await list_addons()
+        slugs = [slug for slug in addons if isinstance(slug, str) and slug]
+
+        async def detail(slug):
+            try:
+                return await get_info(slug)
+            except errors:
+                # An add-on may have been removed since the list was read.
+                return {}
+
+        return list(await asyncio.gather(*(detail(slug) for slug in slugs)))
+
+    # The optional link must not break the form if Supervisor returns data that cannot be parsed.
+    errors: tuple[type[Exception], ...] = (aiohttp.ClientError, TimeoutError, ValueError, LookupError, TypeError)
+    if get_supervisor_client is not None:
+        errors += (SupervisorError,)
+    try:
+        if get_supervisor_client is not None:
+            client = get_supervisor_client(hass)
+
+            async def list_modern():
+                return [addon.slug for addon in await client.addons.list()]
+
+            async def info_modern(slug):
+                info = await client.addons.addon_info(slug)
+                return {"ingress_port": info.ingress_port, "ingress_url": info.ingress_url}
+
+            lookup = collect(list_modern, info_modern, errors)
+        else:
+            if not sv_token:
+                return []
+            session = async_get_clientsession(hass)
+
+            async def get_data(path):
+                async with session.get(
+                    f"http://supervisor/{path}",
+                    headers={"Authorization": f"Bearer {sv_token}"},
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as resp:
+                    if resp.status != 200:
+                        return {}
+                    body = await resp.json()
+                    return (body or {}).get("data") or {}
+
+            async def list_legacy():
+                data = await get_data("addons")
+                return [addon.get("slug") for addon in data.get("addons", []) or []]
+
+            async def info_legacy(slug):
+                return await get_data(f"addons/{slug}/info")
+
+            lookup = collect(list_legacy, info_legacy, errors)
+
+        return await asyncio.wait_for(lookup, timeout=5)
+    except errors:
+        return []
+
+
 async def _resolve_user_facing_url(
     hass,
     host: str,
@@ -97,7 +167,7 @@ async def _resolve_user_facing_url(
     fallback = f"{scheme}://{display_host or host}:{port}/"
 
     sv_token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
-    if not sv_token:
+    if not sv_token and not os.environ.get("SUPERVISOR_SOCKET", "").strip():
         # Standalone deployment — discovered host is the bridge's real
         # LAN address (or mDNS hostname).  Both work in a browser.
         return fallback
@@ -120,40 +190,28 @@ async def _resolve_user_facing_url(
     if not host_is_addon_candidate:
         return fallback
 
-    session = async_get_clientsession(hass)
-    try:
-        async with session.get(
-            "http://supervisor/addons",
-            headers={"Authorization": f"Bearer {sv_token}"},
-            timeout=aiohttp.ClientTimeout(total=5),
-        ) as resp:
-            if resp.status == 200:
-                body = await resp.json()
-                addons = (body or {}).get("data", {}).get("addons", []) or []
-                for addon in addons:
-                    try:
-                        addon_port = int(addon.get("ingress_port") or 0)
-                    except (TypeError, ValueError):
-                        continue
-                    if addon_port != int(port):
-                        continue
-                    ingress_url = addon.get("ingress_url")
-                    if not ingress_url:
-                        continue
-                    try:
-                        base = get_url(
-                            hass,
-                            prefer_external=True,
-                            allow_internal=True,
-                            allow_ip=True,
-                        )
-                    except NoURLAvailableError:
-                        base = ""
-                    if base:
-                        return f"{base.rstrip('/')}{ingress_url}"
-                    return str(ingress_url)
-    except (aiohttp.ClientError, TimeoutError):
-        pass
+    for addon in await _supervisor_addon_details(hass, sv_token):
+        try:
+            addon_port = int(addon.get("ingress_port") or 0)
+        except (TypeError, ValueError):
+            continue
+        if addon_port != int(port):
+            continue
+        ingress_url = addon.get("ingress_url")
+        if not ingress_url:
+            continue
+        try:
+            base = get_url(
+                hass,
+                prefer_external=True,
+                allow_internal=True,
+                allow_ip=True,
+            )
+        except NoURLAvailableError:
+            base = ""
+        if base:
+            return f"{base.rstrip('/')}{ingress_url}"
+        return str(ingress_url)
     # HAOS addon-candidate but lookup didn't yield a match.  ``host:port``
     # here is the supervisor-internal address (172.30.32.x:<ingress_port>)
     # or an mDNS hostname (``<bridge_id>.local:<ingress_port>``); neither
