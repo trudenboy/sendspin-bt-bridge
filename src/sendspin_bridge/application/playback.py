@@ -28,6 +28,7 @@ from sendspin_bridge.services.infrastructure.url_safety import safe_build_opener
 from sendspin_bridge.services.ipc.artwork_cache import default_artwork_cache_dir, read_artwork
 from sendspin_bridge.services.ipc.commands import OpenPairingWindow, Pause, Play, SetMute, SetVolume
 from sendspin_bridge.services.lifecycle.status_snapshot import build_device_snapshot_pairs
+from sendspin_bridge.services.music_assistant.ma_artwork import unwrap_artwork_proxy_url
 
 logger = logging.getLogger(__name__)
 
@@ -382,7 +383,8 @@ def get_device_artwork(device_id: str) -> tuple[bytes, str]:
     cached = read_artwork(cache_dir, client.player_id)
     if cached is not None:
         return cached
-    raw_url = str(client.status.get("artwork_url") or "").strip()
+    # The client status holds the signed same-origin proxy path, not the server's URL.
+    raw_url = unwrap_artwork_proxy_url(str(client.status.get("artwork_url") or "").strip())
     if not raw_url:
         raise UseCaseError(404, "artwork_not_found", "No artwork available for this player")
     artwork_url = _resolve_sendspin_artwork_url(client, raw_url)

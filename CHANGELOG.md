@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Album artwork that the server sends as a URL instead of image data appears on the device card again. The bridge rejected its own artwork link with "Unsupported Sendspin artwork URL" (#656).
+
 ## [3.5.1] - 2026-12-18
 
 ### Added
