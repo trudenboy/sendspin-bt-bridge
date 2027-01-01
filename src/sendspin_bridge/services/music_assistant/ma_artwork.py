@@ -40,6 +40,9 @@ def has_valid_artwork_signature(raw_url: str, signature: str) -> bool:
     return hmac.compare_digest(expected, signature)
 
 
+_ARTWORK_PROXY_PATH = "api/v1/music-assistant/artwork"
+
+
 def build_artwork_proxy_url(image_url: str) -> str:
     """Wrap a raw artwork URL/path in a signed same-origin proxy route."""
     if not image_url or not isinstance(image_url, str):
@@ -49,4 +52,15 @@ def build_artwork_proxy_url(image_url: str) -> str:
         return ""
     quoted_url = _up.quote(trimmed, safe="")
     signature = sign_artwork_url(trimmed)
-    return f"api/v1/music-assistant/artwork?url={quoted_url}&sig={signature}"
+    return f"{_ARTWORK_PROXY_PATH}?url={quoted_url}&sig={signature}"
+
+
+def unwrap_artwork_proxy_url(image_url: str) -> str:
+    """Return the raw artwork URL inside a ``build_artwork_proxy_url`` result; others pass unchanged.
+
+    The signature is not checked, so this is only for values the bridge built itself.
+    """
+    parsed = _up.urlsplit(image_url)
+    if parsed.scheme or parsed.netloc or parsed.path != _ARTWORK_PROXY_PATH:
+        return image_url
+    return _up.parse_qs(parsed.query).get("url", [""])[0]
