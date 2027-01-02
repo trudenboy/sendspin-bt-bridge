@@ -240,3 +240,42 @@ def test_card_profile_state_distinguishes_hfp_only(monkeypatch):
     assert state.hfp_available is True
     assert state.hfp_only is True
     assert state.mode == "hfp_only"
+
+
+# ---------------------------------------------------------------------------
+# Some PulseAudio builds (CoreELEC) offer one A2DP profile per codec and no
+# plain ``a2dp_sink`` (#643).
+# ---------------------------------------------------------------------------
+
+_CODEC_PROFILES = ["headset_head_unit", "a2dp_sink_sbc", "a2dp_sink_aac", "a2dp_sink_aptx_hd", "off"]
+
+
+def _codec_card(active: str) -> dict:
+    return {"name": "bluez_card.6C_5C_3D_35_17_99", "active_profile": active, "profiles": _CODEC_PROFILES}
+
+
+@pytest.mark.parametrize("active", ["a2dp_sink_sbc", "a2dp_sink_aac"])
+def test_an_active_codec_profile_is_kept(monkeypatch, no_sinks, active):
+    ok, _pauses, switched = _configure_with_card(monkeypatch, allow_hfp=False, card=_codec_card(active))
+
+    assert ok is True
+    assert switched == []
+
+
+def test_a_headset_profile_is_switched_to_a_codec_profile(monkeypatch, no_sinks):
+    ok, _pauses, switched = _configure_with_card(monkeypatch, allow_hfp=False, card=_codec_card("headset_head_unit"))
+
+    assert ok is True
+    assert switched == [("bluez_card.6C_5C_3D_35_17_99", "a2dp_sink_sbc")]
+
+
+@pytest.mark.parametrize(
+    ("profiles", "expected"),
+    [
+        (["a2dp-sink-sbc", "a2dp-sink"], "a2dp-sink"),
+        (["off", "a2dp-sink-ldac"], "a2dp-sink-ldac"),
+        (["a2dp_source", "a2dp_sinks", "off"], None),
+    ],
+)
+def test_the_plain_a2dp_profile_is_preferred(profiles, expected):
+    assert audio._pick_a2dp_sink_profile(profiles) == expected

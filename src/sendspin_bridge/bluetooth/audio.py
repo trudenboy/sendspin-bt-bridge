@@ -70,7 +70,8 @@ def _get_sink_retry_count() -> int:
 # (with a dash); classic PulseAudio uses ``a2dp_sink`` (underscore). Both
 # are accepted upstream by ``pactl set-card-profile``, so we treat them
 # as equivalent here and pass through whichever the card actually
-# advertises. Issue #314.
+# advertises. Issue #314. Some builds add the codec to the name, such as
+# ``a2dp_sink_sbc``, and offer no plain profile. Issue #643.
 _A2DP_SINK_PROFILE_ALIASES = ("a2dp_sink", "a2dp-sink")
 _HFP_PROFILE_MARKERS = (
     "headset-head-unit",
@@ -133,15 +134,23 @@ def card_profile_state(pa_mac: str) -> CardProfileState | None:
     )
 
 
+def _is_a2dp_sink_profile(profile: str) -> bool:
+    """Whether *profile* is an A2DP sink profile, with or without a codec suffix."""
+    return any(
+        profile == alias or profile.startswith((f"{alias}_", f"{alias}-")) for alias in _A2DP_SINK_PROFILE_ALIASES
+    )
+
+
 def _pick_a2dp_sink_profile(profiles: list[str]) -> str | None:
     """Return the actual profile string the card advertises for A2DP
     sink, accepting either underscore (PulseAudio / legacy) or dash
-    (PipeWire / BlueZ 5.82+) naming. ``None`` if neither is present.
+    (PipeWire / BlueZ 5.82+) naming. A card that only has one profile per
+    codec gets the first of them. ``None`` if there is no A2DP sink profile.
     """
     for alias in _A2DP_SINK_PROFILE_ALIASES:
         if alias in profiles:
             return alias
-    return None
+    return next((profile for profile in profiles if _is_a2dp_sink_profile(profile)), None)
 
 
 #: Delays between attempts to set the A2DP sink profile (#476). Right after a connect the card
@@ -184,7 +193,7 @@ def _switch_card_profile_to_a2dp(pa_mac: str) -> bool:
             continue
         active = card.get("active_profile") or ""
         profiles = card.get("profiles") or []
-        if active in _A2DP_SINK_PROFILE_ALIASES:
+        if _is_a2dp_sink_profile(active):
             return False
         target = _pick_a2dp_sink_profile(profiles)
         if target is None:
