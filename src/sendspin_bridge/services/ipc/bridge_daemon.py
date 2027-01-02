@@ -373,6 +373,7 @@ class BridgeDaemon:
         self._artwork_cache_dir = self._args.artwork_cache_dir or default_artwork_cache_dir()
         self._artwork_cache_key = self._args.artwork_cache_key or self._args.client_id
         self._command_tasks: set[asyncio.Task[Any]] = set()
+        self._reconnect_task: asyncio.Task[Any] | None = None
         self._observed_reanchor_marker_us: int | None = None
         self._build_air_sensor()
 
@@ -616,7 +617,7 @@ class BridgeDaemon:
                         # the old player before the auto-reconnect sends a new client_hello
                         await asyncio.sleep(_delay)
 
-                self._spawn_command_task(_delayed_reconnect(), "reconnect")
+                self._reconnect_task = self._spawn_command_task(_delayed_reconnect(), "reconnect")
             return
         if isinstance(cmd, SetStaticDelayMs):
             await self._handle_set_static_delay_ms(cmd.value)
@@ -868,6 +869,15 @@ class BridgeDaemon:
         assert self._args.url is not None
         await self._connection_loop(self._args.url)
 
+    async def _wait_for_reconnect_command(self) -> None:
+        """Let a pending ``Reconnect`` finish closing the client session, and its delay.
+
+        The disconnect listener fires while ``disconnect()`` is still closing the session,
+        and ``connect()`` would reuse that session and fail.
+        """
+        while (task := getattr(self, "_reconnect_task", None)) is not None and not task.done():
+            await asyncio.wait({task})
+
     async def _connection_loop(self, url: str) -> None:
         from aiohttp import ClientError
 
@@ -876,6 +886,7 @@ class BridgeDaemon:
         max_backoff = 300.0
         while True:
             try:
+                await self._wait_for_reconnect_command()
                 await self._client.connect(url)
                 # connect() returns once the server admitted us.
                 self._mark_server_connected(None, url=url)

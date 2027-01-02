@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Silence after waking a speaker from standby.** The player process
+  could crash while it reconnected to Music Assistant, and a player
+  started in standby kept playing to the silent standby sink after the
+  speaker connected. (#648)
+
 ## [3.5.1] - 2026-12-18
 
 ### Added
