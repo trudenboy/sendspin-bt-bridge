@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Speakers play on systems whose PulseAudio names the A2DP profile after its codec, such as CoreELEC. The bridge took them for speakers without an audio profile and never started the player.
+
 ## [3.5.1] - 2026-12-18
 
 ### Added
