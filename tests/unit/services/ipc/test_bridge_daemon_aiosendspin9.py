@@ -13,6 +13,7 @@ from aiosendspin.audio.codecs import create_decoder
 from aiosendspin.models.types import AudioCodec
 
 from sendspin_bridge.services.ipc.bridge_daemon import BridgeDaemon, DaemonArgs
+from sendspin_bridge.services.ipc.commands import Reconnect
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -470,6 +471,50 @@ async def test_an_outbound_connection_is_reported_as_connected(tmp_path: Path):
         assert daemon._bridge_status["connected_server_url"] == "ws://ma.local:8927/sendspin"
     finally:
         stay.set()
+        loop_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await loop_task
+
+
+@pytest.mark.asyncio
+async def test_reconnect_command_finishes_closing_before_the_loop_dials_again(tmp_path: Path):
+    """aiosendspin reports the disconnect while it is still closing its session (#648)."""
+    daemon = _daemon(tmp_path)
+    events: list[str] = []
+    listeners: list = []
+    reconnected = asyncio.Event()
+
+    class Client:
+        closing = False
+
+        async def connect(self, _url: str) -> None:
+            if self.closing:
+                raise RuntimeError("Session is closed")
+            events.append("connect")
+            if len(events) > 1:
+                reconnected.set()
+
+        async def disconnect(self, _reason) -> None:
+            self.closing = True
+            for listener in listeners:
+                listener()
+            await asyncio.sleep(0.01)
+            self.closing = False
+            events.append("closed")
+
+        def add_disconnect_listener(self, callback):
+            listeners.append(callback)
+            return lambda: listeners.remove(callback)
+
+    daemon._client = Client()
+    loop_task = asyncio.create_task(daemon._connection_loop("ws://ma.local:8927/sendspin"))
+    try:
+        while not listeners:
+            await asyncio.sleep(0)
+        await daemon.handle_command(Reconnect(delay_s=0.01), default_sink="sink")
+        await asyncio.wait_for(reconnected.wait(), 1)
+        assert events == ["connect", "closed", "connect"]
+    finally:
         loop_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await loop_task

@@ -1951,7 +1951,8 @@ class SendspinClient:
 
         # Restore PULSE_SINK to BT sink before rerouting so future streams target it
         try:
-            await self.send_command(SetStandby())
+            # Name the sink: a daemon started in standby has the null sink as its default.
+            await self.send_command(SetStandby(sink=self.bluetooth_sink_name))
         except IPCError as exc:
             logger.debug("[%s] set_standby clear IPC failed: %s", self.player_name, exc)
         moved = await amove_pid_sink_inputs(daemon_pid, self.bluetooth_sink_name)

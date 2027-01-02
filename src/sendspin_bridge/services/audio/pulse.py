@@ -341,7 +341,7 @@ async def amove_sink_input(sink_input_idx: int, sink_name: str) -> bool:
                 if sink is None:
                     logger.warning("amove_sink_input: sink %s not found", sink_name)
                     return False
-                await pulse.sink_input_move(si, sink)
+                await pulse.sink_input_move(si.index, sink.index)
                 return True
     except Exception as exc:
         logger.debug(
@@ -413,7 +413,7 @@ async def amove_pid_sink_inputs(pid: int, sink_name: str) -> int:
                             # can disappear between list and update during reconnect.
                             logger.debug("Could not normalize sink-input %d volume: %s", si.index, exc)
                         if si.sink != target.index:
-                            await pulse.sink_input_move(si, target)
+                            await pulse.sink_input_move(si.index, target.index)
                             logger.info("Moved sink-input %d (pid=%d) → %s", si.index, pid, sink_name)
                             moved += 1
                 return moved

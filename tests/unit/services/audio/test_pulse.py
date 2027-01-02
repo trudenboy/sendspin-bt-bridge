@@ -68,7 +68,26 @@ async def test_move_pid_sink_inputs_normalizes_before_routing():
 
     assert moved == 1
     pulse.volume_set_all_chans.assert_awaited_once_with(own_input, 1.0)
-    pulse.sink_input_move.assert_awaited_once_with(own_input, target)
+    pulse.sink_input_move.assert_awaited_once_with(own_input.index, target.index)
+
+
+@pytest.mark.asyncio
+async def test_move_sink_input_passes_indexes():
+    """pulsectl takes indexes here, not the info objects (#648)."""
+    stream = SimpleNamespace(index=11, sink=3)
+    target = SimpleNamespace(index=7, name="bluez_sink.target")
+    pulse = MagicMock()
+    pulse.sink_input_list = AsyncMock(return_value=[stream])
+    pulse.sink_list = AsyncMock(return_value=[target])
+    pulse.sink_input_move = AsyncMock()
+
+    with (
+        patch.object(_pulse_mod, "_PULSECTL_AVAILABLE", True),
+        patch.object(_pulse_mod.pulsectl_asyncio, "PulseAsync", return_value=_pulse_context(pulse)),
+    ):
+        assert await _pulse_mod.amove_sink_input(stream.index, target.name) is True
+
+    pulse.sink_input_move.assert_awaited_once_with(stream.index, target.index)
 
 
 def test_fallback_move_pid_sink_inputs_normalizes_only_matching_pid():

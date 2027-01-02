@@ -206,7 +206,7 @@ class TestRerouteToBtSink:
             # Two IPC calls: set_standby (restore PULSE_SINK) + reconnect (reanchor)
             assert client.send_command.await_count == 2
             cmds = [c[0][0] for c in client.send_command.call_args_list]
-            assert isinstance(cmds[0], SetStandby)
+            assert cmds[0] == SetStandby(sink=client.bluetooth_sink_name)
             assert isinstance(cmds[1], Reconnect)
 
     @pytest.mark.asyncio
